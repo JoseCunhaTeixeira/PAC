@@ -18,7 +18,7 @@ export function HomeIcon({ size = 18 }: IconProps) {
   );
 }
 
-// The three ways a line is recorded, one family: the ground, and on it a source and its fronts.
+// The three ways a profile is recorded, one family: the ground, and on it a source and its fronts.
 /** Active: a shot, its fronts spreading. */
 export function ActiveIcon({ size = 18 }: IconProps) {
   return (

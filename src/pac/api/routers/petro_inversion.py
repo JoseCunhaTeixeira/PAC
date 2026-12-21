@@ -64,8 +64,8 @@ def get_covering_model(run: RunPath) -> str | None:
 
 @router.get("/petro_inversion/{run:path}/soil_section")
 def get_soil_section(run: RunPath, lateral_smoothing: bool = False) -> PetroGridPlot:
-    """The run's soils along the line (io.get_petro_section) and their legends, as sigpipe colours
-    them."""
+    """The run's soils along the profile (io.get_petro_section) and their legends, as sigpipe
+    colours them."""
     grid = answered(lambda: io.get_petro_section(run, lateral_smoothing))
     return PetroGridPlot(
         grid=grid,

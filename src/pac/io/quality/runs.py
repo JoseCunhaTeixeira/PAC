@@ -1,5 +1,5 @@
 """The runs Visualization offers, and each run's card: the settings its windows were built and
-imaged with, how far each stage went, its units saved without their report, and the line's
+imaged with, how far each stage went, its units saved without their report, and the profile's
 geometry for the profile plot (every receiver, every shot, every window's receivers)."""
 
 import bisect
@@ -12,20 +12,20 @@ from pathlib import Path
 from paco.assistant.record import AssistantRun, Event, Who
 from paco.assistant.session import replaced_runs
 from paco.folders import run_maker
-from sigpipe.applications.line.folder import (
-    LineProduct,
+from sigpipe.applications.profile.folder import (
+    ProfileProduct,
     held_windows,
 )
-from sigpipe.applications.line.inversion import (
+from sigpipe.applications.profile.inversion import (
     InversionComparisons,
     InversionSection,
     is_inverted,
 )
-from sigpipe.applications.line.manifest import RunEnd, RunManifest
-from sigpipe.applications.line.measuring import unmeasured
-from sigpipe.applications.line.petro import MODEL_FILE, PetroComparison, PetroSections
-from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_curves
-from sigpipe.applications.line.products import unsaved
+from sigpipe.applications.profile.manifest import RunEnd, RunManifest
+from sigpipe.applications.profile.measuring import unmeasured
+from sigpipe.applications.profile.petro import MODEL_FILE, PetroComparison, PetroSections
+from sigpipe.applications.profile.picking import CURVES_FILE, PseudoSections, load_curves
+from sigpipe.applications.profile.products import unsaved
 from sigpipe.objects.dispersion.dispersion import WaveType, mode_name
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
@@ -36,8 +36,8 @@ from pac.io.folders import older_folders, run_folders
 from pac.io.paths import PROCESSING_DIR, FileUnreadable, run_path
 from pac.io.profiles import record_kinds
 from pac.io.quality.files import (
-    line_geometry,
     paco_record,
+    profile_geometry,
     read_window,
     run_manifest,
     shot_distances,
@@ -53,8 +53,8 @@ from pac.io.quality.settings import (
 from pac.io.quality.view import plural, receivers, windows_text, xmid_text
 from pac.models.visualization import (
     HistoryLine,
-    LineWindow,
     ProfileRuns,
+    ProfileWindow,
     RunCard,
     RunEntry,
     Setting,
@@ -86,19 +86,23 @@ PICKED_AGAIN: dict[Method, str] = {
 EVENT_PLACES: dict[str, str] = {
     "given": "Settings",
     "cleaning": "Records",
-    "line": "Profile",
+    "profile": "Profile",
     "picks": "Picks",
     "inversion": "Inversion",
 }
-# How a run's line ended, in its history.
-LINE_ENDS: dict[RunEnd, str] = {"completed": "computed", "stopped": "stopped", "failed": "failed"}
+# How a run's profile ended, in its history.
+PROFILE_ENDS: dict[RunEnd, str] = {
+    "completed": "computed",
+    "stopped": "stopped",
+    "failed": "failed",
+}
 # A run's setting and its preset's this close, a fraction of the larger, are one (as PACo's
 # CHOSEN_MARGIN_FRACTION): far over a float's rounding (1e-16), far under any change a user means.
 SETTING_MARGIN_FRACTION = 1e-9
 
 
-# The line's products in words, as the run's card names those not saved.
-PRODUCT_NAMES: dict[type[LineProduct], str] = {
+# The profile's products in words, as the run's card names those not saved.
+PRODUCT_NAMES: dict[type[ProfileProduct], str] = {
     PseudoSections: "pseudo-sections",
     InversionSection: "velocity section",
     InversionComparisons: "comparison of picked and modeled curves",
@@ -110,14 +114,14 @@ PRODUCT_NAMES: dict[type[LineProduct], str] = {
 def list_runs() -> tuple[ProfileRuns, ...]:
     """Every profile with its runs, newest first, in the profiles' order (the field ones first),
     those whose records are gone after: the processing folder's runs, and the profiles
-    without a run (field and synthetic ones: their records alone); a run the AI agent's line
+    without a run (field and synthetic ones: their records alone); a run the AI agent
     dropped for another marked so (PACo's replaced_runs); a run being computed (its lock
     held, whatever its manifest says) marked so, with its windows finished so far, under the
     profile its folder names until its run.json is written; an earlier PAC's run (its manifest
     does not read) under that profile too and a folder of its layout under its own name, both to
     be converted."""
     found: dict[str, list[RunEntry]] = {}
-    replaced: dict[str, frozenset[str]] = {}  # by profile: the runs its lines dropped
+    replaced: dict[str, frozenset[str]] = {}  # by profile: the runs its sessions dropped
     for folder in run_folders():
         profile, _, run_id = folder.partition("/")
         # Its lock before its run.json: a run ending meanwhile is read as computed, never as one
@@ -165,9 +169,9 @@ def run_card(folder: str) -> RunCard:
     run_folder = run_path(folder)
     computed = computed_now(run_folder)
     manifest = run_manifest(folder)
-    line = line_geometry(manifest)
+    geometry = profile_geometry(manifest)
     stages = _stages(run_folder, manifest)
-    windows = _windows(run_folder, manifest, line.receiver_positions_m)
+    windows = _windows(run_folder, manifest, geometry.receiver_positions_m)
     record = paco_record(run_folder)
     left_out = () if record is None else record.left_out
     made_by = run_maker(manifest)
@@ -192,11 +196,11 @@ def run_card(folder: str) -> RunCard:
         stages=stages,
         unmeasured_count=len(unmeasured(run_folder)),
         unsaved=tuple(PRODUCT_NAMES[kind] for kind in unsaved(run_folder)),
-        receiver_positions_m=line.receiver_positions_m,
-        source_positions_m=line.source_positions_m,
+        receiver_positions_m=geometry.receiver_positions_m,
+        source_positions_m=geometry.source_positions_m,
         windows=windows,
         left_out_m=tuple(window.xmid_m for window in windows if window.key in left_out),
-        reach_m=_reach_m(manifest) if line.source_positions_m else None,
+        reach_m=_reach_m(manifest) if geometry.source_positions_m else None,
         made_by=made_by,
         history=_history(run_folder, manifest, record, windows, made_by, finished_at, ended),
     )
@@ -206,25 +210,25 @@ def _history(
     run_folder: Path,
     manifest: RunManifest,
     record: AssistantRun | None,
-    windows: Iterable[LineWindow],
+    windows: Iterable[ProfileWindow],
     made_by: Who | None,
     finished_at: datetime | None,
     ended: RunEnd | None,
 ) -> tuple[HistoryLine, ...]:
     """A run's history, in time: PACo's session's events where its `record` holds them, else its
-    line computed (by its maker `made_by`, None not known, once it ended: `finished_at`, `ended`);
-    then each change made on PAC's pages to its `windows` since (a pick in the picks' popup, a
-    change after PACo's last word; an older agent's picks PACo's), a curve deleted then picked
-    again by the same hand, nothing else of the run between, one change (_window_lines), the
+    profile computed (by its maker `made_by`, None not known, once it ended: `finished_at`,
+    `ended`); then each change made on PAC's pages to its `windows` since (a pick in the picks'
+    popup, a change after PACo's last word; an older agent's picks PACo's), a curve deleted then
+    picked again by the same hand, nothing else of the run between, one change (_window_lines), the
     same change to several windows in a row one line, one repeated one line with its count
     (_joined)."""
     events = record.history if record is not None else ()
-    lines: list[tuple[HistoryLine, LineWindow | None]] = [
+    lines: list[tuple[HistoryLine, ProfileWindow | None]] = [
         (_event_line(event), None) for event in events
     ]
     if not events and finished_at is not None and ended is not None:
         count = plural(len(manifest.windows), "window")
-        said = f"The profile {LINE_ENDS[ended]}: {count}."
+        said = f"The profile {PROFILE_ENDS[ended]}: {count}."
         lines.append((HistoryLine(at=finished_at, where="Profile", who=made_by, said=said), None))
     since = events[0].at if events else None
     imaging = manifest.processing.windows.first(DispersionPhaseShift)
@@ -247,12 +251,12 @@ def _history(
         for line in _window_lines(window, changes[window.key], imaging, times)
     ]
     # Stable: an event and a change at the same time keep the event first.
-    line_xmids_m = [window.xmid_m for window in windows]
-    return _joined(sorted(lines, key=lambda line: line[0].at), line_xmids_m)
+    profile_xmids_m = [window.xmid_m for window in windows]
+    return _joined(sorted(lines, key=lambda line: line[0].at), profile_xmids_m)
 
 
 def _window_lines(
-    window: LineWindow,
+    window: ProfileWindow,
     changes: list[Change],
     imaging: DispersionPhaseShift | None,
     times: list[datetime],
@@ -291,14 +295,14 @@ def _who(change: Change) -> Who:
 
 
 def _joined(
-    lines: Iterable[tuple[HistoryLine, LineWindow | None]], line_xmids_m: Collection[float]
+    lines: Iterable[tuple[HistoryLine, ProfileWindow | None]], profile_xmids_m: Collection[float]
 ) -> tuple[HistoryLine, ...]:
     """A run's history `lines` in time, each with the window it changed (None: an event or the
-    line): the same change by the same hand to several windows in a row one line, at the first's
-    time, where they are (windows_text, among the line's windows at `line_xmids_m`); a window
+    profile): the same change by the same hand to several windows in a row one line, at the first's
+    time, where they are (windows_text, among the profile's windows at `profile_xmids_m`); a window
     changed again starts a line of its own, and a line the same as the last, on the same windows,
     is counted in it ("inverted (3 times)")."""
-    joined: list[tuple[HistoryLine, list[LineWindow]]] = []
+    joined: list[tuple[HistoryLine, list[ProfileWindow]]] = []
     for line, window in lines:
         if window is not None and joined:
             last, together = joined[-1]
@@ -307,7 +311,7 @@ def _joined(
                 together.append(window)
                 continue
         joined.append((line, [] if window is None else [window]))
-    counted: list[tuple[HistoryLine, list[LineWindow], int]] = []
+    counted: list[tuple[HistoryLine, list[ProfileWindow], int]] = []
     for line, together in joined:
         if together and counted:
             last, last_together, count = counted[-1]
@@ -321,7 +325,7 @@ def _joined(
     return tuple(
         line.replace(
             where=(
-                windows_text([one.xmid_m for one in together], list(line_xmids_m))
+                windows_text([one.xmid_m for one in together], list(profile_xmids_m))
                 if len(together) > 1
                 else line.where
             ),
@@ -396,9 +400,9 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
 
 
 def _own_stage(manifest: RunManifest, key: str) -> Setting | None:
-    """Stage `key` where records or windows have steps of their own unlike the line's (an old
+    """Stage `key` where records or windows have steps of their own unlike the profile's (an old
     workflow's shot's trigger and mute, a window's band): said record by record or window by
-    window, how many hold their own, the line's velocity grid beside a window's band; None where
+    window, how many hold their own, the profile's velocity grid beside a window's band; None where
     none does."""
     processing = manifest.processing
     units = (
@@ -454,7 +458,7 @@ def _records(manifest: RunManifest) -> Setting:
 
 
 def _reach(manifest: RunManifest) -> Setting:
-    """The shots the windows stack, by their distance from each one's middle: the line's range,
+    """The shots the windows stack, by their distance from each one's middle: the profile's range,
     each window's own where it holds one, said window by window where they differ."""
     windowing = manifest.processing.windowing
     total = len(manifest.windows)
@@ -474,7 +478,7 @@ def _reach(manifest: RunManifest) -> Setting:
 
 def _reach_m(manifest: RunManifest) -> tuple[float, float | None] | None:
     """The shots every window stacks, from, to this far from its middle (files.shot_distances:
-    each window's own range, else the line's); None where they differ by window (same_reach)."""
+    each window's own range, else the profile's); None where they differ by window (same_reach)."""
     windowing = manifest.processing.windowing
     first, *others = [shot_distances(windowing, one) for one in manifest.windows] or [
         shot_distances(windowing)
@@ -535,16 +539,16 @@ def _stages(run_folder: Path, manifest: RunManifest) -> tuple[StageCount, ...]:
 
 def _windows(
     run_folder: Path, manifest: RunManifest, receiver_positions_m: tuple[float, ...]
-) -> tuple[LineWindow, ...]:
+) -> tuple[ProfileWindow, ...]:
     """Each window's middle and its first and last receivers, as sigpipe built it (its
     window.json: files.window_ends)."""
-    found: list[LineWindow] = []
+    found: list[ProfileWindow] = []
     for window in manifest.windows:
         first_x_m, last_x_m = window_ends(
             read_window(run_folder / window.folder), window.xmid_m, receiver_positions_m
         )
         found.append(
-            LineWindow(
+            ProfileWindow(
                 key=window.folder, xmid_m=window.xmid_m, first_x_m=first_x_m, last_x_m=last_x_m
             )
         )

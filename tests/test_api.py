@@ -25,18 +25,18 @@ from paco.jobs import JOBS, Job
 from pydantic import ValidationError
 from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
-from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
-from sigpipe.applications.line.inversion import RESULT_FILE
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode, read_record
+from sigpipe.applications.profile.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
+from sigpipe.applications.profile.inversion import RESULT_FILE
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
+from sigpipe.applications.profile.picking import CURVES_FILE, load_curves
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing, read_record
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.objects.dispersion.sections import ComparisonGrids, PseudoSection
 from sigpipe.objects.grounds.petro_model import PetroGrid
-from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
+from sigpipe.objects.grounds.sections import ProfileSection, RockPhysicsGrid
 from sigpipe.objects.inversion.inversion import (
     SAVE_EVERY,
     FixedLayers,
@@ -158,7 +158,7 @@ def test_a_records_spectrum_is_previewed_for_its_filter() -> None:
     assert len(amplitudes) == RECEIVER_COUNT
     assert {len(row) for row in amplitudes} == {len(frequencies_hz)}
     assert all(max(row) == 1.0 and min(row) >= 0.0 for row in amplitudes)
-    # At its receivers along the line, sigpipe's TraceSpectra, no band drawn over it.
+    # At its receivers along the profile, sigpipe's TraceSpectra, no band drawn over it.
     assert spectrum["positions_m"] == [receiver.x_m for receiver in shots.receivers]
     assert spectrum["min_frequency_hz"] is None and spectrum["max_frequency_hz"] is None
     assert client.get("/profiles/shots/records/nope.dat/spectra").status_code == 404
@@ -242,8 +242,8 @@ def test_no_route_but_the_chats_runs_on_the_event_loop() -> None:
 
 
 def test_answers_come_compressed_to_a_browser_that_takes_them_so() -> None:
-    # A made line's model holds each cell's values (megabytes of JSON): sent compressed, as every
-    # answer of more than a few hundred bytes; a figure (a PNG, compressed already) as it is.
+    # A modeled profile's model holds each cell's values (megabytes of JSON): sent compressed, as
+    # every answer of more than a few hundred bytes; a figure (a PNG, compressed already) as it is.
     answer = client.get("/openapi.json", headers={"Accept-Encoding": "gzip"})
 
     assert answer.status_code == 200
@@ -284,7 +284,7 @@ def test_a_record_named_outside_the_profiles_folders_is_not_served() -> None:
 def test_get_preset_answers_the_saved_pipeline() -> None:
     answer = client.get("/presets/passive-active").json()
 
-    assert LineProcessing.model_validate(answer["processing"]) == preset(
+    assert ProfileProcessing.model_validate(answer["processing"]) == preset(
         ProcessingMode.PASSIVE_ACTIVE
     )
     # Each step a form switches to, with its defaults: a value the data give left to None; a
@@ -326,7 +326,7 @@ def test_the_windows_are_previewed_and_the_settings_checked() -> None:
     noise = {"profile": "noise", "processing": processing("active")}
     refused = client.post("/jobs/processing", json=noise)
     assert refused.status_code == 422 and "does not fit passive profile" in refused.json()["detail"]
-    # A window too long for the line, said with its length.
+    # A window too long for the profile, said with its length.
     too_long = {"profile": "shots", "processing": processing("active", receiver_count=40)}
     refused = client.post("/jobs/processing", json=too_long)
     assert refused.status_code == 422 and "40" in refused.json()["detail"]
@@ -902,7 +902,7 @@ def test_an_inversion_gives_a_section(run: str) -> None:
             client.post(f"/dispersion/{run}/windows/{xmid_m}/picks/box", json=box).status_code
             == 200
         )
-    # The picks' pseudo-section, sigpipe's, of one wave's mode, as it says: along the line's
+    # The picks' pseudo-section, sigpipe's, of one wave's mode, as it says: along the profile's
     # windows.
     pseudo = PseudoSection.model_validate(client.get(f"/dispersion/{run}/pseudo_sections/0").json())
     assert (pseudo.wave_type, pseudo.mode) == ("rayleigh", 0)
@@ -921,8 +921,8 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "inversion") == [True, True, False]
     answer = client.get(f"/inversion/{run}/velocity_section").json()
-    # sigpipe's LineSection: its grid, its windows' columns, what the data inform.
-    LineSection.model_validate(answer)
+    # sigpipe's ProfileSection: its grid, its windows' columns, what the data inform.
+    ProfileSection.model_validate(answer)
     grid = answer["grid"]
     assert grid["positions_m"] == [2.5, 5.5]
     shear_velocities_m_per_s = grid["shear_velocities_m_per_s"]
@@ -946,7 +946,7 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     smoothed = client.get(f"/inversion/{run}/velocity_section", params={"lateral_smoothing": True})
     assert smoothed.status_code == 200
     # Smoothed as the section: a level per column of its finer grid.
-    smoothed_section = LineSection.model_validate(smoothed.json())
+    smoothed_section = ProfileSection.model_validate(smoothed.json())
     assert len(smoothed_section.informed_elevations_m) == len(smoothed_section.grid.positions_m) > 2
     # The picked curves against the models' where both are: the two windows inverted.
     comparison = ComparisonGrids.model_validate(
@@ -1556,8 +1556,8 @@ def test_a_run_computed_written_or_worked_on_by_a_job_is_not_erased(
     folder = f"busy/{run.partition('/')[2]}"
     shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
 
-    # sigpipe's line runner computing it, the upgrade script converting it: refused at once, saying
-    # who holds it.
+    # sigpipe's profile runner computing it, the upgrade script converting it: refused at once,
+    # saying who holds it.
     let_go = _holding(computing(PROCESSING_DIR / folder))
     try:
         computed = client.delete(f"/runs/{folder}")
@@ -1608,7 +1608,7 @@ def test_a_run_pacos_job_inverts_is_said_inverted_not_computed(
     folder = f"held/{run.partition('/')[2]}"
     shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
     # PACo's assistant inverting it: the run held as sigpipe's runner holds one.
-    job = Job("the inversion of profile held's line", "chat", "held", "inversion")
+    job = Job("the inversion of profile held", "chat", "held", "inversion")
     job.begin(folder.partition("/")[2], PROCESSING_DIR / folder)
     monkeypatch.setattr(JOBS, "last", job)
     let_go = _holding(computing(PROCESSING_DIR / folder))
@@ -1652,7 +1652,8 @@ def test_a_run_says_what_holds_it_and_a_job_on_it_keeps_every_other_change_out(
     inversion |= {"prior": TWO_LAYERS, "sampling": sampling}
     free = client.get(f"/runs/{folder}/hold").json()
     unknown = client.get("/runs/shots/none/hold")
-    # sigpipe's line runner computing it, and another as it starts (its run.json not yet written).
+    # sigpipe's profile runner computing it, and another as it starts (its run.json not yet
+    # written).
     let_go = _holding(computing(PROCESSING_DIR / folder))
     try:
         computed = client.get(f"/runs/{folder}/hold").json()

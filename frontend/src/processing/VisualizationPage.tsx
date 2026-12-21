@@ -22,7 +22,7 @@ import { EyeIcon, TrashIcon } from "../kit/icons";
 import { AskErase, Callout, Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { RailLegend, type LegendTone } from "./PositionRail";
-import { lineExtent } from "../plots/line";
+import { profileExtent } from "../plots/profile";
 import { vizPalette } from "../plots/palette";
 import { useTheme } from "../theme";
 import type { Range } from "../plots/useZoom";
@@ -38,8 +38,8 @@ import type {
 } from "../schema";
 
 // Visualization: one run at a time. Its card (its windows' length and step, the shots they
-// stack, every setting and who set it), its line from above, and its stages as tabs: the
-// selected window's (or record's) card with its plots, then the line's sections. What is shown
+// stack, every setting and who set it), its profile from above, and its stages as tabs: the
+// selected window's (or record's) card with its plots, then the profile's sections. What is shown
 // lives in the address (run, stage, window, record), so a reload or a link shows it again.
 
 const TABS: { key: StageKey; label: string }[] = [
@@ -65,7 +65,7 @@ const SHOT_KEYS: { uses: Use[]; label: string; hollow?: boolean }[] = [
   { uses: ["traces"], label: "Too few receivers" },
 ];
 
-function LineLegend({
+function ProfileLegend({
   overview,
   windows,
   uses,
@@ -143,11 +143,11 @@ export default function VisualizationPage() {
     "";
 
   // Bumped once the run is measured again, and as a job holding it ends: what reads its units'
-  // reports and its line reads them again (its card, its overview, the unit's card, a record's
+  // reports and its profile reads them again (its card, its overview, the unit's card, a record's
   // spectra, the sections), what was shown staying until the answer replaces it.
   const [measured, setMeasured] = useState(0);
   const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
-  // A run sigpipe's line runner computes (as its card says, the runs' list until it is read), or
+  // A run sigpipe's profile runner computes (as its card says, the runs' list until it is read), or
   // one a job holds (useRunHold): read as it grows, its windows as they finish, every HOLD_EVERY_MS
   // and once more as it ends; a pick, a measure or an inversion on it waits for its end. Nothing
   // to read before its run.json.
@@ -241,10 +241,10 @@ export default function VisualizationPage() {
 
   const select = (key: string) => update(records ? { rec: key } : { xmid: windowXmid(key) });
 
-  // One zoom along the line for the line plot and the record's traces under it (their
-  // spectrum zooms on its own), back to the whole line with another run, and on the records'
+  // One zoom along the profile for the profile plot and the record's traces under it (their
+  // spectrum zooms on its own), back to the whole profile with another run, and on the records'
   // stage with another shot.
-  const extent = useMemo((): Range => (run ? lineExtent(run) : [0, 1]), [run]);
+  const extent = useMemo((): Range => (run ? profileExtent(run) : [0, 1]), [run]);
   const [zoomed, setZoomed] = useState<{
     folder: string;
     rec: string | null;
@@ -254,11 +254,11 @@ export default function VisualizationPage() {
     rec: null,
     x: null,
   });
-  const lineX =
+  const profileX =
     zoomed.folder === folder && (!records || zoomed.rec === recordKey)
       ? zoomed.x
       : null;
-  const setLineX = (x: Range | null) =>
+  const setProfileX = (x: Range | null) =>
     setZoomed({ folder, rec: records ? recordKey : null, x });
 
   // ← and → step to the unit before and after, as the card's arrows.
@@ -285,8 +285,8 @@ export default function VisualizationPage() {
       overview={overview.data}
       onSelect={select}
       extent={extent}
-      xZoom={lineX}
-      onXZoom={setLineX}
+      xZoom={profileX}
+      onXZoom={setProfileX}
     />
   ) : tab === "dispersion" ? (
     <DispersionPanel
@@ -401,7 +401,7 @@ export default function VisualizationPage() {
         {run && (
           <MeasureProvider key={folder} folder={folder} holder={held} shown={run} onMeasured={onMeasured}>
             <RunSummary card={run} holder={held} />
-            {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
+            {/* The stages' tabs, the profile, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
             <Card className={`viz-stage${overview.loading ? " stale" : ""}`}>
               <Tabs
@@ -434,7 +434,7 @@ export default function VisualizationPage() {
                 Object.keys(run.source_positions_m).length > 0) && (
                 <>
                   <ProfilePlot
-                    line={run}
+                    profile={run}
                     cells={overview.shown?.cells ?? null}
                     mode={records ? "records" : "windows"}
                     selected={records ? recordKey : windowKey}
@@ -448,7 +448,7 @@ export default function VisualizationPage() {
                     }
                     onWindow={(key) => update({ tab: "dispersion", xmid: windowXmid(key) })}
                     legend={
-                      <LineLegend
+                      <ProfileLegend
                         overview={overview.shown}
                         windows={!records}
                         uses={
@@ -463,7 +463,7 @@ export default function VisualizationPage() {
               )}
               <StageHead overview={overview.shown} error={overview.error} />
             </Card>
-            {/* Stepping along the line, the page's end never rises (Steady). */}
+            {/* Stepping along the profile, the page's end never rises (Steady). */}
             <div className="viz-section">
               <Steady reset={`${folder}|${tab}`}>{panel}</Steady>
             </div>

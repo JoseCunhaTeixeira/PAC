@@ -1,17 +1,17 @@
-"""The inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's
-section and comparisons as sigpipe saved them (sigpipe.applications.line.inversion)."""
+"""The inversions of a run (a folder of the processing folder), as PAC's pages read them: the
+profile's section and comparisons as sigpipe saved them (sigpipe.applications.profile.inversion)."""
 
-from sigpipe.applications.line.inversion import InversionComparisons, InversionSection
+from sigpipe.applications.profile.inversion import InversionComparisons, InversionSection
 from sigpipe.objects.dispersion.sections import ComparisonGrids
-from sigpipe.objects.grounds.sections import LineSection
+from sigpipe.objects.grounds.sections import ProfileSection
 
-from pac.io.quality.files import line_product
+from pac.io.quality.files import profile_product
 
 
-def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:
-    """The line's section of the windows' models as sigpipe saved it (InversionSection), smoothed
-    along the line or as the windows' columns."""
-    saved = line_product(folder, InversionSection)
+def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> ProfileSection:
+    """The profile's section of the windows' models as sigpipe saved it (InversionSection), smoothed
+    along the profile or as the windows' columns."""
+    saved = profile_product(folder, InversionSection)
     section = saved.smoothed if lateral_smoothing else saved.plain
     if section is None:
         raise ValueError("Needs 2 inverted windows.")
@@ -21,7 +21,7 @@ def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSe
 def get_pseudo_section_comparison(folder: str, mode: int) -> ComparisonGrids:
     """Mode `mode`'s picked curves against the models' as sigpipe saved them
     (InversionComparisons)."""
-    comparisons = line_product(folder, InversionComparisons).comparisons.values()
+    comparisons = profile_product(folder, InversionComparisons).comparisons.values()
     grids = next((one for one in comparisons if one.mode == mode), None)
     if grids is None:
         raise ValueError("Needs 2 windows with a pick and a model.")

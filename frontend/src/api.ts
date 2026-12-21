@@ -1,6 +1,6 @@
 import type {
   SchemaDispersionPhaseShift as DispersionPhaseShift,
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaMute as Mute,
   SchemaRecordKind as RecordKind,
   SchemaSectionStart as SectionStart,
@@ -82,10 +82,10 @@ export const sent = (body: unknown, method = "POST"): RequestInit => ({
 /** A new drawing, from a file of the modeling folder (`start`) or a run's inverted section: begun
  * on the Drawing page, and from Processing's Visualization over a run's section. */
 export const createDrawing = (name: string, start: string | null, section: SectionStart | null = null) =>
-  fetchJson<DrawingAndLine>(DRAWINGS, sent({ name, start, section }));
+  fetchJson<DrawingAndProfile>(DRAWINGS, sent({ name, start, section }));
 
 /** A profile in a picker, the same on every page: a field profile by its name, a synthetic one
- * marked so; one whose records are gone (null: a line erased, a folder moved away; their kind
+ * marked so; one whose records are gone (null: a profile erased, a folder moved away; their kind
  * not kept by its runs) said so. */
 export function profileLabel(name: string, records: RecordKind | null): string {
   if (records === null) return `${name} · records gone`;

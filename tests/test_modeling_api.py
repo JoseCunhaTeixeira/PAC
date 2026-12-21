@@ -1,19 +1,19 @@
-"""The Modeling app's routes on the modeling folder. The Drawing page's
-(pac.api.routers.modeling): drawings begun blank or from one of its files (none outside it), opened
-again and erased (never while a job works on one); the page's drawing previewed (its interfaces as
-drawn and as one sees them, its grid painted by sigpipe and pictured), checked (its grid's checks
-and its shot's mesh's) and saved; its source's wavelet plotted, its file kept beside the drawing;
-its chosen shot's domain and mesh, which wait for its line's receivers and a shot;
-every file a request names read inside the modeling folder alone; its records made by a PAC job
-(queued behind the others, its progress told, stopped, failing with its reason) into its folder, a
-synthetic profile that PAC's pages read and compute as any, nothing written into the records folder,
-no drawing begun under a field profile's name; the machine, SPECFEM2D missing too; and the soils.
-The Visualization page's (pac.api.routers.lines): a made line's model from its own files (an elastic
-and a soil drawing's), each shot's run listed and its mesh served (none outside its folder), its
-runs' waves kept at its making and each shot's played from its run's frame by frame (replaced with
-the records made again), a line made before PAC kept them given a shot's by its run made again by a
-PAC job (stopped, leaving what was kept), and what is not there 404. SPECFEM2D's seismograms and
-dumps are the stub's (specfem_runs)."""
+"""The Modeling app's routes on the modeling folder. The Drawing page's (pac.api.routers.modeling):
+drawings begun blank or from one of its files (none outside it), opened again and erased (never
+while a job works on one); the page's drawing previewed (its interfaces as drawn and as one sees
+them, its grid painted by sigpipe and pictured), checked (its grid's checks and its shot's mesh's)
+and saved; its source's wavelet plotted, its file kept beside the drawing; its chosen shot's domain
+and mesh, which wait for its profile's receivers and a shot; every file a request names read inside
+the modeling folder alone; its records modeled by a PAC job (queued behind the others, its progress
+told, stopped, failing with its reason) into its folder, a synthetic profile that PAC's pages read
+and compute as any, nothing written into the records folder, no drawing begun under a field
+profile's name; the machine, SPECFEM2D missing too; and the soils. The Visualization page's
+(pac.api.routers.modeled_profiles): a modeled profile's model from its own files (an elastic and a
+soil drawing's), each shot's run listed and its mesh served (none outside its folder), its runs'
+waves kept at its modeling and each shot's played from its run's frame by frame (replaced with the
+records modeled again), a profile modeled before PAC kept them given a shot's by its run modeled
+again by a PAC job (stopped, leaving what was kept), and what is not there 404. SPECFEM2D's
+seismograms and dumps are the stub's (specfem_runs)."""
 
 import copy
 import json
@@ -38,27 +38,27 @@ from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
 from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import background_cells, background_ground, painted
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.applications.line.modeling import (
+from sigpipe.applications.profile.modeling import (
     DESCRIPTION_FILE,
     DRAWN_FILE,
     MESH_FOLDER,
     MODEL_FOLDER,
     ChangingGround,
     ColumnGround,
-    LineDescription,
+    ProfileDescription,
     Receivers,
     Recording,
     Shots,
     ShotSource,
     described_ground,
-    model_line,
+    model_profile,
     read_description,
-    read_line_files,
+    read_profile_files,
     receiver_depths_m,
     receiver_positions_m,
     shot_depths_m,
     shot_positions_m,
-    write_line,
+    write_modeled_profile,
 )
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import Profile
@@ -74,7 +74,7 @@ from sigpipe.objects.forward.wavelet import (
     Sinusoid,
 )
 from sigpipe.objects.grounds.drawing import Drawing, DrawnGround
-from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround
+from sigpipe.objects.grounds.ground import GridFile, LateralChange, ProfileGround
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.model import save_yaml
 from sigpipe.objects.records.stream import time_margin_s
@@ -96,7 +96,7 @@ from pac.io.drawings import (
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
 from pac.models import modeling as pac_modeling
 from pac.models.modeling import KeptWaves
-from pac.presets import new_line
+from pac.presets import new_profile
 from pac.runners import modeling
 from pac.views import (
     GATHER_SAMPLES,
@@ -120,16 +120,16 @@ LAYERS = layered(
     compressional_velocities_m_per_s=(300.0, 500.0, 900.0),
     densities_kg_per_m3=(1_800.0, 1_900.0, 2_000.0),
 )
-# A small line: twelve receivers a metre apart, three shots (the ends and one at x = 6).
-LINE = new_line().replace(
+# A small profile: twelve receivers a metre apart, three shots (the ends and one at x = 6).
+PROFILE = new_profile().replace(
     ground=ColumnGround(column=LAYERS),
     receivers=Receivers(count=12, spacing_m=1.0),
     shots=Shots(every=6),
     record=Recording(duration_s=0.5, sampling_frequency_hz=500.0, quantity="displacement"),
     seed=2,
 )
-# LINE spun about each shot (axisymmetric): sigpipe's by code alone, PAC's pages refusing it.
-SPUN = LINE.replace(specfem2d=LINE.specfem2d.replace(geometry="axisymmetric"))
+# PROFILE spun about each shot (axisymmetric): sigpipe's by code alone, PAC's pages refusing it.
+SPUN = PROFILE.replace(specfem2d=PROFILE.specfem2d.replace(geometry="axisymmetric"))
 CAVITY = {
     "kind": "circle",
     "name": "cavity",
@@ -166,9 +166,9 @@ OUTSIDE = "is outside the modeling folder. A drawing can only use files inside i
 
 @pytest.fixture(autouse=True)
 def start(modeling_folder: Path) -> Path:
-    """A line's file in the modeling folder to begin a drawing from: layers.yaml (LINE)."""
+    """A profile's file in the modeling folder to begin a drawing from: layers.yaml (PROFILE)."""
     modeling_folder.mkdir()
-    save_yaml(LINE, modeling_folder / "layers.yaml")
+    save_yaml(PROFILE, modeling_folder / "layers.yaml")
     return modeling_folder / "layers.yaml"
 
 
@@ -202,7 +202,7 @@ def _ended(job: dict[str, Any]) -> dict[str, Any]:
 
 
 def _scratch() -> list[str]:
-    """What a making left hidden in drawing a's folder (its scratch folder)."""
+    """What a modeling left hidden in drawing a's folder (its scratch folder)."""
     return [path.name for path in (MODELING_DIR / "a").iterdir() if path.name.startswith(".")]
 
 
@@ -244,9 +244,9 @@ def test_the_modeling_folder_lists_its_drawings_and_what_they_begin_from(
 ) -> None:
     assert client.get("/modeling/drawings").json() == {"drawings": [], "starts": ["layers.yaml"]}
     blank, layers = _new("blank", None), _new("layered")
-    # A blank drawing: one half-space, its line placing nothing yet, so no mesh saved.
+    # A blank drawing: one half-space, its profile placing nothing yet, so no mesh saved.
     assert [layer["name"] for layer in blank["drawing"]["layers"]] == ["half-space"]
-    assert blank["drawing"]["interfaces"] == [] and blank["line"]["receivers"] is None
+    assert blank["drawing"]["interfaces"] == [] and blank["profile"]["receivers"] is None
     written = {p.name for p in (modeling_folder / "blank").iterdir()}
     assert written == {DRAWING_FILE, DESCRIPTION_FILE}
     # A layered one: the column's bases its interfaces.
@@ -256,8 +256,8 @@ def test_the_modeling_folder_lists_its_drawings_and_what_they_begin_from(
         [depth_m for _, depth_m in one["points_m"]] for one in layers["drawing"]["interfaces"]
     ]
     assert depths_m == [[2.0, 2.0], [5.5, 5.5]]
-    assert layers["line"]["receivers"]["count"] == 12 and layers["shot"] == 0
-    assert layers["line"]["ground"] == {"kind": "drawing", "path": DRAWING_FILE}
+    assert layers["profile"]["receivers"]["count"] == 12 and layers["shot"] == 0
+    assert layers["profile"]["ground"] == {"kind": "drawing", "path": DRAWING_FILE}
     written = {p.name for p in (modeling_folder / "layered").iterdir()}
     assert written == {DRAWING_FILE, DESCRIPTION_FILE, SHOT_MESH_FOLDER}  # the drawing, no grid
     listed = {"drawings": ["blank", "layered"], "starts": ["layers.yaml"]}
@@ -268,12 +268,12 @@ def test_the_modeling_folder_lists_its_drawings_and_what_they_begin_from(
 def test_a_drawing_takes_its_name_once_whole(
     modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Made aside and renamed in whole: while its shot is meshed (some seconds on a long line), no
+    # Made aside and renamed in whole: while its shot is meshed (some seconds on a long profile), no
     # folder holds its name and none is listed, so a server stopped then leaves the name free.
     seen: list[tuple[bool, tuple[str, ...]]] = []
 
-    def watched(folder: Path, drawn: Drawing, line: LineDescription, shot: int) -> None:
-        saved(folder, drawn, line, shot)
+    def watched(folder: Path, drawn: Drawing, profile: ProfileDescription, shot: int) -> None:
+        saved(folder, drawn, profile, shot)
         seen.append(((modeling_folder / "a").exists(), list_drawings().drawings))
 
     saved = modeling_routes.save
@@ -300,10 +300,10 @@ def test_a_drawing_is_made_once_in_a_folder_of_its_own() -> None:
 def test_a_drawing_begins_from_a_file_of_the_modeling_folder_alone(
     modeling_folder: Path, tmp_path: Path
 ) -> None:
-    # A line's file outside the folder, named up out of it, by its own path or by a link in the
+    # A profile's file outside the folder, named up out of it, by its own path or by a link in the
     # folder; and a file that is not there.
     elsewhere = tmp_path / "elsewhere.yaml"
-    save_yaml(LINE, elsewhere)
+    save_yaml(PROFILE, elsewhere)
     (modeling_folder / "link.yaml").symlink_to(elsewhere)
     for start in (
         str(elsewhere.relative_to(modeling_folder, walk_up=True)),
@@ -326,9 +326,9 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
     modeling_folder: Path, tmp_path: Path, named: str
 ) -> None:
     # A wavelet's file and a grid outside the modeling folder, named by their own path or up out
-    # of it, by the page's drawing (its background, its line's ground or wavelet) or as a wavelet
+    # of it, by the page's drawing (its background, its profile's ground or wavelet) or as a wavelet
     # to plot: every route that reads or saves them refuses them (the page reaches PAC over the
-    # network), the drawing left as it was saved and no line made; in the modeling folder, up
+    # network), the drawing left as it was saved and no profile modeled; in the modeling folder, up
     # out of the drawing's, they are read.
     (tmp_path / "pulse.txt").write_text(WAVELET_TEXT, encoding="utf-8")
     ground_grid(LAYERS, np.arange(-30.0, 31.0), 0.5, 20.0).save(tmp_path / "ground.hdf5")
@@ -346,8 +346,11 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
     over_grid = drawing["drawing"] | {"background": grid, "interfaces": [], "layers": []}
     for edited, path in (
         (drawing | {"drawing": over_grid}, grid["path"]),
-        (drawing | {"line": drawing["line"] | {"ground": grid}}, grid["path"]),
-        (drawing | {"line": drawing["line"] | {"source": {"wavelet": wavelet}}}, wavelet["path"]),
+        (drawing | {"profile": drawing["profile"] | {"ground": grid}}, grid["path"]),
+        (
+            drawing | {"profile": drawing["profile"] | {"source": {"wavelet": wavelet}}},
+            wavelet["path"],
+        ),
     ):
         for route in ("preview", "domain", "mesh", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
@@ -371,10 +374,10 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
 
 
 @pytest.mark.parametrize("named", ["absolute", "up"])
-def test_a_drawing_is_never_begun_from_a_line_naming_files_outside_the_folder(
+def test_a_drawing_is_never_begun_from_a_profile_naming_files_outside_the_folder(
     modeling_folder: Path, tmp_path: Path, named: str
 ) -> None:
-    # A line's file of the modeling folder, its ground a grid outside it or its wavelet a file
+    # A profile's file of the modeling folder, its ground a grid outside it or its wavelet a file
     # outside it, each named by its own path or up out of the folder.
     (tmp_path / "pulse.txt").write_text(WAVELET_TEXT, encoding="utf-8")
     ground_grid(LAYERS, np.arange(-30.0, 31.0), 0.5, 20.0).save(tmp_path / "ground.hdf5")
@@ -383,13 +386,13 @@ def test_a_drawing_is_never_begun_from_a_line_naming_files_outside_the_folder(
         file = tmp_path / name
         return file if named == "absolute" else file.relative_to(modeling_folder, walk_up=True)
 
-    for line in (
-        LINE.replace(ground=GridFile(path=outside("ground.hdf5"))),
-        LINE.replace(source=ShotSource(wavelet=FileWavelet(path=outside("pulse.txt")))),
+    for profile in (
+        PROFILE.replace(ground=GridFile(path=outside("ground.hdf5"))),
+        PROFILE.replace(source=ShotSource(wavelet=FileWavelet(path=outside("pulse.txt")))),
     ):
-        save_yaml(line, modeling_folder / "outside.yaml")
+        save_yaml(profile, modeling_folder / "outside.yaml")
         reply = client.post("/modeling/drawings", json={"name": "b", "start": "outside.yaml"})
-        assert reply.status_code == 422 and OUTSIDE in reply.json()["detail"], line
+        assert reply.status_code == 422 and OUTSIDE in reply.json()["detail"], profile
         assert not (modeling_folder / "b").exists()
 
 
@@ -459,7 +462,9 @@ def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
     ((first, *_, last),) = preview["shape_pieces_m"][0]
     assert first == last
     assert preview["receiver_positions_m"] == [float(i) for i in range(12)]
-    assert preview["shot_positions_m"] == list(shot_positions_m(LINE)) and preview["empty"] is None
+    assert (
+        preview["shot_positions_m"] == list(shot_positions_m(PROFILE)) and preview["empty"] is None
+    )
     under = background_cells(drawn, background_ground(drawn, modeling_folder / "a"))
     grid = preview["shear_velocity_picture"]
     shear, _, _ = drawn_pictures(drawn, painted(drawn, under), "soils")
@@ -604,23 +609,30 @@ def test_a_soil_under_anything_elastic_is_refused_with_where_it_lies(modeling_fo
 
 
 def test_receivers_and_shots_stand_on_the_surface_in_pac(modeling_folder: Path) -> None:
-    # PAC places them on the surface (sigpipe at any depth): a line giving them depths, even of 0,
-    # is refused at the line on every route the page sends it to, the drawing left as saved and
-    # no line made; a drawing whose saved line gives depths (written by code) opens refused.
+    # PAC places them on the surface (sigpipe at any depth): a profile giving them depths, even of
+    # 0, is refused at the profile on every route the page sends it to, the drawing left as saved
+    # and no profile modeled; a drawing whose saved profile gives depths (written by code) opens
+    # refused.
     drawing, started = _new("a"), [job["id"] for job in client.get("/jobs").json()]
     saved = _files(modeling_folder / "a")
-    line = drawing["line"]
+    profile = drawing["profile"]
     by_hand = {"every": None, "between": False, "end_spacing_count": None, "times_s": None}
     for edited in (
         drawing
-        | {"line": line | {"receivers": line["receivers"] | {"depths_m": [0.0] * 11 + [1.5]}}},
+        | {
+            "profile": profile
+            | {"receivers": profile["receivers"] | {"depths_m": [0.0] * 11 + [1.5]}}
+        },
         drawing
-        | {"line": line | {"shots": by_hand | {"positions_m": [-1.0, 6.0], "depths_m": [0.0] * 2}}},
+        | {
+            "profile": profile
+            | {"shots": by_hand | {"positions_m": [-1.0, 6.0], "depths_m": [0.0] * 2}}
+        },
     ):
         for route in ("preview", "domain", "mesh", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
             assert reply.status_code == 422, (route, reply.text)
-            assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
+            assert [error["loc"] for error in reply.json()["detail"]] == [["body", "profile"]]
             assert "on the surface" in reply.text
         for job in ("modeling", "check"):
             reply = client.post(f"/jobs/{job}", json={"name": "a"} | edited)
@@ -638,25 +650,25 @@ def test_receivers_and_shots_stand_on_the_surface_in_pac(modeling_folder: Path) 
 
 def test_receivers_stand_within_the_model_in_pac() -> None:
     # A row reaching past the model's side records ground nobody drew, its run meshing out to it:
-    # refused at the line on every route the page sends it to, no line made; a receiver on a side
-    # is within.
+    # refused at the profile on every route the page sends it to, no profile modeled; a receiver on
+    # a side is within.
     drawing, started = _new("a"), [job["id"] for job in client.get("/jobs").json()]
     start_m, end_m = drawing["drawing"]["span_m"]
-    line = drawing["line"]
+    profile = drawing["profile"]
     past = drawing | {
-        "line": line | {"receivers": {"positions_m": [start_m, end_m - 1.0, end_m + 24.0]}}
+        "profile": profile | {"receivers": {"positions_m": [start_m, end_m - 1.0, end_m + 24.0]}}
     }
     for route in ("preview", "domain", "mesh", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=past)
         assert reply.status_code == 422, (route, reply.text)
-        assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
+        assert [error["loc"] for error in reply.json()["detail"]] == [["body", "profile"]]
         assert "1 receiver stands past the model's side" in reply.text
     for job in ("modeling", "check"):
         reply = client.post(f"/jobs/{job}", json={"name": "a"} | past)
         assert reply.status_code == 422 and "past the model's side" in reply.text, job
     assert [job["id"] for job in client.get("/jobs").json()] == started
 
-    on_sides = drawing | {"line": line | {"receivers": {"positions_m": [start_m, end_m]}}}
+    on_sides = drawing | {"profile": profile | {"receivers": {"positions_m": [start_m, end_m]}}}
     assert client.post("/modeling/drawings/a/preview", json=on_sides).status_code == 200
 
 
@@ -664,7 +676,7 @@ def test_a_drawing_saved_with_receivers_past_its_side_opens_and_begins_none(
     modeling_folder: Path,
 ) -> None:
     # Saved so before PAC kept the receivers within the model: it opens with its row, the page's
-    # routes refusing it until the row is fixed; a drawing begun from its line is refused before
+    # routes refusing it until the row is fixed; a drawing begun from its profile is refused before
     # it is saved.
     drawing = _new("a")
     start_m, end_m = drawing["drawing"]["span_m"]
@@ -676,7 +688,7 @@ def test_a_drawing_saved_with_receivers_past_its_side_opens_and_begins_none(
     reply = client.get("/modeling/drawings/a")
 
     assert reply.status_code == 200, reply.text
-    assert reply.json()["line"]["receivers"]["positions_m"] == [start_m, end_m + 24.0]
+    assert reply.json()["profile"]["receivers"]["positions_m"] == [start_m, end_m + 24.0]
     begun = client.post("/modeling/drawings", json={"name": "b", "start": f"a/{DESCRIPTION_FILE}"})
     assert begun.status_code == 422 and "past the model's side" in begun.text
     assert not (modeling_folder / "b").exists()
@@ -685,17 +697,17 @@ def test_a_drawing_saved_with_receivers_past_its_side_opens_and_begins_none(
 
 def test_pac_models_in_plane_strain_alone(modeling_folder: Path) -> None:
     # sigpipe spins a run about its shot too (axisymmetric), by code alone: in PAC an axisymmetric
-    # line is refused at the line on every route the page sends it to, the drawing left as saved
-    # and no line made; a drawing whose saved line is axisymmetric (written by code) opens
-    # refused, and a line's file that is begins no drawing.
+    # profile is refused at the profile on every route the page sends it to, the drawing left as
+    # saved and no profile modeled; a drawing whose saved profile is axisymmetric (written by code)
+    # opens refused, and a profile's file that is begins no drawing.
     drawing, started = _new("a"), [job["id"] for job in client.get("/jobs").json()]
     saved = _files(modeling_folder / "a")
     spun = copy.deepcopy(drawing)
-    spun["line"]["specfem2d"]["geometry"] = "axisymmetric"
+    spun["profile"]["specfem2d"]["geometry"] = "axisymmetric"
     for route in ("preview", "domain", "mesh", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=spun)
         assert reply.status_code == 422, (route, reply.text)
-        assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
+        assert [error["loc"] for error in reply.json()["detail"]] == [["body", "profile"]]
         assert "PAC runs plane strain only" in reply.text
     for job in ("modeling", "check"):
         reply = client.post(f"/jobs/{job}", json={"name": "a"} | spun)
@@ -751,7 +763,7 @@ def test_a_surface_and_a_water_table_are_saved_and_opened_again(modeling_folder:
     opened = client.get("/modeling/drawings/a").json()
     assert opened["drawing"]["surface"] == drawn["surface"]
     assert opened["drawing"]["water_table"] == drawn["water_table"]
-    # The saved line's ground is the drawing, its cells standing on the surface: each column's
+    # The saved profile's ground is the drawing, its cells standing on the surface: each column's
     # ground is its elevation.
     ground = described_ground(read_description(modeling_folder / "a" / DESCRIPTION_FILE))
     assert isinstance(ground, DrawnGround) and ground.drawing == Drawing.model_validate(drawn)
@@ -762,13 +774,13 @@ def test_a_surface_and_a_water_table_are_saved_and_opened_again(modeling_folder:
 def test_a_refused_drawing_says_where() -> None:
     drawing = _new("a")
     drawing["drawing"]["layers"][1]["material"]["compressional_velocity_m_per_s"] = 300.0
-    drawing["line"]["receivers"]["count"] = 1
+    drawing["profile"]["receivers"]["count"] = 1
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 422
     errors = {tuple(error["loc"]): error["msg"] for error in reply.json()["detail"]}
     at = ("body", "drawing", "layers", 1, "material", "elastic")
     assert "Vp/Vs must be above √2" in errors[at]
-    assert "greater than or equal to 2" in errors["body", "line", "receivers", "count"]
+    assert "greater than or equal to 2" in errors["body", "profile", "receivers", "count"]
     drawing = _new("b") | {"shot": 3}
     reply = client.post("/modeling/drawings/b/preview", json=drawing)
     assert reply.status_code == 422 and "one of the profile's 3 shots" in reply.text
@@ -776,16 +788,16 @@ def test_a_refused_drawing_says_where() -> None:
 
 def test_a_refused_par_file_entry_is_said_by_its_name_with_the_specfem2d_settings() -> None:
     drawing = _new("a")
-    drawing["line"]["specfem2d"]["par_file_entries"] = [["time_stepping_scheme", 2], ["DT", 1]]
+    drawing["profile"]["specfem2d"]["par_file_entries"] = [["time_stepping_scheme", 2], ["DT", 1]]
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 422
     errors = {tuple(error["loc"]): error["msg"] for error in reply.json()["detail"]}
-    assert "par_file_entries: DT is set from" in errors["body", "line", "specfem2d"]
+    assert "par_file_entries: DT is set from" in errors["body", "profile", "specfem2d"]
 
 
 def test_a_request_with_an_unknown_field_is_refused_at_its_place(modeling_folder: Path) -> None:
     drawing = _new("a")
-    wavelet = {"wavelet": drawing["line"]["source"]["wavelet"]}
+    wavelet = {"wavelet": drawing["profile"]["source"]["wavelet"]}
     # Every request body of the page, valid.
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/modeling/drawings"): {"name": "b"},
@@ -804,7 +816,7 @@ def test_a_request_with_an_unknown_field_is_refused_at_its_place(modeling_folder
         for request, body in requests.items()
     }
 
-    # Refused, for that field alone, at its place in the body; nothing made, no job started.
+    # Refused, for that field alone, at its place in the body; nothing modeled, no job started.
     assert {request: answer.status_code for request, answer in answers.items()} == dict.fromkeys(
         requests, 422
     )
@@ -912,17 +924,17 @@ def test_a_wavelet_file_uploaded_is_kept_beside_the_drawing(modeling_folder: Pat
     assert (folder / "wavelet.txt").read_text() == WAVELET_TEXT
     assert not (folder / "wavelet.csv").exists()
 
-    # The line on it checked, saved and opened again: its file named beside the drawing.
+    # The profile on it checked, saved and opened again: its file named beside the drawing.
     drawing = client.get("/modeling/drawings/a").json()
-    drawing["line"]["source"]["wavelet"] = reply.json()
+    drawing["profile"]["source"]["wavelet"] = reply.json()
     checked = _checked(drawing)
     assert checked["state"] == "succeeded", checked
-    assert [check["name"] for check in checked["line_check"]["checks"]][:2] == [
+    assert [check["name"] for check in checked["profile_check"]["checks"]][:2] == [
         "Ground",
         "Mesh resolution",
     ]
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
-    assert client.get("/modeling/drawings/a").json()["line"] == drawing["line"]
+    assert client.get("/modeling/drawings/a").json()["profile"] == drawing["profile"]
     written = yaml.safe_load((folder / DESCRIPTION_FILE).read_text(encoding="utf-8"))
     assert written["source"]["wavelet"] == {"kind": "file", "path": "wavelet.txt"}
     wavelet = read_description(folder / DESCRIPTION_FILE).source.wavelet
@@ -974,16 +986,16 @@ def test_a_wavelet_file_is_plotted_from_the_drawings_folder() -> None:
 
 
 def test_the_chosen_shots_domain_lies_around_the_model() -> None:
-    # A blank drawing, one half-space, framed wider than the line placed on it (24 receivers 2 m
+    # A blank drawing, one half-space, framed wider than the profile placed on it (24 receivers 2 m
     # apart, the two end shots a spacing out): its second shot chosen.
     drawing: dict[str, Any] = _new("a", None) | {"shot": 1}
     drawing["drawing"]["span_m"] = [-10.0, 60.0]
-    drawing["line"] |= {
+    drawing["profile"] |= {
         "receivers": {"count": 24, "spacing_m": 2.0},
         "shots": {"end_spacing_count": 1},
     }
-    line = LineDescription.model_validate(drawing["line"])
-    first_m, *_, last_m = receiver_positions_m(line.receivers)
+    profile = ProfileDescription.model_validate(drawing["profile"])
+    first_m, *_, last_m = receiver_positions_m(profile.receivers)
 
     reply = client.post("/modeling/drawings/a/domain", json=drawing)
 
@@ -1004,7 +1016,7 @@ def test_the_chosen_shots_domain_lies_around_the_model() -> None:
     assert (top_m[0, 0], top_m[-1, 0]) == pytest.approx((domain["left_m"], domain["right_m"]))
 
     # Under Stacey's condition the outline's edges absorb: its inner edges are the outline.
-    drawing["line"]["specfem2d"]["absorbing_boundary"] = "stacey"
+    drawing["profile"]["specfem2d"]["absorbing_boundary"] = "stacey"
     stacey = client.post("/modeling/drawings/a/domain", json=drawing).json()
     assert [stacey[f"absorbing_{side}_m"] for side in ("left", "right", "bottom")] == [
         stacey[f"{side}_m"] for side in ("left", "right", "bottom")
@@ -1013,7 +1025,7 @@ def test_the_chosen_shots_domain_lies_around_the_model() -> None:
 
 def test_the_mesh_route_answers_each_edge_once_cpml_apart() -> None:
     # The layered drawing's second shot: its run's mesh as the section draws it, placed at that
-    # shot along the line.
+    # shot along the profile.
     drawing: dict[str, Any] = _new("a") | {"shot": 1}
 
     reply = client.post("/modeling/drawings/a/mesh", json=drawing)
@@ -1021,25 +1033,25 @@ def test_the_mesh_route_answers_each_edge_once_cpml_apart() -> None:
     assert reply.status_code == 200, reply.text
     ground = drawn_ground(Drawing.model_validate(drawing["drawing"]), MODELING_DIR / "a")
     places = (
-        shot_positions_m(LINE),
-        shot_depths_m(LINE),
-        receiver_positions_m(LINE.receivers),
-        receiver_depths_m(LINE.receivers),
+        shot_positions_m(PROFILE),
+        shot_depths_m(PROFILE),
+        receiver_positions_m(PROFILE.receivers),
+        receiver_depths_m(PROFILE.receivers),
     )
-    mesh = shot_mesh(ground, *places, LINE.source.wavelet, LINE.specfem2d, 1)
-    lines = mesh_lines(mesh, shot_positions_m(LINE)[1], LINE.specfem2d.absorbing_boundary)
+    mesh = shot_mesh(ground, *places, PROFILE.source.wavelet, PROFILE.specfem2d, 1)
+    lines = mesh_lines(mesh, shot_positions_m(PROFILE)[1], PROFILE.specfem2d.absorbing_boundary)
     assert reply.json() == lines.model_dump(mode="json")
     assert len(lines.absorbing_edges) and len(lines.plain_edges)
     # Free edges: no C-PML, every edge plain.
-    drawing["line"]["specfem2d"]["absorbing_boundary"] = "none"
+    drawing["profile"]["specfem2d"]["absorbing_boundary"] = "none"
     free = client.post("/modeling/drawings/a/mesh", json=drawing).json()
     assert free["absorbing_edges"] == [] and free["plain_edges"]
 
 
-def test_checks_domain_mesh_and_making_wait_for_receivers_and_a_shot(
+def test_checks_domain_mesh_and_modeling_wait_for_receivers_and_a_shot(
     modeling_folder: Path,
 ) -> None:
-    # A blank drawing: its line places nothing yet, then its receivers alone.
+    # A blank drawing: its profile places nothing yet, then its receivers alone.
     drawing = _new("a", None)
     started = [job["id"] for job in client.get("/jobs").json()]
     before = _files(modeling_folder / "a")
@@ -1047,7 +1059,7 @@ def test_checks_domain_mesh_and_making_wait_for_receivers_and_a_shot(
         (None, "Place the receivers first"),
         ({"count": 12, "spacing_m": 1.0}, "Place a shot first"),
     ):
-        drawing["line"]["receivers"] = receivers
+        drawing["profile"]["receivers"] = receivers
         for route in ("domain", "mesh"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
             assert (reply.status_code, reply.json()["detail"]) == (422, waiting), route
@@ -1066,19 +1078,19 @@ def test_save_then_open_again(modeling_folder: Path) -> None:
     drawing = _new("a")
     drawing["drawing"]["shapes"].append(CAVITY | {"kind": "ellipse", "radii_m": [1.0, 0.5]})
     del drawing["drawing"]["shapes"][0]["radius_m"]
-    drawing["line"]["record"]["duration_s"] = 0.75
+    drawing["profile"]["record"]["duration_s"] = 0.75
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
     opened = client.get("/modeling/drawings/a").json()
     first = drawing["drawing"]["shapes"][0]
     assert opened["drawing"]["shapes"][0] == first | {"angle_degrees": 0.0}
-    assert opened["line"] == drawing["line"]
+    assert opened["profile"] == drawing["profile"]
     meshes = [path.name for path in (modeling_folder / "a" / SHOT_MESH_FOLDER).iterdir()]
     assert meshes == ["shot1"]  # the first of three shots' mesh
 
     shallow = _over_a_low_grid(drawing, modeling_folder)
     reply = client.post("/modeling/drawings/a/save", json=shallow)
     assert reply.status_code == 422 and "grid cells have no ground" in reply.json()["detail"]
-    assert client.get("/modeling/drawings/a").json()["line"]["record"]["duration_s"] == 0.75
+    assert client.get("/modeling/drawings/a").json()["profile"]["record"]["duration_s"] == 0.75
 
 
 # A Check's checks of the runs' meshes, after its Ground's.
@@ -1088,7 +1100,7 @@ MESH_CHECKS = ["Mesh resolution", "Element shapes", "Time step", "Edges"]
 @pytest.fixture
 def specfem2d_found(nowhere: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """SPECFEM2D's programs found where the variable names them (doing nothing: the runs and the
-    making's trials are the stubs')."""
+    modeling's trials are the stubs')."""
     folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cpml_attenuation_fix": True})
     monkeypatch.setenv(programs.VARIABLE, str(folder))
     return folder
@@ -1103,24 +1115,28 @@ def _checked(drawing: dict[str, Any], workers: int = 3) -> dict[str, Any]:
 
 
 @pytest.mark.usefixtures("specfem2d_found")
-def test_a_check_job_checks_every_shot_and_times_its_making() -> None:
+def test_a_check_job_checks_every_shot_and_times_its_modeling() -> None:
     drawing = _new("a")
-    drawing["line"]["shots"]["every"] = 11  # the two end shots alone
+    drawing["profile"]["shots"]["every"] = 11  # the two end shots alone
 
     job = _checked(drawing)
 
     assert job["state"] == "succeeded", job
-    line = job["line_check"]
-    assert [check["name"] for check in line["checks"]] == ["Ground", *MESH_CHECKS, "Time to model"]
-    assert all(check["verdict"] == "holds" for check in line["checks"]), line
-    making = line["making_time"]
-    assert (making["cores"], making["kept_count"]) == (3, 0)
+    profile_check = job["profile_check"]
+    assert [check["name"] for check in profile_check["checks"]] == [
+        "Ground",
+        *MESH_CHECKS,
+        "Time to model",
+    ]
+    assert all(check["verdict"] == "holds" for check in profile_check["checks"]), profile_check
+    modeling = profile_check["modeling_time"]
+    assert (modeling["cores"], modeling["kept_count"]) == (3, 0)
     # As the stub tries them: one round, 100 steps at 1 s; the meshing's time first.
-    (tried,) = making["rounds"]
+    (tried,) = modeling["rounds"]
     assert (tried["round_count"], tried["step_s"], tried["step_count"]) == (1, 1.0, 100)
-    assert making["preparing_s"] > 0.0
-    assert making["duration_s"] == pytest.approx(making["preparing_s"] + 100.0)
-    # The drawing saved as it was asked, nothing made.
+    assert modeling["preparing_s"] > 0.0
+    assert modeling["duration_s"] == pytest.approx(modeling["preparing_s"] + 100.0)
+    # The drawing saved as it was asked, nothing modeled.
     assert read_description(MODELING_DIR / "a" / DESCRIPTION_FILE).shots.every == 11
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
 
@@ -1129,13 +1145,13 @@ def test_a_check_job_checks_every_shot_and_times_its_making() -> None:
 def test_a_check_names_the_shots_of_the_runs_it_fails_in() -> None:
     # Two points per wavelength, under the five validated: every run fails, each naming its shots.
     drawing = _new("a")
-    drawing["line"]["specfem2d"]["points_per_wavelength"] = 2.0
+    drawing["profile"]["specfem2d"]["points_per_wavelength"] = 2.0
 
     job = _checked(drawing)
 
     assert job["state"] == "succeeded", job
-    resolution = job["line_check"]["checks"][1]
-    shots = list(range(len(shot_positions_m(LINE))))
+    resolution = job["profile_check"]["checks"][1]
+    shots = list(range(len(shot_positions_m(PROFILE))))
     assert (resolution["name"], resolution["verdict"]) == ("Mesh resolution", "fails")
     assert resolution["shot_indices"] == shots
     assert resolution["found"].startswith(f"In {shots_text(shots)}, the worst element has only ")
@@ -1144,7 +1160,7 @@ def test_a_check_names_the_shots_of_the_runs_it_fails_in() -> None:
 def test_a_drawing_with_empty_cells_is_refused_its_check_by_its_ground_sentence(
     modeling_folder: Path,
 ) -> None:
-    # The Check reads the drawing saved, as a making does: one with empty cells cannot be saved.
+    # The Check reads the drawing saved, as a modeling does: one with empty cells cannot be saved.
     drawing = _over_a_low_grid(_new("a"), modeling_folder)
     before = saved_bytes(modeling_folder / "a")
     started = [job["id"] for job in client.get("/jobs").json()]
@@ -1168,7 +1184,7 @@ def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
     # checks and the save, which write nothing; free-form, it is meshed.
     drawing = _new("a")
     drawing["drawing"]["shapes"].append(CAVITY)
-    drawing["line"]["specfem2d"]["meshing"] = "rows"
+    drawing["profile"]["specfem2d"]["meshing"] = "rows"
     before = sorted(path.name for path in (modeling_folder / "a").rglob("*"))
     for route, body in (
         ("/jobs/check", {"name": "a"} | drawing),
@@ -1180,13 +1196,13 @@ def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
         assert 'Set Meshing to Free-form (meshing "free")' in reply.json()["detail"]
     assert sorted(path.name for path in (modeling_folder / "a").rglob("*")) == before
 
-    drawing["line"]["specfem2d"]["meshing"] = "free"
+    drawing["profile"]["specfem2d"]["meshing"] = "free"
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
 
 
 def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_compute() -> None:
     drawing = _new("a")
-    drawing["line"]["record"] = {
+    drawing["profile"]["record"] = {
         "duration_s": 1.6,
         "sampling_frequency_hz": 1_000.0,
         "quantity": "displacement",
@@ -1197,20 +1213,21 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     job = _ended(reply.json())
     # A drawing in plane strain: a run a shot, each over its frame.
     assert job["state"] == "succeeded" and job["completed"] == job["total"] == 3, job
-    # A synthetic profile named as the drawing, in its folder, sigpipe's write_line's files.
+    # A synthetic profile named as the drawing, in its folder, sigpipe's write_modeled_profile's
+    # files.
     assert {"name": "a", "record_kind": "synthetic"} in client.get("/profiles").json()
-    made = Profile.model_validate(client.get("/profiles/a").json())
-    records = [record.name for record in made.records]
-    assert len(records) == 3 and made.kind == "active"
+    modeled = Profile.model_validate(client.get("/profiles/a").json())
+    records = [record.name for record in modeled.records]
+    assert len(records) == 3 and modeled.kind == "active"
     # Each read as long as drawn: its last sample at 1.6 s.
-    assert all(abs(record.duration_s - 1.6) <= time_margin_s(1_000.0) for record in made.records)
+    assert all(abs(record.duration_s - 1.6) <= time_margin_s(1_000.0) for record in modeled.records)
     profile = MODELING_DIR / "a" / RECORDS_FOLDER
     assert {*records, DESCRIPTION_FILE, DRAWN_FILE} <= {path.name for path in profile.iterdir()}
     assert (profile / MODEL_FOLDER / DRAWING_FILE).is_file()
-    line = LineDescription.model_validate(drawing["line"])
-    sources_m = [record.source.x_m for record in made.records if record.source is not None]
-    assert sources_m == pytest.approx(shot_positions_m(line))
-    assert [receiver.x_m for receiver in made.receivers] == [float(i) for i in range(12)]
+    description = ProfileDescription.model_validate(drawing["profile"])
+    sources_m = [record.source.x_m for record in modeled.records if record.source is not None]
+    assert sources_m == pytest.approx(shot_positions_m(description))
+    assert [receiver.x_m for receiver in modeled.receivers] == [float(i) for i in range(12)]
     # Its records shown as any profile's, by PAC's gather route.
     gather = client.get(f"/profiles/a/records/{records[1]}/gather").json()
     assert gather["source_position_m"] == 6.0
@@ -1234,10 +1251,10 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
 
     runs_kept = {record: f"shot{number}" for number, record in enumerate(records, 1)}
     assert _kept("a") == runs_kept  # a run a shot, its waves kept
-    drawing["line"]["shots"]["every"] = 11  # the two end shots alone: two runs
+    drawing["profile"]["shots"]["every"] = 11  # the two end shots alone: two runs
     again = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
     assert again["state"] == "succeeded" and again["completed"] == again["total"] == 2, again
-    # The records made before replaced by the new ones, their waves by theirs, nothing else left.
+    # The records modeled before replaced by the new ones, their waves by theirs, nothing else left.
     assert read_description(profile / DESCRIPTION_FILE).shots.every == 11
     assert client.get(f"/profiles/a/records/{records[2]}/gather").status_code == 404
     assert _kept("a") == {records[0]: "shot1", records[1]: "shot2"} and _scratch() == []
@@ -1258,14 +1275,17 @@ def test_no_modeling_route_or_job_writes_into_the_records_folder() -> None:
     assert _records() == before
 
 
-def test_a_stopped_making_leaves_the_records_made_before(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_stopped_modeling_leaves_the_records_modeled_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     began = threading.Event()
-    monkeypatch.setattr(modeling, "model_line", _held(began))
+    monkeypatch.setattr(modeling, "model_profile", _held(began))
     drawing = _new("a")
-    # The drawing's records made before, as write_line wrote them, and their runs' waves.
-    made = MODELING_DIR / "a" / RECORDS_FOLDER
-    made.mkdir()
-    (made / DESCRIPTION_FILE).write_text("the line made before", encoding="utf-8")
+    # The drawing's records modeled before, as write_modeled_profile wrote them, and their runs'
+    # waves.
+    modeled = MODELING_DIR / "a" / RECORDS_FOLDER
+    modeled.mkdir()
+    (modeled / DESCRIPTION_FILE).write_text("the profile modeled before", encoding="utf-8")
     waves = MODELING_DIR / "a" / WAVEFIELDS_FOLDER
     waves.mkdir()
     (waves / SHOT_RUNS_FILE).write_text("their waves", encoding="utf-8")
@@ -1278,21 +1298,21 @@ def test_a_stopped_making_leaves_the_records_made_before(monkeypatch: pytest.Mon
 
     assert asked["state"] == "stopped" or asked["stopping"]
     assert job["state"] == "stopped" and not job["stopping"]
-    assert [path.name for path in made.iterdir()] == [DESCRIPTION_FILE]
-    assert (made / DESCRIPTION_FILE).read_text(encoding="utf-8") == "the line made before"
+    assert [path.name for path in modeled.iterdir()] == [DESCRIPTION_FILE]
+    assert (modeled / DESCRIPTION_FILE).read_text(encoding="utf-8") == "the profile modeled before"
     assert [path.name for path in waves.iterdir()] == [SHOT_RUNS_FILE]
     assert (waves / SHOT_RUNS_FILE).read_text(encoding="utf-8") == "their waves"
     assert _scratch() == []
 
 
-def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_failed_modeling_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
     workers: list[int] = []
 
     def failing(_: object, asked: int, **__: object) -> None:
         workers.append(asked)
         raise RuntimeError("SPECFEM2D's run grows at its end")
 
-    monkeypatch.setattr(modeling, "model_line", failing)
+    monkeypatch.setattr(modeling, "model_profile", failing)
     drawing = _new("a")
     for body in (drawing, drawing | {"workers": 3}):
         job = _ended(client.post("/jobs/modeling", json={"name": "a"} | body).json())
@@ -1323,16 +1343,16 @@ def test_a_check_queued_while_its_drawing_is_saved_again_times_nothing_and_says_
 
     assert saved.status_code == 204
     job = _ended(queued)
-    assert job["state"] == "failed" and job["line_check"] is None
+    assert job["state"] == "failed" and job["profile_check"] is None
     assert job["error"] == "Drawing a was saved since this check was asked: check it again."
 
 
 @pytest.mark.parametrize(
     ("route", "work"),
-    [("modeling", "model_line"), ("check", "check_line")],
-    ids=["made", "checked"],
+    [("modeling", "model_profile"), ("check", "check_profile")],
+    ids=["modeled", "checked"],
 )
-def test_a_check_waits_for_its_drawings_making_or_check_and_holds_it_meanwhile(
+def test_a_check_waits_for_its_drawings_modeling_or_check_and_holds_it_meanwhile(
     monkeypatch: pytest.MonkeyPatch, route: str, work: str
 ) -> None:
     began = threading.Event()
@@ -1350,8 +1370,8 @@ def test_a_check_waits_for_its_drawings_making_or_check_and_holds_it_meanwhile(
     assert _ended(held)["state"] == "stopped"
 
 
-def test_a_shots_waves_are_made_on_the_machines_cores(monkeypatch: pytest.MonkeyPatch) -> None:
-    _, second, _ = _made_by_code("a", SPUN)
+def test_a_shots_waves_are_modeled_on_the_machines_cores(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, second, _ = _modeled_by_code("a", SPUN)
     asked: list[int] = []
 
     def recorded(*_: object, workers: int = 1, **__: object) -> None:
@@ -1410,7 +1430,7 @@ def test_a_field_profile_named_as_a_drawing_since_is_left_as_it_is_and_the_name_
 
         job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
 
-        # The records made into the drawing's own folder, the field profile as it was; the name
+        # The records modeled into the drawing's own folder, the field profile as it was; the name
         # both hold refused where the processing pages meet it, until one is renamed.
         assert job["state"] == "succeeded", job
         assert [path.name for path in (RECORDS_DIR / "a").iterdir()] == ["1.dat"]
@@ -1421,7 +1441,7 @@ def test_a_field_profile_named_as_a_drawing_since_is_left_as_it_is_and_the_name_
         shutil.rmtree(RECORDS_DIR / "a")
 
 
-def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
+def test_a_profile_asked_while_a_job_runs_waits_and_stops_before_it_starts(
     monkeypatch: pytest.MonkeyPatch, specfem_runs: list[runs.Run]
 ) -> None:
     began = threading.Event()
@@ -1441,7 +1461,7 @@ def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
     assert specfem_runs == [] and not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
 
 
-def test_a_drawing_erased_leaves_the_list_with_its_line_its_runs_kept() -> None:
+def test_a_drawing_erased_leaves_the_list_with_its_profile_its_runs_kept() -> None:
     _made(_new("a"))
     request = {"profile": "a", "processing": processing("active", receiver_count=6)}
     run = _ended(client.post("/jobs/processing", json=request).json())["run"]
@@ -1449,9 +1469,9 @@ def test_a_drawing_erased_leaves_the_list_with_its_line_its_runs_kept() -> None:
 
     erased = client.delete("/modeling/drawings/a")
 
-    # Its folder gone (the drawing, its line's records) and its profile with it; the other drawing
-    # and the file it began from kept, and its run, listed, to be erased in Processing. Erased
-    # again it is none, as is a file that is no drawing: nothing erased.
+    # Its folder gone (the drawing, its profile's records) and its profile with it; the other
+    # drawing and the file it began from kept, and its run, listed, to be erased in Processing.
+    # Erased again it is none, as is a file that is no drawing: nothing erased.
     assert erased.status_code == 204
     assert not (MODELING_DIR / "a").exists()
     assert client.get("/modeling/drawings").json() == {"drawings": ["b"], "starts": ["layers.yaml"]}
@@ -1463,16 +1483,16 @@ def test_a_drawing_erased_leaves_the_list_with_its_line_its_runs_kept() -> None:
     assert (MODELING_DIR / "layers.yaml").is_file()
 
 
-def test_a_made_line_erased_leaves_visualization_its_drawing_and_runs_kept() -> None:
+def test_a_modeled_profile_erased_leaves_visualization_its_drawing_and_runs_kept() -> None:
     _made(_new("a"))
     request = {"profile": "a", "processing": processing("active", receiver_count=6)}
     run = _ended(client.post("/jobs/processing", json=request).json())["run"]
     assert (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).is_dir()
 
-    erased = client.delete("/modeling/lines/a")
+    erased = client.delete("/modeling/profiles/a")
 
-    # Its records and its runs' waves gone, its profile with them; its drawing kept (to make its
-    # line again) and its run, to be erased in Processing. Erased again it is none.
+    # Its records and its runs' waves gone, its profile with them; its drawing kept (to model its
+    # profile again) and its run, to be erased in Processing. Erased again it is none.
     assert erased.status_code == 204
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
     assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists()
@@ -1480,11 +1500,11 @@ def test_a_made_line_erased_leaves_visualization_its_drawing_and_runs_kept() -> 
     assert "a" in client.get("/modeling/drawings").json()["drawings"]
     assert (MODELING_DIR / "a" / DRAWING_FILE).is_file()
     assert (PROCESSING_DIR / run).is_dir()
-    assert client.delete("/modeling/lines/a").status_code == 404
+    assert client.delete("/modeling/profiles/a").status_code == 404
 
 
-def test_a_line_made_without_a_drawing_is_erased_with_its_folder() -> None:
-    # A line as a library's: its folder holds its records alone.
+def test_a_profile_modeled_without_a_drawing_is_erased_with_its_folder() -> None:
+    # A profile as a library's: its folder holds its records alone.
     _made(_new("a"))
     for kept in (DRAWING_FILE, DESCRIPTION_FILE):
         (MODELING_DIR / "a" / kept).unlink()
@@ -1492,14 +1512,14 @@ def test_a_line_made_without_a_drawing_is_erased_with_its_folder() -> None:
         shutil.rmtree(MODELING_DIR / "a" / kept, ignore_errors=True)
     assert [entry.name for entry in (MODELING_DIR / "a").iterdir()] == [RECORDS_FOLDER]
 
-    erased = client.delete("/modeling/lines/a")
+    erased = client.delete("/modeling/profiles/a")
 
     assert erased.status_code == 204
     assert not (MODELING_DIR / "a").exists()
     assert "a" not in [profile["name"] for profile in client.get("/profiles").json()]
 
 
-def test_a_line_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_profile_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) -> None:
     _made(_new("a"))
     began = threading.Event()
     monkeypatch.setattr(jobs, "run_compute", _held(began))
@@ -1507,10 +1527,10 @@ def test_a_line_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) ->
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
 
-    refused = client.delete("/modeling/lines/a")
+    refused = client.delete("/modeling/profiles/a")
     client.post(f"/jobs/{running['id']}/stop")
     assert _ended(running)["state"] == "stopped"
-    erased = client.delete("/modeling/lines/a")
+    erased = client.delete("/modeling/profiles/a")
 
     assert refused.status_code == 409
     assert refused.json()["detail"] == (
@@ -1527,7 +1547,8 @@ def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch)
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
-    # Behind it: its line made again, its records computed, a shot's run made again for its waves.
+    # Behind it: its profile modeled again, its records computed, a shot's run modeled again for its
+    # waves.
     queued = [
         client.post("/jobs/modeling", json={"name": "a"} | drawing).json(),
         client.post("/jobs/processing", json=request | {"profile": "a"}).json(),
@@ -1551,49 +1572,49 @@ def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch)
     assert _ended(running)["state"] == "stopped"
 
 
-def test_a_drawing_whose_line_a_job_makes_is_not_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_drawing_whose_profile_a_job_models_is_not_saved(monkeypatch: pytest.MonkeyPatch) -> None:
     drawing = _new("a")
     began = threading.Event()
     monkeypatch.setattr(jobs, "run_compute", _held(began))
-    # A processing job running ahead, the line's making queued behind it.
+    # A processing job running ahead, the profile's modeling queued behind it.
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
-    making = client.post("/jobs/modeling", json={"name": "a"} | drawing).json()
+    modeling = client.post("/jobs/modeling", json={"name": "a"} | drawing).json()
     deeper = copy.deepcopy(drawing)
     deeper["drawing"]["depth_m"] += 7.0
     saved_before = _files(MODELING_DIR / "a")
 
     refused = client.post("/modeling/drawings/a/save", json=deeper)
-    made_again = client.post("/jobs/modeling", json={"name": "a"} | deeper)
+    modeled_again = client.post("/jobs/modeling", json={"name": "a"} | deeper)
     unchanged = _files(MODELING_DIR / "a") == saved_before
-    client.post(f"/jobs/{making['id']}/stop")
+    client.post(f"/jobs/{modeling['id']}/stop")
     saved = client.post("/modeling/drawings/a/save", json=drawing)
     client.post(f"/jobs/{running['id']}/stop")
 
-    assert refused.status_code == made_again.status_code == 409
+    assert refused.status_code == modeled_again.status_code == 409
     assert refused.json()["detail"] == (
         "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then save."
     )
-    assert made_again.json()["detail"] == (
+    assert modeled_again.json()["detail"] == (
         "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then model "
         "it again."
     )
-    # What the first Make asked is what its job makes.
+    # What the first Model asked is what its job models.
     assert unchanged
     assert saved.status_code == 204
     assert _ended(running)["state"] == "stopped"
 
 
-def test_a_line_pacos_job_reads_is_neither_erased_nor_made_again() -> None:
+def test_a_profile_pacos_job_reads_is_neither_erased_nor_modeled_again() -> None:
     drawing = _new("a")
     _made(drawing)
-    # PACo's job going on profile a, as the AI agent's line computes a set of it.
-    job = Job("the next step of profile a's line", "chat", "a", "line")
+    # PACo's job going on profile a, as the AI agent computes a set of it.
+    job = Job("the next step of profile a", "chat", "a", "profile")
     JOBS.start(job, job.stop.wait)
     try:
         refused = [
-            client.delete("/modeling/lines/a"),
+            client.delete("/modeling/profiles/a"),
             client.delete("/modeling/drawings/a"),
             client.post("/jobs/modeling", json={"name": "a"} | drawing),
         ]
@@ -1603,14 +1624,14 @@ def test_a_line_pacos_job_reads_is_neither_erased_nor_made_again() -> None:
 
     assert [one.status_code for one in refused] == [409, 409, 409]
     assert refused[0].json()["detail"] == (
-        "Profile a is in use by PACo's job, the next step of profile a's line. Stop it or let it "
+        "Profile a is in use by PACo's job, the next step of profile a. Stop it or let it "
         "end, then erase."
     )
     assert (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
 
 
 @pytest.mark.usefixtures("nowhere")
-def test_without_specfem2d_a_drawing_is_checked_untimed_and_saved_and_its_line_says_how_to_install_it(
+def test_without_specfem2d_a_drawing_is_checked_untimed_and_saved_and_its_modeling_says_how_to_install_it(
     modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     machine = client.get("/machine").json()
@@ -1623,9 +1644,9 @@ def test_without_specfem2d_a_drawing_is_checked_untimed_and_saved_and_its_line_s
     job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
 
     assert checked["state"] == "succeeded", checked
-    line = checked["line_check"]
-    assert [found["name"] for found in line["checks"]] == ["Ground", *MESH_CHECKS]
-    assert line["making_time"] is None
+    profile_check = checked["profile_check"]
+    assert [found["name"] for found in profile_check["checks"]] == ["Ground", *MESH_CHECKS]
+    assert profile_check["modeling_time"] is None
     assert (
         saved.status_code == 204 and (modeling_folder / "a" / SHOT_MESH_FOLDER / "shot1").is_dir()
     )
@@ -1668,58 +1689,60 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
     assert 'absorbing_boundary "stacey" or "none"' in machine["specfem2d_check"]
 
 
-# The Visualization page's routes: the lines the drawings made.
+# The Visualization page's routes: the profiles the drawings modeled.
 
 
 def _made(drawing: dict[str, Any]) -> list[str]:
-    """Drawing a's line made of `drawing` (its job ended): its records' names."""
+    """Drawing a's profile modeled from `drawing` (its job ended): its records' names."""
     job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
     assert job["state"] == "succeeded", job
     return [record["name"] for record in client.get("/profiles/a").json()["records"]]
 
 
-def _made_by_code(line: str, description: LineDescription) -> list[str]:
-    """Line `line` made by code, as PACo's library's lines are, no drawing: `description` modeled
-    by sigpipe and written into its folder (model_line, write_line), no waves kept; its records'
-    names."""
-    write_line(model_line(description, workers=1), MODELING_DIR / line / RECORDS_FOLDER)
-    return [record["name"] for record in client.get(f"/profiles/{line}").json()["records"]]
+def _modeled_by_code(profile: str, description: ProfileDescription) -> list[str]:
+    """Profile `profile` modeled by code, as PACo's library's profiles are, no drawing:
+    `description` modeled by sigpipe and written into its folder (model_profile,
+    write_modeled_profile), no waves kept; its records' names."""
+    write_modeled_profile(
+        model_profile(description, workers=1), MODELING_DIR / profile / RECORDS_FOLDER
+    )
+    return [record["name"] for record in client.get(f"/profiles/{profile}").json()["records"]]
 
 
 def _rerun(shot: str) -> dict[str, Any]:
-    """Shot `shot`'s run of line a made again for its waves (its job ended)."""
+    """Shot `shot`'s run of profile a modeled again for its waves (its job ended)."""
     reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": shot})
     assert reply.status_code == 202, reply.text
     return _ended(reply.json())
 
 
-def _kept(line: str) -> dict[str, str]:
-    """The waves line `line` keeps: by each shot's record, its run's."""
-    return KeptWaves.load(MODELING_DIR / line / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE).runs
+def _kept(profile: str) -> dict[str, str]:
+    """The waves profile `profile` keeps: by each shot's record, its run's."""
+    return KeptWaves.load(MODELING_DIR / profile / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE).runs
 
 
-def _made_before_waves(line: str) -> None:
-    """Made line `line` as a line made before PAC kept its runs' waves: none kept."""
-    shutil.rmtree(MODELING_DIR / line / WAVEFIELDS_FOLDER)
+def _modeled_before_waves(profile: str) -> None:
+    """Modeled profile `profile` as a profile modeled before PAC kept its runs' waves: none kept."""
+    shutil.rmtree(MODELING_DIR / profile / WAVEFIELDS_FOLDER)
 
 
-def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
+def test_a_modeled_profiles_model_is_drawn_from_its_own_files() -> None:
     drawing = _new("a")
     drawing["drawing"]["shapes"].append(CAVITY)
     records = _made(drawing)
-    # The drawing edited and saved since: the line is still the one made.
+    # The drawing edited and saved since: the profile is still the one modeled.
     edited = copy.deepcopy(drawing)
     del edited["drawing"]["shapes"][0]
     assert client.post("/modeling/drawings/a/save", json=edited).status_code == 204
 
-    reply = client.get("/modeling/lines/a/model")
+    reply = client.get("/modeling/profiles/a/model")
 
     assert reply.status_code == 200, reply.text
     model = reply.json()
     assert model["drawing"] == Drawing.model_validate(drawing["drawing"]).model_dump(mode="json")
     # No layer nor shape a soil: none named, no soil in the legend.
     assert model["soil_names"] == {} and model["soil_colors"] == {}
-    description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
+    description, _ = read_profile_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround)
     names = ("shear_velocity_picture", "compressional_velocity_picture", "density_picture")
@@ -1748,24 +1771,24 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
     assert model["drawn_surface_m"] is None and model["drawn_water_table_m"] is None
     assert model["receiver_positions_m"] == [float(i) for i in range(12)]
     assert model["receiver_depths_m"] == [0.0] * 12
-    assert model["shot_positions_m"] == list(shot_positions_m(LINE))
+    assert model["shot_positions_m"] == list(shot_positions_m(PROFILE))
     assert model["shot_depths_m"] == [0.0] * 3 and model["shot_records"] == records
     # The shot at x = 6 stands on the receiver there: its record left that receiver out, as the
-    # line's drawn shots say; the end shots, off the receivers, none.
+    # profile's drawn shots say; the end shots, off the receivers, none.
     assert model["shot_left_out_receiver_indices"] == [[], [6], []]
 
 
-def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
+def test_a_soil_profiles_model_holds_its_soils_and_its_water_table() -> None:
     drawing = _new("a")
-    # A soil drawing's line: a sand on top, a soil of its own properties under it, the water table
-    # in the sand.
+    # A soil drawing's profile: a sand on top, a soil of its own properties under it, the water
+    # table in the sand.
     own = {**SAND, "soil": SOILS[SoilType.LOAM].model_dump(mode="json")}
     drawing["drawing"]["layers"][0]["material"] = SAND
     drawing["drawing"]["layers"][1]["material"] = own
     drawing["drawing"]["water_table"] = {"points_m": [[0.0, 1.0]], "smooth": True}
     _made(drawing)
 
-    model = client.get("/modeling/lines/a/model").json()
+    model = client.get("/modeling/profiles/a/model").json()
 
     assert model["drawing"]["layers"][0]["material"] == SAND
     table = np.array(model["drawn_water_table_m"])
@@ -1777,8 +1800,8 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     soils = [soil_name(SoilType.SAND), soil_name(SOILS[SoilType.LOAM])]
     assert model["soil_names"] == {"layer 1": soils[0], "layer 2": soils[1]}
     assert list(model["soil_colors"].items()) == list(soil_colors(soils).items())
-    # Its grid painted by the soils' rock physics under the water table, as the line's files say.
-    description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
+    # Its grid painted by the soils' rock physics under the water table, as the profile's files say.
+    description, _ = read_profile_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround)
     shear, compressional, density = ground_pictures(ground.grid, ground.drawing.cell_m)
@@ -1793,24 +1816,25 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     )
 
 
-def _not_drawn(line: str) -> LineGround:
-    """Made line `line`'s ground made two columns and a fault between them at x 4 m, as a line
-    made by code holds one (a changing ground): its stiff side's interfaces 3 and 7 m down."""
+def _not_drawn(profile: str) -> ProfileGround:
+    """Modeled profile `profile`'s ground made two columns and a fault between them at x 4 m, as a
+    profile modeled by code holds one (a changing ground): its stiff side's interfaces 3 and 7 m
+    down."""
     stiff = layered((3.0, 4.0, 1_000.0), (300.0, 450.0, 900.0), (700.0, 1_000.0, 1_900.0), (1_800.0, 1_900.0, 2_100.0))  # fmt: skip
-    fault = LineGround(
+    fault = ProfileGround(
         change=LateralChange.FAULT, left=LAYERS, right=stiff, change_start_m=4.0, change_end_m=4.0
     )
-    folder = MODELING_DIR / line / RECORDS_FOLDER
-    description, _ = read_line_files(folder)
+    folder = MODELING_DIR / profile / RECORDS_FOLDER
+    description, _ = read_profile_files(folder)
     save_yaml(description.replace(ground=ChangingGround(ground=fault)), folder / DESCRIPTION_FILE)
     return fault
 
 
-def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
+def test_a_profile_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
     _made(_new("a"))
     fault = _not_drawn("a")
 
-    reply = client.get("/modeling/lines/a/model")
+    reply = client.get("/modeling/profiles/a/model")
 
     assert reply.status_code == 200, reply.text
     model = reply.json()
@@ -1828,107 +1852,112 @@ def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
     interfaces = ground_interfaces(fault, (-10.5, 22.5), 10.5).model_dump(mode="json")
     assert {name: model[name] for name in interfaces} == interfaces
     assert model["interface_pieces_m"][-1] == [[[4.0, 0.0], [4.0, 10.5]]]  # the fault
-    # Its receivers and shots as the line's files place them.
+    # Its receivers and shots as the profile's files place them.
     assert model["receiver_positions_m"] == [float(i) for i in range(12)]
-    assert model["shot_positions_m"] == list(shot_positions_m(LINE))
+    assert model["shot_positions_m"] == list(shot_positions_m(PROFILE))
 
     # A ground risen above elevation 0, where the section begins: refused, saying why.
     risen = LAYERS.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=2.0))
     folder = MODELING_DIR / "a" / RECORDS_FOLDER
-    description, _ = read_line_files(folder)
+    description, _ = read_profile_files(folder)
     save_yaml(description.replace(ground=ColumnGround(column=risen)), folder / DESCRIPTION_FILE)
-    reply = client.get("/modeling/lines/a/model")
+    reply = client.get("/modeling/profiles/a/model")
     assert reply.status_code == 422 and "above elevation 0" in reply.json()["detail"]
 
 
-def test_a_made_lines_shots_runs_are_listed_and_each_drawn_from_its_own_mesh(
+def test_a_modeled_profiles_shots_runs_are_listed_and_each_drawn_from_its_own_mesh(
     modeling_folder: Path,
 ) -> None:
-    # Lines made by code, as PACo's library's are, their ground one column all along: one run makes
-    # their three shots, folded (in its own frame, the same at each shot), laid along the line at
-    # the first, every shot it makes where it stands; in plane strain under C-PML one side of the
-    # shot, spun about it (sigpipe's axisymmetric runs, by code alone) that side then its mirror.
-    for line, description in (("b", LINE), ("c", SPUN)):
-        shots = _made_by_code(line, description)
-        folded = MODELING_DIR / line / RECORDS_FOLDER / MESH_FOLDER
-        assert client.get(f"/modeling/lines/{line}/meshes").json() == dict.fromkeys(
+    # Profiles modeled by code, as PACo's library's are, their ground one column all along: one run
+    # models their three shots, folded (in its own frame, the same at each shot), laid along the
+    # profile at the first, every shot it models where it stands; in plane strain under C-PML one
+    # side of the shot, spun about it (sigpipe's axisymmetric runs, by code alone) that side then
+    # its mirror.
+    for profile, description in (("b", PROFILE), ("c", SPUN)):
+        shots = _modeled_by_code(profile, description)
+        folded = MODELING_DIR / profile / RECORDS_FOLDER / MESH_FOLDER
+        assert client.get(f"/modeling/profiles/{profile}/meshes").json() == dict.fromkeys(
             shots, "all_shots"
         )
-        drawn = client.get(f"/modeling/lines/{line}/meshes/all_shots/drawn").json()
-        model = client.get(f"/modeling/lines/{line}/model").json()
+        drawn = client.get(f"/modeling/profiles/{profile}/meshes/all_shots/drawn").json()
+        model = client.get(f"/modeling/profiles/{profile}/model").json()
         _assert_drawn(drawn, MeshedRun.load(folded / "all_shots.hdf5"), model)
         assert drawn["folded"] is True
-        assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx(shot_positions_m(LINE))
+        assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx(shot_positions_m(PROFILE))
 
-    # A drawing's, in plane strain: a run a shot, at that shot along the line; each shot's run
+    # A drawing's, in plane strain: a run a shot, at that shot along the profile; each shot's run
     # listed in the shots' order.
     drawing = _new("a")
     shots = _made(drawing)
     each_shots = dict(zip(shots, ("shot1", "shot2", "shot3"), strict=True))
     meshes = MODELING_DIR / "a" / RECORDS_FOLDER / MESH_FOLDER
-    listed = client.get("/modeling/lines/a/meshes").json()
+    listed = client.get("/modeling/profiles/a/meshes").json()
     assert listed == each_shots and list(listed) == shots
-    drawn = client.get("/modeling/lines/a/meshes/shot2/drawn").json()
-    model = client.get("/modeling/lines/a/model").json()
+    drawn = client.get("/modeling/profiles/a/meshes/shot2/drawn").json()
+    model = client.get("/modeling/profiles/a/model").json()
     _assert_drawn(drawn, MeshedRun.load(meshes / "shot2.hdf5"), model)
     assert drawn["folded"] is False
-    assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx([shot_positions_m(LINE)[1]])
+    assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx(
+        [shot_positions_m(PROFILE)[1]]
+    )
 
-    # A run whose mesh was not kept (its line made before PAC kept them) is said so; none other.
+    # A run whose mesh was not kept (its profile modeled before PAC kept them) is said so; none
+    # other.
     (meshes / "shot3.hdf5").unlink()
-    reply = client.get("/modeling/lines/a/meshes/shot3/drawn")
+    reply = client.get("/modeling/profiles/a/meshes/shot3/drawn")
     # In the page's words: no run's name of sigpipe's.
     assert reply.status_code == 404
     assert reply.json()["detail"] == (
         "Profile a was modeled before PAC kept meshes. Model it again to see its meshes."
     )
-    # A line without a drawing (a library's, made by a script): nothing to make it again from.
+    # A profile without a drawing (a library's, modeled by a script): nothing to model it again
+    # from.
     drawing_file = MODELING_DIR / "a" / DRAWING_FILE
     kept = drawing_file.read_bytes()
     drawing_file.unlink()
-    assert client.get("/modeling/lines/a/meshes/shot3/drawn").json()["detail"] == (
+    assert client.get("/modeling/profiles/a/meshes/shot3/drawn").json()["detail"] == (
         "Profile a was modeled before PAC kept meshes. It has no drawing, so only a script can "
         "model it again."
     )
     drawing_file.write_bytes(kept)
-    assert client.get("/modeling/lines/a/meshes/shot9/drawn").status_code == 404
+    assert client.get("/modeling/profiles/a/meshes/shot9/drawn").status_code == 404
 
-    # The line's own runs alone, each read from the line's folder: no other file, none outside it,
-    # no name but one of the folder's own. Their files are served none: they lie in the line's
-    # folder, in data/modeling (the page draws each mesh itself).
+    # The profile's own runs alone, each read from the profile's folder: no other file, none outside
+    # it, no name but one of the folder's own. Their files are served none: they lie in the
+    # profile's folder, in data/modeling (the page draws each mesh itself).
     (meshes / "notes.txt").write_text("the user's", encoding="utf-8")
     (meshes / "outside.msh").symlink_to(modeling_folder / "layers.yaml")
     (meshes / "outside.hdf5").symlink_to(modeling_folder / "layers.yaml")
-    assert client.get("/modeling/lines/a/meshes").json() == each_shots
-    assert client.get("/modeling/lines/a/meshes/outside/drawn").status_code == 404
-    assert client.get("/modeling/lines/a/meshes/.shot1/drawn").status_code == 422
+    assert client.get("/modeling/profiles/a/meshes").json() == each_shots
+    assert client.get("/modeling/profiles/a/meshes/outside/drawn").status_code == 404
+    assert client.get("/modeling/profiles/a/meshes/.shot1/drawn").status_code == 422
     for file in ("notes.txt", "shot1.msh", "shot1.png", "shot1.hdf5"):
-        assert client.get(f"/modeling/lines/a/meshes/{file}").status_code == 404, file
+        assert client.get(f"/modeling/profiles/a/meshes/{file}").status_code == 404, file
 
-    # A file named as none of the line's runs (another's, put there) is no shot's mesh.
+    # A file named as none of the profile's runs (another's, put there) is no shot's mesh.
     shutil.copy(meshes / "shot1.msh", meshes / "shots_10_m_down.msh")
-    assert client.get("/modeling/lines/a/meshes").json() == each_shots
+    assert client.get("/modeling/profiles/a/meshes").json() == each_shots
 
     # Stacey's condition: its absorbing edges marked, no element in absorbing layers.
-    drawing["line"]["specfem2d"]["absorbing_boundary"] = "stacey"
+    drawing["profile"]["specfem2d"]["absorbing_boundary"] = "stacey"
     _made(drawing)
-    drawn = client.get("/modeling/lines/a/meshes/shot1/drawn").json()
-    model = client.get("/modeling/lines/a/model").json()
+    drawn = client.get("/modeling/profiles/a/meshes/shot1/drawn").json()
+    model = client.get("/modeling/profiles/a/model").json()
     _assert_drawn(drawn, MeshedRun.load(meshes / "shot1.hdf5"), model)
     assert drawn["absorbing_elements"] == [] and drawn["absorbing_boundary_edges"]
 
 
 def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) -> None:
-    """`drawn` (a run's mesh as the page draws it) is `run`'s, on the line whose `model` the Model
-    tab draws: laid along the line at its shot (a folded run's, the same at each shot it makes, at
-    the first) and down (depth, its z negated), an axisymmetric run's side then that side's mirror
-    across the shot, to the millimetre: its edges as the editor draws a shot's (mesh_lines), each
-    element's corners and Vs at its center GLL point, its absorbing layers' elements (C-PML) or
-    edges (Stacey's), its top (the mesh's surface points), the shots it makes where they stand (its
-    source the first), the line's receivers where they stand, the frame its nodes span and the
-    Model tab's frame."""
+    """`drawn` (a run's mesh as the page draws it) is `run`'s, on the profile whose `model` the
+    Model tab draws: laid along the profile at its shot (a folded run's, the same at each shot it
+    models, at the first) and down (depth, its z negated), an axisymmetric run's side then that
+    side's mirror across the shot, to the millimetre: its edges as the editor draws a shot's
+    (mesh_lines), each element's corners and Vs at its center GLL point, its absorbing layers'
+    elements (C-PML) or edges (Stacey's), its top (the mesh's surface points), the shots it models
+    where they stand (its source the first), the profile's receivers where they stand, the frame its
+    nodes span and the Model tab's frame."""
     mesh = run.mesh
-    sides = (1.0, -1.0) if mesh.axisymmetric else (1.0,)  # r along the line, then the other way
+    sides = (1.0, -1.0) if mesh.axisymmetric else (1.0,)  # r along the profile, then the other way
     node_count, element_count = len(mesh.node_positions_m), len(mesh.element_nodes)
     shots_m = [model["shot_positions_m"][i] for i in run.shot_indices]
     laid_m = shots_m[0] if run.folded else run.shot_position_m
@@ -1958,8 +1987,8 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) 
     shot_places_m = np.array(drawn["shot_positions_m"])
     assert shot_places_m == pytest.approx(np.array([[x, source_m[1]] for x in shots_m]), abs=1e-3)
     assert shot_places_m[0] == pytest.approx(source_m, abs=1e-3)
-    # The line's receivers (its ground's surface at elevation 0 here), each station of a run of one
-    # shot standing at one of them (a folded run's are distances from each shot, not places).
+    # The profile's receivers (its ground's surface at elevation 0 here), each station of a run of
+    # one shot standing at one of them (a folded run's are distances from each shot, not places).
     receivers_m = np.array(drawn["receiver_positions_m"])
     assert receivers_m == pytest.approx(
         np.column_stack((model["receiver_positions_m"], model["receiver_depths_m"])), abs=1e-3
@@ -1977,15 +2006,15 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) 
     assert drawn["ground_depth_m"] == pytest.approx(model["depth_m"], abs=1e-3)
 
 
-def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
+def test_a_profiles_modeling_keeps_its_runs_waves_each_shot_played_from_its_runs(
     specfem_runs: list[runs.Run],
 ) -> None:
-    # A drawing's line: a run a shot (shot1 to shot3), each dumping its waves as it makes them;
+    # A drawing's profile: a run a shot (shot1 to shot3), each dumping its waves as it models them;
     # each run's waves kept once, its shot's read from them at its place and its time in its
     # record (sigpipe's shot_waves), frame by frame.
     drawing = _new("a")
-    drawing["line"]["noise"]["clean"] = False  # each shot at the time given in its record
-    drawing["line"]["shots"]["times_s"] = [0.0, 0.01, 0.025]
+    drawing["profile"]["noise"]["clean"] = False  # each shot at the time given in its record
+    drawing["profile"]["shots"]["times_s"] = [0.0, 0.01, 0.025]
     records = _made(drawing)
 
     runs_kept = {record: f"shot{number}" for number, record in enumerate(records, 1)}
@@ -1995,8 +2024,8 @@ def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
         [*(f"{run}.hdf5" for run in runs_kept.values()), SHOT_RUNS_FILE]
     )
     assert _kept("a") == runs_kept
-    assert client.get("/modeling/lines/a/wavefields").json() == records
-    description, drawn = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
+    assert client.get("/modeling/profiles/a/wavefields").json() == records
+    description, drawn = read_profile_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     lead_s = description.source.wavelet.lead_time_s
     assert len({shot.time_s for shot in drawn.shots}) == 3  # each shot at its time in its record
     # The film within its record: no frame past its last sample, at the duration drawn.
@@ -2005,7 +2034,7 @@ def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
     cut = 0
     for shot in drawn.shots:
         view = Wavefield.load(run_waves_file(MODELING_DIR / "a", runs_kept[shot.record]))
-        axes = client.get(f"/modeling/lines/a/wavefields/{shot.record}").json()
+        axes = client.get(f"/modeling/profiles/a/wavefields/{shot.record}").json()
         assert axes["positions_m"] == pytest.approx(view.positions_m + shot.position_m, abs=1e-9)
         assert axes["elevations_m"] == pytest.approx(view.elevations_m, abs=1e-9)
         times_s = view.times_s + shot.time_s - lead_s
@@ -2013,14 +2042,14 @@ def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
         assert axes["times_s"] == pytest.approx(times_s[within], abs=1e-12)
         assert axes["frame_count"] == within.sum()
         cut += VIEW_FRAME_COUNT - within.sum()
-        frame = client.get(f"/modeling/lines/a/wavefields/{shot.record}/frames/7").json()
+        frame = client.get(f"/modeling/profiles/a/wavefields/{shot.record}/frames/7").json()
         assert frame["time_s"] == pytest.approx(axes["times_s"][7], abs=1e-12)
         for name in ("vertical_amplitudes", "horizontal_amplitudes"):
             amplitudes = np.array(frame[name], dtype=float)  # null: NaN
             np.testing.assert_array_equal(amplitudes, getattr(view, name)[7])
     assert cut > 0  # the later shots' runs reach past their records' ends
     for outside in (-1, VIEW_FRAME_COUNT):
-        reply = client.get(f"/modeling/lines/a/wavefields/{records[0]}/frames/{outside}")
+        reply = client.get(f"/modeling/profiles/a/wavefields/{records[0]}/frames/{outside}")
         assert reply.status_code == 404, outside
 
 
@@ -2032,21 +2061,21 @@ def test_a_ground_that_changes_keeps_each_shots_runs_waves_the_air_above_null() 
 
     # A run each shot, named as its mesh, its waves its shot's: each shot's run as its meshes say.
     assert _kept("a") == {record: f"shot{number}" for number, record in enumerate(records, 1)}
-    assert _kept("a") == client.get("/modeling/lines/a/meshes").json()
-    frame = client.get(f"/modeling/lines/a/wavefields/{records[1]}/frames/7").json()
+    assert _kept("a") == client.get("/modeling/profiles/a/meshes").json()
+    frame = client.get(f"/modeling/profiles/a/wavefields/{records[1]}/frames/7").json()
     vertical = np.array(frame["vertical_amplitudes"], dtype=float)
     assert None in frame["vertical_amplitudes"][0] and np.nanmax(np.abs(vertical)) > 0  # a ring
 
 
-def test_a_line_made_before_pac_kept_its_waves_gets_a_shots_by_its_run_made_again(
+def test_a_profile_modeled_before_pac_kept_its_waves_gets_a_shots_by_its_run_again(
     specfem_runs: list[runs.Run],
 ) -> None:
-    # A line made by code (no waves kept), spun about its shots (sigpipe's axisymmetric runs, by
-    # code alone), its ground one column all along: one run makes its three shots.
-    first, second, third = _made_by_code("a", SPUN)
+    # A profile modeled by code (no waves kept), spun about its shots (sigpipe's axisymmetric runs,
+    # by code alone), its ground one column all along: one run models its three shots.
+    first, second, third = _modeled_by_code("a", SPUN)
     specfem_runs.clear()
-    assert client.get("/modeling/lines/a/wavefields").json() == []
-    reply = client.get(f"/modeling/lines/a/wavefields/{second}")
+    assert client.get("/modeling/profiles/a/wavefields").json() == []
+    reply = client.get(f"/modeling/profiles/a/wavefields/{second}")
     assert reply.status_code == 404 and "modeled before PAC kept" in reply.json()["detail"]
 
     reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": second})
@@ -2055,34 +2084,34 @@ def test_a_line_made_before_pac_kept_its_waves_gets_a_shots_by_its_run_made_agai
     assert (reply.json()["kind"], reply.json()["target"]) == ("wavefield", f"a/{second}")
     job = _ended(reply.json())
     assert job["state"] == "succeeded" and job["errors"] == [], job
-    # Its run alone (one SPECFEM2D run), the one that makes the three shots: each one's waves.
+    # Its run alone (one SPECFEM2D run), the one that models the three shots: each one's waves.
     assert [len(run.frame_steps) for run in specfem_runs] == [VIEW_FRAME_COUNT]
     assert _kept("a") == dict.fromkeys((first, second, third), "all_shots")
-    assert client.get("/modeling/lines/a/wavefields").json() == [first, second, third]
-    assert client.get(f"/modeling/lines/a/wavefields/{third}/frames/0").status_code == 200
+    assert client.get("/modeling/profiles/a/wavefields").json() == [first, second, third]
+    assert client.get(f"/modeling/profiles/a/wavefields/{third}/frames/0").status_code == 200
 
-    # In plane strain, a drawing's: a run a shot, the shot's alone made again.
+    # In plane strain, a drawing's: a run a shot, the shot's alone modeled again.
     drawing = _new("b")
     _ended(client.post("/jobs/modeling", json={"name": "b"} | drawing).json())
-    _made_before_waves("b")
+    _modeled_before_waves("b")
     records = [record["name"] for record in client.get("/profiles/b").json()["records"]]
     reply = client.post("/jobs/wavefield", json={"drawing": "b", "record": records[1]})
     assert _ended(reply.json())["state"] == "succeeded"
     assert _kept("b") == {records[1]: "shot2"}
-    assert client.get("/modeling/lines/b/wavefields").json() == [records[1]]
+    assert client.get("/modeling/profiles/b/wavefields").json() == [records[1]]
 
 
-def test_a_shots_waves_are_kept_over_the_frame_the_lines_model_is_shown_in() -> None:
-    # A line over a ground not drawn, its runs' sections far past its line and deeper: a shot's
-    # waves kept over its model's frame (-10.5 to 22.5 m, 10.5 m down), each edge's nearest point
-    # past it with them.
+def test_a_shots_waves_are_kept_over_the_frame_the_profiles_model_is_shown_in() -> None:
+    # A profile over a ground not drawn, its runs' sections far past its profile and deeper: a
+    # shot's waves kept over its model's frame (-10.5 to 22.5 m, 10.5 m down), each edge's nearest
+    # point past it with them.
     shot = _made(_new("a"))[1]
     _not_drawn("a")
-    _made_before_waves("a")
+    _modeled_before_waves("a")
 
     assert _rerun(shot)["state"] == "succeeded"
 
-    axes = client.get(f"/modeling/lines/a/wavefields/{shot}").json()
+    axes = client.get(f"/modeling/profiles/a/wavefields/{shot}").json()
     positions_m, elevations_m = axes["positions_m"], axes["elevations_m"]
     spacing_m = positions_m[1] - positions_m[0]  # along as down
     assert -10.5 - spacing_m < positions_m[0] <= -10.5
@@ -2091,12 +2120,12 @@ def test_a_shots_waves_are_kept_over_the_frame_the_lines_model_is_shown_in() -> 
     assert -10.5 - spacing_m < elevations_m[-1] < -10.5 + spacing_m
 
 
-def test_a_stopped_run_made_again_leaves_the_waves_kept_before(
+def test_a_stopped_run_modeled_again_leaves_the_waves_kept_before(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     first, second, third = _made(_new("a"))  # a run a shot
     kept = run_waves_file(MODELING_DIR / "a", "shot1").read_bytes()
-    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "shot2.hdf5").unlink()  # its waves to make again
+    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "shot2.hdf5").unlink()  # its waves to model again
     began = threading.Event()
     monkeypatch.setattr(shots, "simulate", _held(began))
 
@@ -2109,38 +2138,41 @@ def test_a_stopped_run_made_again_leaves_the_waves_kept_before(
 
     assert run_waves_file(MODELING_DIR / "a", "shot1").read_bytes() == kept
     assert not run_waves_file(MODELING_DIR / "a", "shot2").exists()
-    assert client.get("/modeling/lines/a/wavefields").json() == [first, third]
+    assert client.get("/modeling/profiles/a/wavefields").json() == [first, third]
 
 
-def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
-    drawing = _new("a")  # begun, its line not made
+def test_a_profile_a_shot_or_waves_that_are_not_there_are_404() -> None:
+    drawing = _new("a")  # begun, its profile not modeled
     routes = ("model", "meshes", "meshes/all_shots.png", "wavefields", "wavefields/1.mseed")
-    for line in ("a", "nowhere"):
+    for profile in ("a", "nowhere"):
         for route in (*routes, "wavefields/1.mseed/frames/0"):
-            assert client.get(f"/modeling/lines/{line}/{route}").status_code == 404, (line, route)
-        rerun = {"drawing": line, "record": "1.mseed"}
+            assert client.get(f"/modeling/profiles/{profile}/{route}").status_code == 404, (
+                profile,
+                route,
+            )
+        rerun = {"drawing": profile, "record": "1.mseed"}
         assert client.post("/jobs/wavefield", json=rerun).status_code == 404
     shot, *others = _made(drawing)
-    # No shot of the line's, even one named as a record but for its suffix.
+    # No shot of the profile's, even one named as a record but for its suffix.
     for other in ("9.mseed", f"{Path(shot).stem}.other"):
         rerun = {"drawing": "a", "record": other}
         assert client.post("/jobs/wavefield", json=rerun).status_code == 404, other
-        assert client.get(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
-    # Its waves not kept: a line made before PAC kept them, or its run's view gone.
+        assert client.get(f"/modeling/profiles/a/wavefields/{other}").status_code == 404, other
+    # Its waves not kept: a profile modeled before PAC kept them, or its run's view gone.
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "shot1.hdf5").unlink()
     for route in (f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
-        assert client.get(f"/modeling/lines/a/{route}").status_code == 404, route
-    assert client.get("/modeling/lines/a/wavefields").json() == others
+        assert client.get(f"/modeling/profiles/a/{route}").status_code == 404, route
+    assert client.get("/modeling/profiles/a/wavefields").json() == others
     # A name not of its folder's own refused.
-    assert client.get("/modeling/lines/.a/model").status_code == 422
+    assert client.get("/modeling/profiles/.a/model").status_code == 422
 
 
-def test_a_lines_waves_whose_list_does_not_read_are_422_the_reason_said() -> None:
+def test_a_profiles_waves_whose_list_does_not_read_are_422_the_reason_said() -> None:
     shot = _made(_new("a"))[0]
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE).write_text('{"runs": [1]}')
 
     for route in ("wavefields", f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
-        reply = client.get(f"/modeling/lines/a/{route}")
+        reply = client.get(f"/modeling/profiles/a/{route}")
         assert reply.status_code == 422, route
         assert "runs" in reply.json()["detail"], route
 
@@ -2151,12 +2183,12 @@ NUMBER = {"type": "number"}
 @pytest.mark.parametrize(
     ("model", "field", "dimension_count", "item"),
     [
-        ("LineModel", "drawn_interfaces_m", 3, NUMBER),
-        ("LineModel", "shape_pieces_m", 4, NUMBER),
+        ("ProfileModel", "drawn_interfaces_m", 3, NUMBER),
+        ("ProfileModel", "shape_pieces_m", 4, NUMBER),
         ("Preview", "interface_pieces_m", 4, NUMBER),
         ("MeshLines", "positions_m", 2, NUMBER),
         ("MeshLines", "absorbing_edges", 2, NUMBER),
-        ("LineModel", "drawn_surface_m", 2, NUMBER),
+        ("ProfileModel", "drawn_surface_m", 2, NUMBER),
         ("Preview", "drawn_water_table_m", 2, NUMBER),
         ("ShotDomain", "half_space_top_m", 2, NUMBER),
         # Null above the surface, as the frame says it.

@@ -1,22 +1,23 @@
 """The profiles PAC's processing pages list, read and process alike, by their records' kind
-(RecordKind): a field profile's, a folder of the records folder (as sigpipe's profile_folder
-finds it), or a synthetic one's, the records a drawing of the modeling folder made (its
-RECORDS_FOLDER, sigpipe's write_line's); each profile by its name alone (profile_folder: the one
-way to a profile's folder), a name both hold refused; and read by sigpipe (load_profile)."""
+(RecordKind): a field profile's, a folder of the records folder (as sigpipe's profile_folder finds
+it), or a synthetic one's, the records a drawing of the modeling folder modeled (its RECORDS_FOLDER,
+sigpipe's write_modeled_profile's); each profile by its name alone (profile_folder: the one way to a
+profile's folder), a name both hold refused; and read by sigpipe (load_profile)."""
 
 from pathlib import Path
 
 from sigpipe.io.profile_folder import profile_names, read_profile
 from sigpipe.objects.acquisition.profile import Profile
 
-from pac.io.drawings import RECORDS_FOLDER, line_made
+from pac.io.drawings import RECORDS_FOLDER, profile_modeled
 from pac.io.paths import MODELING_DIR, RECORDS_DIR
 from pac.models.processing import ListedProfile, RecordKind
 
 
 def listed_profiles() -> list[ListedProfile]:
     """The profiles: the field profiles (the records folder's, as sigpipe's profile_names lists
-    them), then the synthetic ones (the drawings that made their line: line_made), each by name."""
+    them), then the synthetic ones (the drawings that modeled their profile: profile_modeled), each
+    by name."""
     fields = profile_names(RECORDS_DIR) if RECORDS_DIR.is_dir() else []
     drawings = profile_names(MODELING_DIR) if MODELING_DIR.is_dir() else []
     return [
@@ -24,7 +25,7 @@ def listed_profiles() -> list[ListedProfile]:
         *(
             ListedProfile(name=name, record_kind="synthetic")
             for name in drawings
-            if line_made(MODELING_DIR / name)
+            if profile_modeled(MODELING_DIR / name)
         ),
     ]
 

@@ -4,7 +4,7 @@
 
 from typing import Any, Literal
 
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.profile.processing import ProfileProcessing
 from sigpipe.objects.model import Model
 
 from pac.models.request import Request, WorkerCount
@@ -24,7 +24,7 @@ class ListedProfile(Model):
 
 
 class Preset(Model):
-    processing: LineProcessing  # the mode's preset
+    processing: ProfileProcessing  # the mode's preset
     steps: dict[str, dict[str, Any]]  # each form step's defaults, a field without one absent
     # The high cut FilterIIR keeps when none is given, a fraction of Nyquist (sigpipe's).
     iir_max_frequency_nyquist_fraction: float
@@ -43,9 +43,9 @@ class WindowSummary(Model):
 
 
 class ProcessingRequest(Request):
-    """A profile processed by a line's processing (sigpipe.applications.line.processing: its mode,
-    its windows and its steps, the one schema of PAC's forms), on `workers` processes."""
+    """A profile processed by a profile's processing (sigpipe.applications.profile.processing: its
+    mode, its windows and its steps, the one schema of PAC's forms), on `workers` processes."""
 
     profile: str
-    processing: LineProcessing
+    processing: ProfileProcessing
     workers: WorkerCount = 1

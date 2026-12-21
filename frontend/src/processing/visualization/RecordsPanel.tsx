@@ -4,7 +4,7 @@ import { Normalization } from "../../plots/Gather";
 import { Failed, Loading, PlotBox, PlotHead } from "../../kit/kit";
 import { SpectrumCanvas } from "../../plots/SpectrumCanvas";
 import type { Range } from "../../plots/useZoom";
-import { LineGather } from "../../plots/LineGather";
+import { ProfileGather } from "../../plots/ProfileGather";
 import { MeasureCallout } from "./Measure";
 import { muteOverlay } from "./muting";
 import { UnitCard } from "./panel";
@@ -20,10 +20,10 @@ import type {
 } from "../../schema";
 
 // The records: the selected record's card (its signal against its limits, the windows that stack
-// it, what was done to it) and its traces along the line, under the line plot and aligned with it,
+// it, what was done to it) and its traces along the profile, under the profile plot and aligned with it,
 // what its mute removed veiled.
 
-/** A run's record as the windows used it, along the line; what its mute (`muting`, its card's)
+/** A run's record as the windows used it, along the profile; what its mute (`muting`, its card's)
  * removed veiled. */
 function RunGather({
   folder,
@@ -59,7 +59,7 @@ function RunGather({
           <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
         </PlotHead>
         {data ? (
-          <LineGather
+          <ProfileGather
             key={shown}
             data={data}
             extent={extent}
@@ -164,7 +164,7 @@ export function RecordsPanel({
 }) {
   const place = card ? { record: card.key } : null;
   const figures = useRunFigures(folder, place);
-  // Every record's card alike, a passive line's too: its badge, what it says, its settings.
+  // Every record's card alike, a passive profile's too: its badge, what it says, its settings.
   return (
     <>
       <div className="viz-section">

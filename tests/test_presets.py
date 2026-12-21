@@ -1,4 +1,4 @@
-"""PAC's presets: the processing its forms start a line from in each mode; a passive-active
+"""PAC's presets: the processing its forms start a profile from in each mode; a passive-active
 window's two sides stacked apart where they differ, then their images stacked."""
 
 import shutil
@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from sigpipe.applications.line.folder import IMAGE_FILE, STREAM_FILE, load_image
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.folder import IMAGE_FILE, STREAM_FILE, load_image
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear
 
 from pac.api.main import app
@@ -27,7 +27,7 @@ def test_each_preset_reads_as_its_mode(mode: ProcessingMode) -> None:
 
     assert processing.mode == mode and processing.windows.steps
     # Each record as recorded, detrended, saved for its windows and drawn: neither muted nor
-    # filtered until a line asks.
+    # filtered until a profile asks.
     steps = [step.step for step in processing.records.steps]
     assert steps == ["DetrendConstant", "DetrendLinear", "Save", "Plot"]
 
@@ -48,16 +48,18 @@ def _run(profile: str, body: dict[str, Any]) -> Path:
 def _passive_active(*, stacked: bool = True) -> dict[str, Any]:
     """The passive-active preset on windows of 6 receivers every 3 (at 2.5, 5.5 and 8.5 m), its
     images' stack left out where not `stacked`."""
-    line = preset(ProcessingMode.PASSIVE_ACTIVE)
-    line = line.replace(windowing=line.windowing.replace(receiver_count=6, receiver_step=3))
+    processing = preset(ProcessingMode.PASSIVE_ACTIVE)
+    processing = processing.replace(
+        windowing=processing.windowing.replace(receiver_count=6, receiver_step=3)
+    )
     if not stacked:
-        line = line.replace(windows=line.windows.without(StackImagesLinear))
-    return line.model_dump(mode="json")
+        processing = processing.replace(windows=processing.windows.without(StackImagesLinear))
+    return processing.model_dump(mode="json")
 
 
 @pytest.fixture(scope="module")
 def uneven() -> Iterator[tuple[Path, Path]]:
-    """The shots' line with its fifth receiver 0.4 m farther along, processed passive-active with
+    """The shots' profile with its fifth receiver 0.4 m farther along, processed passive-active with
     the preset and without its images' stack: the two runs' folders; the profile and its runs
     removed after."""
     name = "uneven-shots"
@@ -76,7 +78,7 @@ def uneven() -> Iterator[tuple[Path, Path]]:
 
 def test_an_uneven_passive_active_window_saves_one_image(uneven: tuple[Path, Path]) -> None:
     # The window at 2.5 m (receivers 0 to 5, the fifth off its spacing) has its traces at other
-    # distances from its last receiver than from its first: the shot past the line, correlated
+    # distances from its last receiver than from its first: the shot past the profile, correlated
     # with its last receiver, and the one before it, with its first, are a stack each, their
     # images stacked into the one the window saves.
     stacked, _ = uneven

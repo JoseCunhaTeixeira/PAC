@@ -41,20 +41,20 @@ const picksOf = (modes: number[]): WindowPicks => ({
   max_wavelength_m: 15,
   max_wavelength_in_window_lengths: 3,
 });
-const FIRST: LoadedWindow = { folder: "line/run_1", xmidM: 2.5, image: IMAGE, picks: picksOf([]) };
+const FIRST: LoadedWindow = { folder: "profile/run_1", xmidM: 2.5, image: IMAGE, picks: picksOf([]) };
 
 describe("a window on the picking page", () => {
   it("is the one named by its run and its middle", () => {
-    expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 2.5 })).toBe(true);
-    expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 5.5 })).toBe(false);
-    expect(sameWindow(FIRST, { folder: "line/run_2", xmidM: 2.5 })).toBe(false);
+    expect(sameWindow(FIRST, { folder: "profile/run_1", xmidM: 2.5 })).toBe(true);
+    expect(sameWindow(FIRST, { folder: "profile/run_1", xmidM: 5.5 })).toBe(false);
+    expect(sameWindow(FIRST, { folder: "profile/run_2", xmidM: 2.5 })).toBe(false);
     expect(sameWindow(FIRST, null)).toBe(false);
   });
 
   it("is named by its middle within a margin, as the backend matches it, never by an exact float", () => {
     // 2.5 m written back through a sum: 2.5000000000000004.
-    expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 0.1 * 3 + 2.2 })).toBe(true);
-    expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 2.51 })).toBe(false);
+    expect(sameWindow(FIRST, { folder: "profile/run_1", xmidM: 0.1 * 3 + 2.2 })).toBe(true);
+    expect(sameWindow(FIRST, { folder: "profile/run_1", xmidM: 2.51 })).toBe(false);
     expect(xmidIndex([2.5, 5.5, 8.5], 5.5 + 1e-9)).toBe(1);
     expect(xmidIndex([2.5, 5.5, 8.5], 6)).toBe(-1);
   });
@@ -68,12 +68,12 @@ describe("a window on the picking page", () => {
 
   it("takes a pick's answer for itself", () => {
     const picks = picksOf([0]);
-    expect(answered(FIRST, { folder: "line/run_1", xmidM: 2.5 }, picks)).toEqual({ ...FIRST, picks });
+    expect(answered(FIRST, { folder: "profile/run_1", xmidM: 2.5 }, picks)).toEqual({ ...FIRST, picks });
   });
 
   it("keeps its own picks when the answer is another window's, come late", () => {
-    expect(answered(FIRST, { folder: "line/run_1", xmidM: 5.5 }, picksOf([0]))).toBe(FIRST);
-    expect(answered(null, { folder: "line/run_1", xmidM: 5.5 }, picksOf([0]))).toBeNull();
+    expect(answered(FIRST, { folder: "profile/run_1", xmidM: 5.5 }, picksOf([0]))).toBe(FIRST);
+    expect(answered(null, { folder: "profile/run_1", xmidM: 5.5 }, picksOf([0]))).toBeNull();
   });
 });
 

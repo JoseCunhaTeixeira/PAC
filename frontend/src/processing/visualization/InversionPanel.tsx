@@ -28,7 +28,7 @@ import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, moveWords, parameter
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { type CurveAxis } from "./fit";
-import { CurveFitPlot, ShearVelocityProfilePlot } from "./plots";
+import { CurveFitPlot, ShearVelocityColumnPlot } from "./plots";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Fold, SavedFigures, SmoothingSwitch } from "./ui";
 import { ModelSectionPopup } from "./ModelSectionPopup";
@@ -39,7 +39,7 @@ import type {
   SchemaChains as Chains,
   SchemaComparisonGrids as ComparisonGrids,
   SchemaInversionCard as InversionCard,
-  SchemaLineSection as LineSection,
+  SchemaProfileSection as ProfileSection,
   SchemaModeCount as ModeCount,
   SchemaModelName as ModelName,
   SchemaOverview as Overview,
@@ -48,7 +48,7 @@ import { AXES } from "../../plots/plotDraw";
 
 // The seismic inversion stage: the display settings, the selected window's card (how deep its
 // data inform its model, its fit, its chains, what it ran with), its
-// model against depth beside its curve against the model's, and along the line, the Vs section
+// model against depth beside its curve against the model's, and along the profile, the Vs section
 // and its spread, and the picked curves against the models'.
 
 const at = (folder: string) => encodeURIComponent(folder);
@@ -308,7 +308,7 @@ export function InversionPanel({
   selected: string | null;
   /** The selected window's middle (m), as the run's card sends it with its key. */
   xmidM: number | null;
-  /** Bumped once the run is measured again: its card reads its report again, the line its
+  /** Bumped once the run is measured again: its card reads its report again, the profile its
    * section and comparisons, the window its chains. */
   measured: number;
   /** The windows holding an inversion, measured or not (the run card's count). */
@@ -319,7 +319,7 @@ export function InversionPanel({
   onSelect: (key: string) => void;
 }) {
   const model = MODEL;
-  // The section smoothed along the line unless switched off.
+  // The section smoothed along the profile unless switched off.
   const [smoothing, setSmoothing] = useState(true);
   // The depth each window's data inform, over the sections.
   const [informed, setInformed] = useState(true);
@@ -338,7 +338,7 @@ export function InversionPanel({
     xmidM !== null ? `${API}/visualization/${at(folder)}/inversion/${xmidM}/card?model=${model}` : null,
     measured,
   );
-  const section = useJson<LineSection>(
+  const section = useJson<ProfileSection>(
     `${API}/inversion/${at(folder)}/velocity_section?lateral_smoothing=${smoothing}`,
     measured,
   );
@@ -419,8 +419,8 @@ export function InversionPanel({
               >
                 {inversionCard?.inverted && (
                   <div className="viz-plots-2">
-                    {inversionCard.profile ? (
-                      <ShearVelocityProfilePlot profile={inversionCard.profile} />
+                    {inversionCard.column ? (
+                      <ShearVelocityColumnPlot column={inversionCard.column} />
                     ) : (
                       <Empty title="No model saved." />
                     )}
@@ -567,7 +567,7 @@ export function InversionPanel({
               <Loading what="Reading the Vs sections…" height={640} />
             )}
             <SavedFigures
-              figures={runFigures(folder, saved, ["SeismicInversion_VelocitySection", "SeismicInversion_LineSummary"])}
+              figures={runFigures(folder, saved, ["SeismicInversion_VelocitySection", "SeismicInversion_ProfileSummary"])}
             />
             <ModelSectionPopup folder={folder} smoothing={smoothing} held={held} open={modeling} onClose={() => setModeling(false)} />
           </Card>
@@ -613,8 +613,8 @@ export function InversionPanel({
   );
 }
 
-/** One mode's picked curves against the model's along the line (rayleigh_0, rayleigh_1…), as the picking page
- * heads them: the windows holding both, as the line was saved, read again once the run is
+/** One mode's picked curves against the model's along the profile (rayleigh_0, rayleigh_1…), as the picking page
+ * heads them: the windows holding both, as the profile was saved, read again once the run is
  * `measured`. */
 function ComparedSection({
   folder,

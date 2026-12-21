@@ -1,21 +1,21 @@
 """A run's files as the Quality views read them: its manifest (run.json) and the windows it lists
 as finished, the shots its windows stack, each window's picked fundamental mode and window.json
-(the records it stacks, its receivers), the line's geometry (where every receiver and every shot
-of the profile lies), the line's products as sigpipe saved them, and PACo's record of the run."""
+(the records it stacks, its receivers), the profile's geometry (where every receiver and every shot
+of the profile lies), the profile's products as sigpipe saved them, and PACo's record of the run."""
 
 import logging
 from pathlib import Path
 
 from paco.assistant.record import AssistantRun, read_assistant_record
-from sigpipe.applications.line.folder import WINDOW_FILE, LineProduct
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
-from sigpipe.applications.line.picking import load_curves
-from sigpipe.applications.line.products import load_product
+from sigpipe.applications.profile.folder import WINDOW_FILE, ProfileProduct
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
+from sigpipe.applications.profile.picking import load_curves
+from sigpipe.applications.profile.products import load_product
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 
 from pac.io.paths import FileUnreadable, run_path
-from pac.models.visualization import LineGeometry
+from pac.models.visualization import ProfileGeometry
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +34,8 @@ def paco_record(run_folder: Path) -> AssistantRun | None:
 
 
 class NeedsMeasuring(Exception):
-    """What a view reads, not saved, that only the run's Measure saves: a line's product not saved
-    since the run's windows changed (a run from before its line's products, or one another
+    """What a view reads, not saved, that only the run's Measure saves: a profile's product not
+    saved since the run's windows changed (a run from before its profile's products, or one another
     program wrote since), a window's chains or a record's spectra saved before they were. Not a
     ValueError: the API answers it as itself (pac.api.main), not as a run or a unit missing."""
 
@@ -43,7 +43,7 @@ class NeedsMeasuring(Exception):
         super().__init__(NOT_SAVED)
 
 
-def line_product[P: LineProduct](folder: str, kind: type[P]) -> P:
+def profile_product[P: ProfileProduct](folder: str, kind: type[P]) -> P:
     """Run `folder`'s `kind` as sigpipe saved it (load_product); raises ValueError when there is
     no such run, NeedsMeasuring when its windows changed since."""
     product = load_product(run_path(folder), kind)
@@ -64,7 +64,7 @@ def run_manifest(folder: str) -> RunManifest:
 
 def run_windows(folder: str) -> list[str]:
     """Run `folder`'s windows that finished, by their middle (run_manifest's errors): those its
-    run.json lists, sigpipe's line runner listing each as it finishes (one it computes, or one a
+    run.json lists, sigpipe's profile runner listing each as it finishes (one it computes, or one a
     run whose process was killed left unfinished, is not read)."""
     return [window.folder for window in run_manifest(folder).windows]
 
@@ -74,7 +74,7 @@ def shot_distances(
 ) -> tuple[float, float | None]:
     """The distances from a window's middle its shots lie within: the nearest (0 for none), the
     farthest (None for none). The window's own range where it holds one (a bound of its own, as
-    PACo's old workflow set them window by window; None there: no bound), else the line's
+    PACo's old workflow set them window by window; None there: no bound), else the profile's
     (`windowing`)."""
     if window is not None and (window.min_distance_m, window.max_distance_m) != (None, None):
         min_distance_m, max_distance_m = window.min_distance_m, window.max_distance_m
@@ -99,7 +99,7 @@ def window_ends(
     window: Window | None, xmid_m: float, receiver_positions_m: tuple[float, ...]
 ) -> tuple[float, float]:
     """The x of the first and last receivers of `window` (its window.json, read_window), among
-    the line's `receiver_positions_m`; its middle `xmid_m` for both without one (a window that
+    the profile's `receiver_positions_m`; its middle `xmid_m` for both without one (a window that
     failed before it was built)."""
     positions_m = [
         receiver_positions_m[index]
@@ -109,10 +109,10 @@ def window_ends(
     return (min(positions_m), max(positions_m)) if positions_m else (xmid_m, xmid_m)
 
 
-def line_geometry(manifest: RunManifest) -> LineGeometry:
-    """The line of the run's profile, as the run read it (its run.json)."""
+def profile_geometry(manifest: RunManifest) -> ProfileGeometry:
+    """The profile of the run's profile, as the run read it (its run.json)."""
     profile = manifest.profile
-    return LineGeometry(
+    return ProfileGeometry(
         receiver_positions_m=tuple(receiver.x_m for receiver in profile.receivers),
         source_positions_m={
             record.name: record.source.x_m

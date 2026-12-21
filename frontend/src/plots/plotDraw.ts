@@ -1,7 +1,7 @@
 import { CANVAS_FONT, hexChannels } from "../theme";
 import { axisTicks, type PlotRect, type Range } from "./useZoom";
 
-// What the plots share beside a line's lanes (lineDraw.ts): a plot's frame, ticks and grid, a
+// What the plots share beside a profile's lanes (profileDraw.ts): a plot's frame, ticks and grid, a
 // section's margins and its stacked panels, a colour bar, the axes' titles, the water table, the
 // named area under the pointer and a band's text.
 
@@ -23,7 +23,7 @@ export interface AxisColours {
   title: string;
 }
 
-/** A section's margins (positions along the line across; an elevation, a frequency or a
+/** A section's margins (positions along the profile across; an elevation, a frequency or a
  * wavelength up or down): its ticks and titles left and under, its colour bar above it at its
  * right, as every plot's. */
 export const SECTION_MARGINS = { left: 60, right: 16, top: 30, bottom: 40 } as const;

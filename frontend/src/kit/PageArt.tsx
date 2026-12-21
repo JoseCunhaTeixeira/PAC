@@ -1,6 +1,6 @@
 // Each page's small artwork, in its header band: the home page's hero, in miniature, for what
 // the page does. Shots are stars, receivers inverted triangles, as in every plot. The passive
-// pages tell how a line becomes its own source: the noise (or a shot) recorded, then correlated
+// pages tell how a profile becomes its own source: the noise (or a shot) recorded, then correlated
 // at the first receiver, which turns into a virtual shot (a dashed star) and fires.
 
 export type ArtKind =
@@ -50,7 +50,7 @@ const BODY = [
   [238, 106],
 ];
 
-// Modeling's Visualization: the made line's mesh, its elements' sides every MESH_STEP along it and
+// Modeling's Visualization: the modeled profile's mesh, its elements' sides every MESH_STEP along it and
 // at MESH_DEPTHS below the ground, and its waves, a train of fronts leaving the shot at TRAIN (s).
 const MESH_STEP = 18;
 const MESH_DEPTHS = [8, 16, 25, 34, 47];
@@ -88,7 +88,7 @@ function receiver(x: number): string {
 
 /** The ground and the receivers, each flashing once a `cycle` s at the times `flashes` give it
  * (one flash a front, as it reaches the receiver). */
-function Line({ flashes = [], cycle = 0 }: { flashes?: ((x: number) => number)[]; cycle?: number }) {
+function Profile({ flashes = [], cycle = 0 }: { flashes?: ((x: number) => number)[]; cycle?: number }) {
   return (
     <>
       <path d={`M-600 ${GROUND} H${RIGHT}`} className="art-ground" />
@@ -230,7 +230,7 @@ function Strata() {
   );
 }
 
-/** The made line's mesh over the soil: its elements' sides. */
+/** The modeled profile's mesh over the soil: its elements' sides. */
 function Mesh() {
   const columns = Array.from({ length: Math.floor((RIGHT + 600) / MESH_STEP) + 1 }, (_, i) => -600 + i * MESH_STEP);
   const sides = [
@@ -257,7 +257,7 @@ export function PageArt({ kind }: { kind: ArtKind }) {
         <>
           <Strata />
           <Front x={70} id="art-active" cycle={ACTIVE} />
-          <Line flashes={[(x) => (x - 70) / SPEED]} cycle={ACTIVE} />
+          <Profile flashes={[(x) => (x - 70) / SPEED]} cycle={ACTIVE} />
           <Shot x={70} />
         </>
       )}
@@ -266,7 +266,7 @@ export function PageArt({ kind }: { kind: ArtKind }) {
           <Strata />
           <Noise id="art-noise" />
           <Front x={FIRST} id="art-virtual-p" begin={VIRTUAL.passive} cycle={STORY} />
-          <Line
+          <Profile
             flashes={[
               ...NOISE.map((source) => (x: number) => noiseAt(source, x)),
               (x) => VIRTUAL.passive + (x - FIRST) / SPEED,
@@ -282,7 +282,7 @@ export function PageArt({ kind }: { kind: ArtKind }) {
           {/* The shot, recorded; gone, it returns as the first receiver, which fires. */}
           <Front x={60} id="art-shot-pa" begin={SHOT_AT} cycle={STORY} />
           <Front x={FIRST} id="art-virtual-pa" begin={VIRTUAL["passive-active"]} cycle={STORY} />
-          <Line
+          <Profile
             flashes={[
               (x) => SHOT_AT + (x - 60) / SPEED,
               (x) => VIRTUAL["passive-active"] + (x - FIRST) / SPEED,
@@ -373,25 +373,25 @@ export function PageArt({ kind }: { kind: ArtKind }) {
       {kind === "drawing" && (
         <>
           <Strata />
-          {/* A body drawn in the ground, point by point, under the line and its shot. */}
+          {/* A body drawn in the ground, point by point, under the profile and its shot. */}
           <path d={`M${BODY.map(([x, y]) => `${x} ${y}`).join(" L")} Z`} className="art-pick" />
           {BODY.map(([x, y], i) => (
             <circle key={x} cx={x} cy={y} r={2.4} className="art-dot" style={{ animationDelay: `${i * 0.6}s` }} />
           ))}
-          <Line />
+          <Profile />
           <Shot x={MODELING_SHOT} />
         </>
       )}
       {kind === "modeling-visualization" && (
         <>
           <Strata />
-          {/* The made line: its body in the ground, its mesh, and its waves crossing them. */}
+          {/* The modeled profile: its body in the ground, its mesh, and its waves crossing them. */}
           <path d={`M${BODY.map(([x, y]) => `${x} ${y}`).join(" L")} Z`} className="art-body" />
           <Mesh />
           {TRAIN.map((begin, i) => (
-            <Front key={begin} x={MODELING_SHOT} id={`art-made-${i}`} begin={begin} cycle={ACTIVE} />
+            <Front key={begin} x={MODELING_SHOT} id={`art-modeled-${i}`} begin={begin} cycle={ACTIVE} />
           ))}
-          <Line flashes={TRAIN.map((begin) => (x: number) => begin + (x - MODELING_SHOT) / SPEED)} cycle={ACTIVE} />
+          <Profile flashes={TRAIN.map((begin) => (x: number) => begin + (x - MODELING_SHOT) / SPEED)} cycle={ACTIVE} />
           <Shot x={MODELING_SHOT} />
         </>
       )}

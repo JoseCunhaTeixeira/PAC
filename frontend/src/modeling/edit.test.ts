@@ -67,7 +67,7 @@ import {
 } from "./model";
 import type { Point } from "./model";
 import type {
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaMachine as Machine,
   SchemaMaterial as Material,
   SchemaOutline as Outline,
@@ -104,7 +104,7 @@ const square: Outline = {
 };
 
 // A topsoil 2 m thick over a clay down to 8 m, the half-space under them; no shape.
-const drawing: DrawingAndLine = {
+const drawing: DrawingAndProfile = {
   drawing: {
     span_m: [-5, 25],
     depth_m: 20,
@@ -120,7 +120,7 @@ const drawing: DrawingAndLine = {
     shapes: [],
     water_table: null,
   },
-  line: {
+  profile: {
     ground: { kind: "drawing", path: "drawing.json" },
     quality_factor: 30,
     receivers: { positions_m: null, count: 4, spacing_m: 2, depths_m: null },
@@ -158,7 +158,7 @@ const drawing: DrawingAndLine = {
   shot: 0,
 };
 
-const layerNames = (edited: DrawingAndLine) => edited.drawing.layers.map((layer) => layer.name);
+const layerNames = (edited: DrawingAndProfile) => edited.drawing.layers.map((layer) => layer.name);
 /** A smooth interface's depth at `xM`, as sigpipe samples it (scipy's PchipInterpolator, flat past
  * its ends): its points' Hermite cubics, each slope the weighted harmonic mean of the slopes beside
  * it (none where they differ in sign), an end's the three-point estimate held to its side's sign
@@ -194,7 +194,7 @@ function pchipDepthM(points: Point[], xM: number): number {
     (t ** 3 - t ** 2) * hs[k] * slopes[k + 1]
   );
 }
-const withInterfaces = (interfaces: Interface[]): DrawingAndLine => ({
+const withInterfaces = (interfaces: Interface[]): DrawingAndProfile => ({
   ...drawing,
   drawing: { ...drawing.drawing, interfaces },
 });
@@ -397,7 +397,7 @@ describe("interfaces make the layers", () => {
 
   it("soils lie on top, elastic below: a layer may be a soil under soils only, elastic over elastic only", () => {
     const soil = newMaterial("soil", "layer");
-    const allowed = (edited: DrawingAndLine) => edited.drawing.layers.map((_, i) => kindsAllowed(edited.drawing.layers, i));
+    const allowed = (edited: DrawingAndProfile) => edited.drawing.layers.map((_, i) => kindsAllowed(edited.drawing.layers, i));
     const both = { elastic: true, soil: true };
     // All elastic: the topsoil may turn a soil, nothing under it.
     expect(allowed(drawing)).toEqual([both, { elastic: true, soil: false }, { elastic: true, soil: false }]);
@@ -417,8 +417,8 @@ describe("interfaces make the layers", () => {
 });
 
 describe("points", () => {
-  const interfacePoints = (edited: DrawingAndLine) => edited.drawing.interfaces[0].points_m;
-  const outlinePoints = (edited: DrawingAndLine) => (edited.drawing.shapes[0] as Outline).points_m;
+  const interfacePoints = (edited: DrawingAndProfile) => edited.drawing.interfaces[0].points_m;
+  const outlinePoints = (edited: DrawingAndProfile) => (edited.drawing.shapes[0] as Outline).points_m;
 
   it("a point added to an interface lands in x order, in place of one at its x", () => {
     const added = addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]);
@@ -681,7 +681,7 @@ describe("where a point lies", () => {
 });
 
 describe("the surface and the water table", () => {
-  const water = (edited: DrawingAndLine) => edited.drawing.water_table?.points_m;
+  const water = (edited: DrawingAndProfile) => edited.drawing.water_table?.points_m;
   const WATER_TABLE = { kind: "water_table" } as const;
   const SURFACE = { kind: "surface" } as const;
 
@@ -833,46 +833,46 @@ describe("the surface and the water table", () => {
 });
 
 describe("receivers and shots", () => {
-  const none: DrawingAndLine = { ...drawing, line: { ...drawing.line, receivers: null } };
+  const none: DrawingAndProfile = { ...drawing, profile: { ...drawing.profile, receivers: null } };
 
-  it("a line begins without receivers: a row placed, or one clicked after another", () => {
+  it("a profile begins without receivers: a row placed, or one clicked after another", () => {
     expect(receiverPositionsM(null)).toEqual([]);
     const first = addReceiver(none, 3);
-    expect(first.line.receivers).toEqual({ positions_m: [3], count: 1, spacing_m: null, depths_m: null });
-    expect(addReceiver(first, 1).line.receivers).toEqual({ positions_m: [1, 3], count: 2, spacing_m: 2, depths_m: null });
-    expect(placeRow(none, 0, 2, 3).line.receivers).toEqual({ positions_m: null, count: 3, spacing_m: 2, depths_m: null });
+    expect(first.profile.receivers).toEqual({ positions_m: [3], count: 1, spacing_m: null, depths_m: null });
+    expect(addReceiver(first, 1).profile.receivers).toEqual({ positions_m: [1, 3], count: 2, spacing_m: 2, depths_m: null });
+    expect(placeRow(none, 0, 2, 3).profile.receivers).toEqual({ positions_m: null, count: 3, spacing_m: 2, depths_m: null });
   });
 
-  it("receivers placed in a row from 0 at a spacing are the line's own row, on the surface", () => {
+  it("receivers placed in a row from 0 at a spacing are the profile's own row, on the surface", () => {
     const row = placeRow(drawing, 0, 1.5, 6);
-    expect(row.line.receivers).toEqual({ positions_m: null, count: 6, spacing_m: 1.5, depths_m: null });
+    expect(row.profile.receivers).toEqual({ positions_m: null, count: 6, spacing_m: 1.5, depths_m: null });
     const shifted = placeRow(moveReceiver(drawing, 1, 2.5), 3, 1.5, 3);
-    expect(shifted.line.receivers).toEqual({ positions_m: [3, 4.5, 6], count: 3, spacing_m: 1.5, depths_m: null });
+    expect(shifted.profile.receivers).toEqual({ positions_m: [3, 4.5, 6], count: 3, spacing_m: 1.5, depths_m: null });
   });
 
   it("a receiver added or moved keeps the order, its spacing the median gap", () => {
     const added = addReceiver(drawing, 5);
-    expect(added.line.receivers).toEqual({ positions_m: [0, 2, 4, 5, 6], count: 5, spacing_m: 1.5, depths_m: null });
+    expect(added.profile.receivers).toEqual({ positions_m: [0, 2, 4, 5, 6], count: 5, spacing_m: 1.5, depths_m: null });
     const moved = moveReceiver(added, 3, 9);
-    expect(moved.line.receivers?.positions_m?.[3]).toBeLessThan(6);
-    expect(moved.line.receivers?.positions_m?.[3]).toBeGreaterThan(5.99);
+    expect(moved.profile.receivers?.positions_m?.[3]).toBeLessThan(6);
+    expect(moved.profile.receivers?.positions_m?.[3]).toBeGreaterThan(5.99);
   });
 
-  it("a receiver removed leaves the others, the last one none: the line without receivers", () => {
+  it("a receiver removed leaves the others, the last one none: the profile without receivers", () => {
     const two = placeRow(drawing, 0, 1, 2);
-    expect(removeReceiver(two, 0).line.receivers).toEqual({ positions_m: [1], count: 1, spacing_m: null, depths_m: null });
-    expect(removeReceiver(removeReceiver(two, 0), 0).line.receivers).toBeNull();
+    expect(removeReceiver(two, 0).profile.receivers).toEqual({ positions_m: [1], count: 1, spacing_m: null, depths_m: null });
+    expect(removeReceiver(removeReceiver(two, 0), 0).profile.receivers).toBeNull();
   });
 
   it("a receiver moved goes along the surface only, no depth given; where it stays, the drawing as it is", () => {
     const moved = moveReceiver(drawing, 2, 5);
-    expect(moved.line.receivers).toEqual({ positions_m: [0, 2, 5, 6], count: 4, spacing_m: 2, depths_m: null });
+    expect(moved.profile.receivers).toEqual({ positions_m: [0, 2, 5, 6], count: 4, spacing_m: 2, depths_m: null });
     expect(moveReceiver(drawing, 1, 2)).toBe(drawing);
   });
 
-  it("a shot placed joins those the line has, in order, on the surface: the shots given, no rule", () => {
+  it("a shot placed joins those the profile has, in order, on the surface: the shots given, no rule", () => {
     const placed = addShot(drawing, 3, [-2, 8]);
-    expect(placed.line.shots).toEqual({
+    expect(placed.profile.shots).toEqual({
       every: null,
       between: false,
       end_spacing_count: null,
@@ -880,8 +880,8 @@ describe("receivers and shots", () => {
       times_s: null,
       depths_m: null,
     });
-    expect(addShot(placed, 5, [-2, 3, 8]).line.shots).toMatchObject({ positions_m: [-2, 3, 5, 8], depths_m: null });
-    expect(removeShot(placed, 0, [-2, 3, 8]).line.shots).toMatchObject({ positions_m: [3, 8], depths_m: null });
+    expect(addShot(placed, 5, [-2, 3, 8]).profile.shots).toMatchObject({ positions_m: [-2, 3, 5, 8], depths_m: null });
+    expect(removeShot(placed, 0, [-2, 3, 8]).profile.shots).toMatchObject({ positions_m: [3, 8], depths_m: null });
     // The shot chosen stays the same shot; the first placed is chosen.
     expect(addShot({ ...placed, shot: 1 }, -5, [-2, 3, 8]).shot).toBe(2);
     expect(addShot({ ...placed, shot: 1 }, 9, [-2, 3, 8]).shot).toBe(1);
@@ -890,10 +890,10 @@ describe("receivers and shots", () => {
 
   it("shots by hand begin with none, and the last one is removed too", () => {
     const byHand = shotsByHand(
-      { ...drawing, line: { ...drawing.line, shots: { ...drawing.line.shots, end_spacing_count: 3 } } },
+      { ...drawing, profile: { ...drawing.profile, shots: { ...drawing.profile.shots, end_spacing_count: 3 } } },
       [],
     );
-    expect(byHand.line.shots).toEqual({
+    expect(byHand.profile.shots).toEqual({
       every: null,
       between: false,
       end_spacing_count: null,
@@ -901,13 +901,13 @@ describe("receivers and shots", () => {
       times_s: null,
       depths_m: null,
     });
-    expect(removeShot(addShot(byHand, 4, []), 0, [4]).line.shots.positions_m).toEqual([]);
+    expect(removeShot(addShot(byHand, 4, []), 0, [4]).profile.shots.positions_m).toEqual([]);
   });
 
   it("shots switched to the rule start as every empty, at receivers, end spacings 1, the first shot chosen", () => {
     const placed = { ...addShot(drawing, 3, [-2, 8]), shot: 2 };
     const ruled = shotsByRule(placed);
-    expect(ruled.line.shots).toEqual({
+    expect(ruled.profile.shots).toEqual({
       every: null,
       between: false,
       end_spacing_count: 1,
@@ -918,7 +918,7 @@ describe("receivers and shots", () => {
     expect(ruled.shot).toBe(0);
     // The rule changed: its shots others, the first chosen.
     const every = editShotRule({ ...ruled, shot: 3 }, { every: 2 });
-    expect(every.line.shots).toMatchObject({ every: 2, end_spacing_count: 1 });
+    expect(every.profile.shots).toMatchObject({ every: 2, end_spacing_count: 1 });
     expect(every.shot).toBe(0);
   });
 
@@ -931,13 +931,13 @@ describe("receivers and shots", () => {
   });
 
   it("a rule's shot moved along turns the rule's shots into their places, on the surface", () => {
-    const rule: DrawingAndLine = {
+    const rule: DrawingAndProfile = {
       ...drawing,
-      line: { ...drawing.line, shots: { ...drawing.line.shots, every: 2, end_spacing_count: 1 } },
+      profile: { ...drawing.profile, shots: { ...drawing.profile.shots, every: 2, end_spacing_count: 1 } },
     };
     // As the server places them: an end shot each side and one at each second receiver.
     const moved = moveShot(rule, 1, 3, [-3, 2, 9]);
-    expect(moved.line.shots).toEqual({
+    expect(moved.profile.shots).toEqual({
       every: null,
       between: false,
       end_spacing_count: null,
@@ -948,7 +948,7 @@ describe("receivers and shots", () => {
     // Not moved: the rule kept.
     expect(moveShot(rule, 1, 2, [-3, 2, 9])).toBe(rule);
     // Moved along, kept between its neighbours.
-    expect(moveShot(moved, 1, 12, [-3, 3, 9]).line.shots.positions_m).toEqual([-3, 9, 9]);
+    expect(moveShot(moved, 1, 12, [-3, 3, 9]).profile.shots.positions_m).toEqual([-3, 9, 9]);
   });
 });
 
@@ -1163,7 +1163,7 @@ describe("history", () => {
     expect(keptEdit(stored({ name: "other", drawing: edited, from: drawing }), "d", drawing)).toBe(drawing);
   });
 
-  it("a shot chosen is no change to save: the ground or the line edited is", () => {
+  it("a shot chosen is no change to save: the ground or the profile edited is", () => {
     expect(unsaved(drawing, drawing)).toBe(false);
     expect(unsaved({ ...drawing, shot: 1 }, drawing)).toBe(false);
     expect(unsaved(addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]), drawing)).toBe(true);
@@ -1172,20 +1172,20 @@ describe("history", () => {
 });
 
 describe("the source and SPECFEM2D's settings", () => {
-  it("gives the line the ground's quality factor, and an elastic line no bulk one", () => {
-    const attenuated: DrawingAndLine = {
+  it("gives the profile the ground's quality factor, and an elastic profile no bulk one", () => {
+    const attenuated: DrawingAndProfile = {
       ...drawing,
-      line: { ...drawing.line, specfem2d: { ...drawing.line.specfem2d, bulk_quality_factor: 50 } },
+      profile: { ...drawing.profile, specfem2d: { ...drawing.profile.specfem2d, bulk_quality_factor: 50 } },
     };
-    expect(withQualityFactor(attenuated, 12).line).toMatchObject({
+    expect(withQualityFactor(attenuated, 12).profile).toMatchObject({
       quality_factor: 12,
       specfem2d: { bulk_quality_factor: 50 },
     });
-    expect(withQualityFactor(attenuated, null).line).toMatchObject({
+    expect(withQualityFactor(attenuated, null).profile).toMatchObject({
       quality_factor: null,
       specfem2d: { bulk_quality_factor: null },
     });
-    expect(withQualityFactor(attenuated, null).line.receivers).toEqual(drawing.line.receivers);
+    expect(withQualityFactor(attenuated, null).profile.receivers).toEqual(drawing.profile.receivers);
   });
 
   it("warns, where this machine's SPECFEM2D is a CUDA build, where C-PML's edges send the runs to the CPU", () => {
@@ -1203,7 +1203,7 @@ describe("the source and SPECFEM2D's settings", () => {
       validated_points_per_wavelength: 5,
       validated_pml_element_count: 4,
     });
-    const settings = (absorbing_boundary: Specfem2D["absorbing_boundary"]) => ({ ...drawing.line.specfem2d, absorbing_boundary });
+    const settings = (absorbing_boundary: Specfem2D["absorbing_boundary"]) => ({ ...drawing.profile.specfem2d, absorbing_boundary });
     expect(cpuWarning(settings("c-pml"), machine(true))).toBe(ON_THE_CPU);
     // Stacey's edges or free ones: the GPU's, nothing to warn of.
     expect(cpuWarning(settings("stacey"), machine(true))).toBeUndefined();

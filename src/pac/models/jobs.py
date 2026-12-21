@@ -4,8 +4,8 @@ what holds a run while it changes it (RunHold)."""
 from enum import StrEnum
 from typing import Literal
 
-from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.objects.forward.checks import LineCheck
+from sigpipe.applications.profile.processing import ProcessingMode
+from sigpipe.objects.forward.checks import ProfileCheck
 from sigpipe.objects.model import Model
 
 type JobKind = Literal[
@@ -13,7 +13,7 @@ type JobKind = Literal[
 ]
 # The jobs that work on a run, named by its folder (Job.target): its inversions and its measuring.
 type RunJobKind = Literal["inversion", "petro_inversion", "measuring"]
-# What holds a run while it changes it: sigpipe's line runner computing it (PAC's processing job,
+# What holds a run while it changes it: sigpipe's profile runner computing it (PAC's processing job,
 # PACo's), or PAC's job of a kind that works on a run.
 type RunHolder = Literal["computing"] | RunJobKind
 
@@ -45,7 +45,7 @@ class Job(Model):
     kind: JobKind
     mode: ProcessingMode | None = None  # a processing job's
     # What it runs on: a processing job's profile, an inversion's or a measuring's run folder,
-    # a modeling's or a check's drawing, a wavefield's line and shot (<line>/<shot>).
+    # a modeling's or a check's drawing, a wavefield's profile and shot (<profile>/<shot>).
     target: str
     state: JobState = JobState.QUEUED
     stopping: bool = False  # a stop was asked, and the job has not ended yet
@@ -55,7 +55,7 @@ class Job(Model):
     error: str | None = None
     errors: tuple[WindowError, ...] = ()  # per-window failures
     run: str | None = None  # a processing job's run, <profile>/<run_id>, once it has ended
-    line_check: LineCheck | None = None  # a check job's, once it has checked the line
+    profile_check: ProfileCheck | None = None  # a check job's, once it has checked the profile
 
 
 class RunHold(Model):

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { drawLineAxis, LANE, nearestOnScreen } from "./lineDraw";
+import { drawProfileAxis, LANE, nearestOnScreen } from "./profileDraw";
 
-describe("the position drawn nearest a point of a line plot", () => {
+describe("the position drawn nearest a point of a profile plot", () => {
   // Each metre 10 px along.
   const xOf = (positionM: number) => 10 * positionM;
 
@@ -43,7 +43,7 @@ function recordingContext() {
   return { context: context as unknown as CanvasRenderingContext2D, written };
 }
 
-describe("the line's position axis", () => {
+describe("the profile's position axis", () => {
   const colors = { axis: "#000", tick: "#000", title: "#000" };
   const nameEndX = LANE.left - 12;
   const values = (written: { text: string; x: number; align: CanvasTextAlign }[]) =>
@@ -53,7 +53,7 @@ describe("the line's position axis", () => {
   it("writes a value that would run into its name clear of it, the first with its unit", () => {
     // The view starting on a tick: its value under the name, centred; moved right just clear of it.
     const { context, written } = recordingContext();
-    drawLineAxis(context, [-20, 80], 500, colors);
+    drawProfileAxis(context, [-20, 80], 500, colors);
     expect(written.filter(({ text }) => text === "Position").map(({ x }) => x)).toEqual([nameEndX]);
     const [first, ...others] = values(written);
     expect(first.text).toBe("-20 m");
@@ -64,14 +64,14 @@ describe("the line's position axis", () => {
 
   it("writes a value centred on its tick where the name leaves it room", () => {
     const { context, written } = recordingContext();
-    drawLineAxis(context, [-25, 75], 500, colors);
+    drawProfileAxis(context, [-25, 75], 500, colors);
     expect(values(written)[0]).toEqual({ text: "-20 m", x: LANE.left + 0.05 * 500, align: "center" });
   });
 
   it("keeps the last value within the canvas", () => {
     // The view ending on a tick whose value is wider than the room right of the lanes.
     const { context, written } = recordingContext();
-    drawLineAxis(context, [0, 10_000], 500, colors);
+    drawProfileAxis(context, [0, 10_000], 500, colors);
     const last = values(written).at(-1)!;
     expect(last.text).toBe("10\u202f000"); // grouped by a narrow space
     expect(last.x + (last.text.length * 6) / 2).toBe(LANE.left + 500 + LANE.right);

@@ -5,7 +5,7 @@ windows are inverted by a job (POST /jobs/inversion)."""
 from fastapi import APIRouter
 from pydantic import NonNegativeInt
 from sigpipe.objects.dispersion.sections import ComparisonGrids
-from sigpipe.objects.grounds.sections import LineSection
+from sigpipe.objects.grounds.sections import ProfileSection
 from sigpipe.objects.inversion.inversion import (
     HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     SAVE_EVERY,
@@ -23,7 +23,7 @@ from pac.models.inversion import InversionDefaults
 router = APIRouter(tags=["inversion"])
 
 
-# What the page draws of a LineSection is all of it but each window's spread of shear velocities
+# What the page draws of a ProfileSection is all of it but each window's spread of shear velocities
 # (a value per depth sampled) and the grid's stds (a value per cell): left out of the answer.
 NOT_DRAWN = {
     "grid": {"shear_velocity_stds_m_per_s"},
@@ -46,7 +46,7 @@ def get_inversion_defaults() -> InversionDefaults:
 
 
 @router.get("/inversion/{run:path}/velocity_section", response_model_exclude=NOT_DRAWN)
-def get_velocity_section(run: RunPath, lateral_smoothing: bool = False) -> LineSection:
+def get_velocity_section(run: RunPath, lateral_smoothing: bool = False) -> ProfileSection:
     return answered(lambda: io.get_velocity_section(run, lateral_smoothing))
 
 

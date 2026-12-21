@@ -55,7 +55,7 @@ export interface paths {
         };
         /**
          * Get Gather
-         * @description The record as recorded, each trace at its receiver along the line, normalized by trace or
+         * @description The record as recorded, each trace at its receiver along the profile, normalized by trace or
          *     over the record (sigpipe's gather view).
          */
         get: operations["get_gather_profiles__profile__records__record__gather_get"];
@@ -301,9 +301,9 @@ export interface paths {
         put?: never;
         /**
          * Start Modeling
-         * @description The drawing saved as the page holds it, and its line's records made into its folder; none
-         *     while it places no receiver or no shot (check_placed: nothing saved), nor while a job queued
-         *     or running makes its line (what that Make asked is what it makes).
+         * @description The drawing saved as the page holds it, and its profile's records modeled into its folder;
+         *     none while it places no receiver or no shot (check_placed: nothing saved), nor while a job
+         *     queued or running models its profile (what that Model asked is what it models).
          */
         post: operations["start_modeling_jobs_modeling_post"];
         delete?: never;
@@ -323,11 +323,11 @@ export interface paths {
         put?: never;
         /**
          * Start Check
-         * @description The drawing saved as the page holds it, as a making saves it, and its line checked on the
-         *     cores asked (its runs meshed and checked, then, where SPECFEM2D is found as /machine says, each
-         *     round's layout tried, the drawing as it saved it: run_check); none while it places no receiver
-         *     or no shot (check_placed: nothing saved), nor while a job queued or running makes or checks
-         *     its line (the save waits for the making as the save route's does).
+         * @description The drawing saved as the page holds it, as a modeling saves it, and its profile checked on
+         *     the cores asked (its runs meshed and checked, then, where SPECFEM2D is found as /machine says,
+         *     each round's layout tried, the drawing as it saved it: run_check); none while it places no
+         *     receiver or no shot (check_placed: nothing saved), nor while a job queued or running models or
+         *     checks its profile (the save waits for the modeling as the save route's does).
          */
         post: operations["start_check_jobs_check_post"];
         delete?: never;
@@ -347,8 +347,8 @@ export interface paths {
         put?: never;
         /**
          * Start Wavefield
-         * @description The run of the made line's shot (one of the shots the line drew) made again for its
-         *     waves.
+         * @description The run of the modeled profile's shot (one of the shots the profile drew) modeled again for
+         *     its waves.
          */
         post: operations["start_wavefield_jobs_wavefield_post"];
         delete?: never;
@@ -388,7 +388,7 @@ export interface paths {
         /**
          * Get Hold
          * @description What holds the run while it changes it, nothing else changing it until it ends: PACo's job
-         *     inverting it, sigpipe's line runner computing it (as it starts too), else PAC's job queued or
+         *     inverting it, sigpipe's profile runner computing it (as it starts too), else PAC's job queued or
          *     running on it (an inversion, its measuring); none while it is free. 404 where it is none.
          */
         get: operations["get_hold_runs__run__hold_get"];
@@ -410,7 +410,7 @@ export interface paths {
         /**
          * Get Run
          * @description What the run's windows and stages ran with and where each comes from, how far each stage
-         *     went, and its line.
+         *     went, and its profile.
          */
         get: operations["get_run_runs__run__get"];
         put?: never;
@@ -788,8 +788,8 @@ export interface paths {
         };
         /**
          * Get Soil Section
-         * @description The run's soils along the line (io.get_petro_section) and their legends, as sigpipe colours
-         *     them.
+         * @description The run's soils along the profile (io.get_petro_section) and their legends, as sigpipe
+         *     colours them.
          */
         get: operations["get_soil_section_petro_inversion__run__soil_section_get"];
         put?: never;
@@ -914,7 +914,7 @@ export interface paths {
         };
         /**
          * Get Record Gather
-         * @description The record as the windows used it, each trace at its receiver along the line.
+         * @description The record as the windows used it, each trace at its receiver along the profile.
          */
         get: operations["get_record_gather_visualization__run__records__record__gather_get"];
         put?: never;
@@ -990,7 +990,7 @@ export interface paths {
          * Get Window Gathers
          * @description The stacked correlations a passive or passive-active window's image was made of, a stack
          *     each geometry (two where the window's traces lie at other distances from their sources on its
-         *     two sides), each trace at its receiver along the line, each stack on its virtual source; none
+         *     two sides), each trace at its receiver along the profile, each stack on its virtual source; none
          *     in an active window.
          */
         get: operations["get_window_gathers_visualization__run__dispersion__xmid_m__gathers_get"];
@@ -1380,15 +1380,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/model": {
+    "/modeling/profiles/{drawing}/model": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Line Model */
-        get: operations["line_model_modeling_lines__drawing__model_get"];
+        /** Profile Model */
+        get: operations["profile_model_modeling_profiles__drawing__model_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1397,7 +1397,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}": {
+    "/modeling/profiles/{drawing}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1407,22 +1407,22 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Line */
-        delete: operations["delete_line_modeling_lines__drawing__delete"];
+        /** Delete Profile */
+        delete: operations["delete_profile_modeling_profiles__drawing__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/meshes": {
+    "/modeling/profiles/{drawing}/meshes": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Line Meshes */
-        get: operations["line_meshes_modeling_lines__drawing__meshes_get"];
+        /** Profile Meshes */
+        get: operations["profile_meshes_modeling_profiles__drawing__meshes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1431,15 +1431,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/meshes/{run}/drawn": {
+    "/modeling/profiles/{drawing}/meshes/{run}/drawn": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Line Mesh Drawn */
-        get: operations["line_mesh_drawn_modeling_lines__drawing__meshes__run__drawn_get"];
+        /** Profile Mesh Drawn */
+        get: operations["profile_mesh_drawn_modeling_profiles__drawing__meshes__run__drawn_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1448,7 +1448,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/wavefields": {
+    "/modeling/profiles/{drawing}/wavefields": {
         parameters: {
             query?: never;
             header?: never;
@@ -1456,7 +1456,7 @@ export interface paths {
             cookie?: never;
         };
         /** Shots With Waves */
-        get: operations["shots_with_waves_modeling_lines__drawing__wavefields_get"];
+        get: operations["shots_with_waves_modeling_profiles__drawing__wavefields_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1465,7 +1465,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/wavefields/{record}": {
+    "/modeling/profiles/{drawing}/wavefields/{record}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1473,7 +1473,7 @@ export interface paths {
             cookie?: never;
         };
         /** Shot Waves Axes */
-        get: operations["shot_waves_axes_modeling_lines__drawing__wavefields__record__get"];
+        get: operations["shot_waves_axes_modeling_profiles__drawing__wavefields__record__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1482,7 +1482,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/wavefields/{record}/frames/{frame}": {
+    "/modeling/profiles/{drawing}/wavefields/{record}/frames/{frame}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1490,7 +1490,7 @@ export interface paths {
             cookie?: never;
         };
         /** Shot Waves Frame */
-        get: operations["shot_waves_frame_modeling_lines__drawing__wavefields__record__frames__frame__get"];
+        get: operations["shot_waves_frame_modeling_profiles__drawing__wavefields__record__frames__frame__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1785,7 +1785,7 @@ export interface paths {
         /**
          * Get Machine
          * @description What the machine offers every page's jobs: its cores, the most workers a job takes, and
-         *     SPECFEM2D's programs, which a line's making needs.
+         *     SPECFEM2D's programs, which a profile's modeling needs.
          */
         get: operations["get_machine_machine_get"];
         put?: never;
@@ -1807,7 +1807,7 @@ export interface components {
          * @description Source/receiver positions with no assumption about their geometry.
          *
          *     Offsets and a representative "middle" position depend on whether the
-         *     receivers are scattered over a plane or strung along a profiled line,
+         *     receivers are scattered over a plane or strung along a profile,
          *     so the base class can't compute either without guessing -- use
          *     PlanarAcquisition or LinearAcquisition for that.
          */
@@ -2242,7 +2242,7 @@ export interface components {
         };
         /**
          * ChangingGround
-         * @description A ground that changes along the line: a LineGround, its two columns, the change between
+         * @description A ground that changes along the profile: a ProfileGround, its two columns, the change between
          *     them and its variation.
          */
         ChangingGround: {
@@ -2251,7 +2251,7 @@ export interface components {
              * @enum {string}
              */
             kind: "changing";
-            ground: components["schemas"]["LineGround"];
+            ground: components["schemas"]["ProfileGround"];
         };
         /**
          * ChatEvent
@@ -2269,9 +2269,9 @@ export interface components {
         };
         /**
          * Check
-         * @description A check of a drawing's grid, of a line's meshes or of its making: what it checks (`name`),
-         *     what it found, whether that holds, warns or fails (`verdict`), and the shots it warns or fails
-         *     in (`shot_indices`, from 0; none where the line's settings alone say it).
+         * @description A check of a drawing's grid, of a profile's meshes or of its modeling: what it checks
+         *     (`name`), what it found, whether that holds, warns or fails (`verdict`), and the shots it warns
+         *     or fails in (`shot_indices`, from 0; none where the profile's settings alone say it).
          */
         Check: {
             /** Name */
@@ -2470,7 +2470,7 @@ export interface components {
         /**
          * CorrelateActiveShot
          * @description Each shot's gather correlated on its receiver nearest the shot, on its true geometry
-         *     (correlate_active_shot); a shot inside the line gives none.
+         *     (correlate_active_shot); a shot inside the profile gives none.
          */
         CorrelateActiveShot: {
             /**
@@ -2729,7 +2729,7 @@ export interface components {
         };
         /**
          * Drawing
-         * @description A drawn section: the model over `span_m` (m along the line, its start and end) and
+         * @description A drawn section: the model over `span_m` (m along the profile, its start and end) and
          *     `depth_m` deep, its picture on cells of `cell_m` (m across and down; DRAWING_CELL_M unless
          *     told); its `surface` (None: the model's top), a cell above its bottom at least; its
          *     `interfaces`, top first, each in the model (over its span, a cell above its bottom at least),
@@ -2778,16 +2778,16 @@ export interface components {
             background?: (components["schemas"]["GridFile"] | components["schemas"]["SectionFile"]) | null;
         };
         /**
-         * DrawingAndLine
-         * @description A drawing and its line as PAC answers them: the `drawing` (sigpipe's Drawing) and its
-         *     `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
-         *     domain and mesh the section draws and whose mesh the checks and the save make. A drawing
+         * DrawingAndProfile
+         * @description A drawing and its profile as PAC answers them: the `drawing` (sigpipe's Drawing) and its
+         *     `profile` (sigpipe's ProfileDescription), and the `shot` (from 0; 0 while the profile has none)
+         *     whose domain and mesh the section draws and whose mesh the checks and the save make. A drawing
          *     saved with receivers past its sides (before PAC kept them within) opens so, its row to fix
          *     (EditedDrawing).
          */
-        DrawingAndLine: {
+        DrawingAndProfile: {
             drawing: components["schemas"]["Drawing"];
-            line: components["schemas"]["LineDescription"];
+            profile: components["schemas"]["ProfileDescription"];
             /**
              * Shot
              * @default 0
@@ -2797,7 +2797,7 @@ export interface components {
         /**
          * DrawingFile
          * @description A ground drawn by hand, its file (Drawing, saved as its JSON): `path`, relative to whatever
-         *     names the file (a line's description) or absolute.
+         *     names the file (a profile's description) or absolute.
          */
         DrawingFile: {
             /**
@@ -2814,7 +2814,7 @@ export interface components {
         /**
          * DrawingsAndStarts
          * @description The `drawings` of MODELING_DIR (its folders that hold one) and its files a drawing begins
-         *     from (`starts`: a line's, a grid's or a section's), by name.
+         *     from (`starts`: a profile's, a grid's or a section's), by name.
          */
         DrawingsAndStarts: {
             /** Drawings */
@@ -2842,12 +2842,12 @@ export interface components {
         };
         /**
          * EditedDrawing
-         * @description A drawing and its line as the page sends them (DrawingAndLine), its receivers within the
-         *     drawing's span (receivers_within).
+         * @description A drawing and its profile as the page sends them (DrawingAndProfile), its receivers within
+         *     the drawing's span (receivers_within).
          */
         EditedDrawing: {
             drawing: components["schemas"]["Drawing"];
-            line: components["schemas"]["LineDescription"];
+            profile: components["schemas"]["ProfileDescription"];
             /**
              * Shot
              * @default 0
@@ -2978,7 +2978,7 @@ export interface components {
         FigureName: "marginals" | "density_curves" | "dispersion_image" | "chains";
         /**
          * FileWavelet
-         * @description A wavelet a person gives in a file (`path`, relative to whatever names the file, a line's
+         * @description A wavelet a person gives in a file (`path`, relative to whatever names the file, a profile's
          *     description, or absolute): a text of two columns, a sample a line, its time (s), increasing and
          *     evenly sampled (EVEN_SAMPLING_TOLERANCE), and its amplitude, apart by spaces or a comma, what
          *     follows a # a comment. Its time zero is t = 0: the samples before it lead it, and a file
@@ -3190,7 +3190,7 @@ export interface components {
          *     quality factor), at its time in its record (`shot_times_s`, one an acquisition), the records
          *     the ground's `quantity`, from `wavelet`'s force, `duration_s` (s) long at
          *     `sampling_frequency_hz` (Hz) (algorithms.forward.waveform.fullwave.shots.full_wave_shots). The
-         *     acquisitions share their receivers, as a line's do; its source and each receiver stand at
+         *     acquisitions share their receivers, as a profile's do; its source and each receiver stand at
          *     their places' depths below the ground's surface (ValueError for a place above it); a receiver
          *     at the source's point is left out of its record. Its runs take the workers, tell the progress
          *     and hear the stop its caller set (sigpipe.running.tasks.running). The runs' waves, which
@@ -3305,7 +3305,7 @@ export interface components {
         /**
          * GridFile
          * @description A ground on a grid, its file (a VelocityGrid, saved in HDF5): `path`, relative to whatever
-         *     names the file (a line's description, a drawing's folder) or absolute.
+         *     names the file (a profile's description, a drawing's folder) or absolute.
          */
         GridFile: {
             /**
@@ -3327,7 +3327,7 @@ export interface components {
         /**
          * HistoryLine
          * @description A moment of a run's history, as its card says it: when (`at`), where (`where`: a step,
-         *     the settings, the records, the line, the picks, the inversion, or a window), who decided it
+         *     the settings, the records, the profile, the picks, the inversion, or a window), who decided it
          *     (`who`: PACo, or the user, in the chat or on PAC's pages; None where PACo's record does not
          *     say), and what (`said`); a step's question file (`question`, in the processing folder), its
          *     set to open again.
@@ -3429,7 +3429,7 @@ export interface components {
             fits: components["schemas"]["ModelFit"][];
             /** Bound Fractions */
             bound_fractions: components["schemas"]["BoundFraction"][];
-            profile: components["schemas"]["ShearVelocityProfile"] | null;
+            column: components["schemas"]["ShearVelocityColumn"] | null;
             /** Curves */
             curves: components["schemas"]["FitCurve"][];
             /** Figures */
@@ -3577,7 +3577,7 @@ export interface components {
             errors: components["schemas"]["WindowError"][];
             /** Run */
             run?: string | null;
-            line_check?: components["schemas"]["LineCheck"] | null;
+            profile_check?: components["schemas"]["ProfileCheck"] | null;
         };
         /** @enum {string} */
         JobKind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "check" | "wavefield";
@@ -3645,7 +3645,7 @@ export interface components {
         };
         /**
          * LateralChange
-         * @description How a line's ground changes along it.
+         * @description How a profile's ground changes along it.
          * @enum {string}
          */
         LateralChange: "none" | "varying" | "fault" | "channel";
@@ -3703,10 +3703,10 @@ export interface components {
         };
         /**
          * LeftOut
-         * @description What a line's records' cleaning leaves out of its windows, by the name of the flag that left
-         *     it out (why): records (`records`, by file name: why; those that failed to read not among
+         * @description What a profile's records' cleaning leaves out of its windows, by the name of the flag that
+         *     left it out (why): records (`records`, by file name: why; those that failed to read not among
          *     them), traces (`traces`, by file name: how many, by why) and the receivers left out of every
-         *     record (`receivers_m`, their positions along the line, m).
+         *     record (`receivers_m`, their positions along the profile, m).
          */
         LeftOut: {
             /** Records */
@@ -3728,276 +3728,13 @@ export interface components {
         /** @enum {string} */
         Level: "neutral" | "info" | "warning" | "error";
         /**
-         * LineCheck
-         * @description A line's Check: its checks in order, and how long its making takes on the cores given
-         *     (`making_time`; None where not timed).
-         */
-        LineCheck: {
-            /** Checks */
-            checks: components["schemas"]["Check"][];
-            making_time: components["schemas"]["MakingTime"] | null;
-        };
-        /**
-         * LineDescription
-         * @description A line's description, its sections each a model: the `ground` (a column, a changing
-         *     ground, a grid file, a section file or a drawing file, tagged by its `kind`) and its
-         *     `quality_factor` (the shear one of every layer, which SPECFEM2D's standard linear solids make
-         *     at the runs' Q_REFERENCE_FREQUENCY_HZ: a medium's property, not a source's; None: an elastic
-         *     line, no attenuation), the `receivers` (None: none placed yet), `shots`, `record` and
-         *     `source`, what is added to the
-         *     records (`noise`: nothing unless it says), SPECFEM2D's settings (`specfem2d`: an axisymmetric
-         *     run takes only a ground the same all along, a ground that changes runs in plane strain; a
-         *     bulk quality factor is refused on an elastic line), and the `seed` every random part draws
-         *     from.
-         */
-        LineDescription: {
-            /** Ground */
-            ground: components["schemas"]["ColumnGround"] | components["schemas"]["ChangingGround"] | components["schemas"]["GridFile"] | components["schemas"]["SectionFile"] | components["schemas"]["DrawingFile"];
-            /** Quality Factor */
-            quality_factor: number | null;
-            receivers: components["schemas"]["Receivers"] | null;
-            shots: components["schemas"]["Shots"];
-            record: components["schemas"]["Recording"];
-            source: components["schemas"]["ShotSource"];
-            /**
-             * @default {
-             *       "burst_count": 0,
-             *       "spike_count": 0,
-             *       "bad_traces": [],
-             *       "min_trigger_error_s": 0,
-             *       "max_trigger_error_s": 0,
-             *       "clean": false,
-             *       "draw": 0
-             *     }
-             */
-            noise: components["schemas"]["LineNoise"];
-            specfem2d: components["schemas"]["Specfem2D"];
-            /**
-             * Seed
-             * @default 0
-             */
-            seed: number;
-        };
-        /**
-         * LineGround
-         * @description The ground along a line: `left` at its start and `right` where it has changed, the `change`
-         *     at `change_start_m` or between `change_start_m` and `change_end_m` (m along the line), and its
-         *     smooth `variation` (None: none) over all of it. The variation's layers are those of `left` and
-         *     `right`, the grounds the change is between: the column under a position is the variation's
-         *     there.
-         */
-        LineGround: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "line";
-            change: components["schemas"]["LateralChange"];
-            left: components["schemas"]["VelocityModel"];
-            right: components["schemas"]["VelocityModel"];
-            /** Change Start M */
-            change_start_m: number;
-            /** Change End M */
-            change_end_m: number;
-            variation?: components["schemas"]["Variation"] | null;
-        };
-        /**
-         * LineModel
-         * @description A made line's model as the Visualization page draws it, from the line's own files (its
-         *     records' folder, as sigpipe's read_line_files and described_ground read it): its frame (`span_m`
-         *     along the line, `depth_m` down from elevation 0: a drawing's own, a ground not drawn's views'
-         *     ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
-         *     ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
-         *     material, a soil drawing's soils among them as the Drawing page names them, its surface and
-         *     its water table; None: a ground not drawn, a line made by code; its soils DrawnSection's); its
-         *     ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
-         *     property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
-         *     `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below
-         *     the surface where each stands), in the order of their positions; and the record each shot made
-         *     (`shot_records`, its file's name, in the shots' order) and the receivers it left out (sigpipe's
-         *     DrawnShot's left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots'
-         *     order.
-         */
-        LineModel: {
-            /** Drawn Interfaces M */
-            drawn_interfaces_m: number[][][];
-            /** Drawn Shapes M */
-            drawn_shapes_m: number[][][];
-            /** Interface Pieces M */
-            interface_pieces_m: number[][][][];
-            /** Shape Pieces M */
-            shape_pieces_m: number[][][][];
-            /** Drawn Surface M */
-            drawn_surface_m: number[][] | null;
-            /** Drawn Water Table M */
-            drawn_water_table_m: number[][] | null;
-            /** Water Table Pieces */
-            water_table_pieces: components["schemas"]["WaterTablePiece"][];
-            /** Soil Names */
-            soil_names: {
-                [key: string]: string;
-            };
-            /** Soil Colors */
-            soil_colors: {
-                [key: string]: string;
-            };
-            /** Receiver Positions M */
-            receiver_positions_m: number[];
-            /** Shot Positions M */
-            shot_positions_m: number[];
-            /** Span M */
-            span_m: [
-                number,
-                number
-            ];
-            /** Depth M */
-            depth_m: number;
-            drawing: components["schemas"]["Drawing"] | null;
-            shear_velocity_picture: components["schemas"]["ShearVelocityPicture"];
-            compressional_velocity_picture: components["schemas"]["CompressionalVelocityPicture"];
-            density_picture: components["schemas"]["DensityPicture"] | null;
-            /** Receiver Depths M */
-            receiver_depths_m: number[];
-            /** Shot Depths M */
-            shot_depths_m: number[];
-            /** Shot Records */
-            shot_records: string[];
-            /** Shot Left Out Receiver Indices */
-            shot_left_out_receiver_indices: number[][];
-        };
-        /**
-         * LineNoise
-         * @description What a line adds to its records' waves.
-         *
-         *     - snr_db, min_frequency_hz, max_frequency_hz: white noise `snr_db` (dB) under each record's
-         *       level (its median trace's RMS), flat to the Nyquist frequency, or within the band from
-         *       `min_frequency_hz` to `max_frequency_hz` (Hz, both or neither: a band needs the noise) at
-         *       the same power; None: no white noise;
-         *     - burst_count, spike_count: in each record, bursts (3 levels, 32 samples) and spikes (10
-         *       levels, one sample), each on 2 to 5 neighbouring traces;
-         *     - bad_traces: (kind, receiver from 0) each, the same in every record, applied ringing,
-         *       reversed, clipped, dead;
-         *     - min_trigger_error_s, max_trigger_error_s: the range (s) each shot's trigger error is drawn
-         *       in;
-         *     - clean: none of these (the line's clean twin): no noise, no burst, no spike, no bad trace,
-         *       every shot at time 0;
-         *     - draw: 0 for the noise, bursts and spikes the seed draws; another number draws them anew,
-         *       the rest of the line as it is.
-         */
-        LineNoise: {
-            /** Snr Db */
-            snr_db?: number | null;
-            /** Min Frequency Hz */
-            min_frequency_hz?: number | null;
-            /** Max Frequency Hz */
-            max_frequency_hz?: number | null;
-            /**
-             * Burst Count
-             * @default 0
-             */
-            burst_count: number;
-            /**
-             * Spike Count
-             * @default 0
-             */
-            spike_count: number;
-            /**
-             * Bad Traces
-             * @default []
-             */
-            bad_traces: [
-                components["schemas"]["BadKind"],
-                number
-            ][];
-            /**
-             * Min Trigger Error S
-             * @default 0
-             */
-            min_trigger_error_s: number;
-            /**
-             * Max Trigger Error S
-             * @default 0
-             */
-            max_trigger_error_s: number;
-            /**
-             * Clean
-             * @default false
-             */
-            clean: boolean;
-            /**
-             * Draw
-             * @default 0
-             */
-            draw: number;
-        };
-        /**
-         * LineProcessing
-         * @description A line's processing: in `mode`, its windows along the line (`windowing`), each record's
-         *     steps (`records`, run once on the whole record, the run's folder its own; a record named in
-         *     `record_steps` its own instead, by its file's name: a shot's own trigger and mute) and each
-         *     window's (`windows`, on its records cut to its receivers; a window named in `window_steps`
-         *     its own instead, by its folder's name, xmid_<x>: a window's own band or segment selection).
-         *     Written and read as YAML.
-         */
-        LineProcessing: {
-            mode: components["schemas"]["ProcessingMode"];
-            /**
-             * @default {
-             *       "receiver_count": 5,
-             *       "receiver_step": 1
-             *     }
-             */
-            windowing: components["schemas"]["Windowing"];
-            records: components["schemas"]["Pipeline"];
-            /** Record Steps */
-            record_steps?: {
-                [key: string]: components["schemas"]["Pipeline"];
-            };
-            windows: components["schemas"]["Pipeline"];
-            /** Window Steps */
-            window_steps?: {
-                [key: string]: components["schemas"]["Pipeline"];
-            };
-        };
-        /**
-         * LineSection
-         * @description A line's shear velocities on a grid (`grid`, smoothed along the line), its `windows`' columns,
-         *     and what the data inform on it: down to where in each column, the fraction of the kept models
-         *     with an interface, their relative uncertainty.
-         */
-        LineSection: {
-            grid: components["schemas"]["VelocityGrid"];
-            /** Windows */
-            windows: components["schemas"]["SectionWindow"][];
-            /** Informed Elevations M */
-            informed_elevations_m: (number | null)[];
-            /** Interface Fractions */
-            interface_fractions: (number | null)[][];
-            /** Shear Velocity Uncertainties */
-            shear_velocity_uncertainties: (number | null)[][];
-        };
-        /**
-         * LineWindow
-         * @description A window along the line: its middle, and its first and last receivers.
-         */
-        LineWindow: {
-            /** Key */
-            key: string;
-            /** Xmid M */
-            xmid_m: number;
-            /** First X M */
-            first_x_m: number;
-            /** Last X M */
-            last_x_m: number;
-        };
-        /**
          * LinearAcquisition
          * @description An Acquisition whose receivers (and source) lie along a single
-         *     profiled line in (x, z) -- the standard MASW/refraction survey layout.
+         *     profile in (x, z) -- the standard MASW/refraction survey layout.
          *
          *     offsets and mid_position_m follow the ground-surface arc rather than
          *     straight chords/centroid, since that's the path a surface wave (and
-         *     the physical receiver line) actually takes over real topography.
+         *     the physical profile) actually takes over real topography.
          */
         LinearAcquisition: {
             /**
@@ -4022,8 +3759,8 @@ export interface components {
         };
         /**
          * Lowered
-         * @description A set made with a lower segment selection than its line's: the Segment selection row it
-         *     was made with (`row`), the line's threshold (`threshold`), in how many of the set's windows
+         * @description A set made with a lower segment selection than its profile's: the Segment selection row it
+         *     was made with (`row`), the profile's threshold (`threshold`), in how many of the set's windows
          *     that threshold kept no segment (`failed_count` of `window_count`), and at which places
          *     (`failed_m`, by their middles; none in a question saved before).
          */
@@ -4043,13 +3780,13 @@ export interface components {
         };
         /**
          * Machine
-         * @description What this machine offers a line's making: the cores PAC may use (`core_count`: server_cores,
-         *     its cgroup's quota where lower) and those a making takes unless asked (`default_workers`:
-         *     PACo's rule, default_workers); SPECFEM2D's programs as sigpipe
-         *     finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
-         *     for NVIDIA's GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where
-         *     they are, their release, for the CPU or the GPU; where they are not found, how to install
-         *     them); and the settings sigpipe's checks hold at (`validated_points_per_wavelength`,
+         * @description What this machine offers a profile's modeling: the cores PAC may use (`core_count`:
+         *     server_cores, its cgroup's quota where lower) and those a modeling takes unless asked
+         *     (`default_workers`: PACo's rule, default_workers); SPECFEM2D's programs as sigpipe finds them
+         *     (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built for NVIDIA's
+         *     GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where they are, their
+         *     release, for the CPU or the GPU; where they are not found, how to install them); and the
+         *     settings sigpipe's checks hold at (`validated_points_per_wavelength`,
          *     `validated_pml_element_count`: its POINTS_PER_WAVELENGTH, PML_ELEMENT_COUNT), the page
          *     cautioning below them.
          */
@@ -4071,48 +3808,6 @@ export interface components {
              * @default 4
              */
             validated_pml_element_count: number;
-        };
-        /**
-         * MakingRound
-         * @description A round of a line's making as tried (runs.time_runs): the processes of each of the runs it
-         *     makes together (`processes`: one each in a round of runs a core each), how many such rounds the
-         *     making holds (`round_count`), a run's start (`start_s`: its mesher, its solver's preparing,
-         *     from its launch to its first step) and a time step (`step_s`, the round's runs made at once),
-         *     and a run's steps (`step_count`).
-         */
-        MakingRound: {
-            /** Processes */
-            processes: number[];
-            /** Round Count */
-            round_count: number;
-            /** Start S */
-            start_s: number;
-            /** Step S */
-            step_s: number;
-            /** Step Count */
-            step_count: number;
-        };
-        /**
-         * MakingTime
-         * @description How long a line's making takes on its `cores` (runs.time_runs, checks.check_shots): its runs
-         *     to make (`run_count`) and read from the cache (`kept_count`), the time meshing them and
-         *     writing their files takes (`preparing_s`), its rounds as tried (`rounds`) and the whole
-         *     (`duration_s`: the preparing, then each round's runs, their start and steps, round after
-         *     round; runs.making_time's).
-         */
-        MakingTime: {
-            /** Cores */
-            cores: number;
-            /** Run Count */
-            run_count: number;
-            /** Kept Count */
-            kept_count: number;
-            /** Preparing S */
-            preparing_s: number;
-            /** Rounds */
-            rounds: components["schemas"]["MakingRound"][];
-            /** Duration S */
-            duration_s: number;
         };
         /**
          * Marginal
@@ -4183,10 +3878,10 @@ export interface components {
         };
         /**
          * MeshLines
-         * @description A shot's mesh as the page draws it, along the line: its nodes' `positions_m` (n, 2: x along
-         *     the line and depth, m, to the millimetre) and its elements' edges, each once, as the nodes
-         *     they join (e, 2: indices into positions_m): `absorbing_edges`, those only C-PML elements hold,
-         *     and `plain_edges`, the others.
+         * @description A shot's mesh as the page draws it, along the profile: its nodes' `positions_m` (n, 2: x
+         *     along the profile and depth, m, to the millimetre) and its elements' edges, each once, as the
+         *     nodes they join (e, 2: indices into positions_m): `absorbing_edges`, those only C-PML elements
+         *     hold, and `plain_edges`, the others.
          */
         MeshLines: {
             /** Positions M */
@@ -4212,7 +3907,7 @@ export interface components {
         Method: "count" | "located" | "thin_layers";
         /**
          * ModeCount
-         * @description A mode picked on the line, and the windows holding a curve of it.
+         * @description A mode picked on the profile, and the windows holding a curve of it.
          */
         ModeCount: {
             /** Mode */
@@ -4263,15 +3958,15 @@ export interface components {
         };
         /** @enum {string} */
         ModelName: "best" | "smooth_best" | "median" | "smooth_median" | "ensemble";
-        ModeledGround: components["schemas"]["VelocityModel"] | components["schemas"]["VelocitySection"] | components["schemas"]["VelocityGrid"] | components["schemas"]["LineGround"] | components["schemas"]["DrawnGround"];
+        ModeledGround: components["schemas"]["VelocityModel"] | components["schemas"]["VelocitySection"] | components["schemas"]["VelocityGrid"] | components["schemas"]["ProfileGround"] | components["schemas"]["DrawnGround"];
         /**
          * ModelingRequest
-         * @description The line of drawing `name` (its folder's) made, or its making timed (a Check): the drawing
-         *     and its line as the page holds them, its SPECFEM2D runs on `workers` cores.
+         * @description The profile of drawing `name` (its folder's) modeled, or its modeling timed (a Check): the
+         *     drawing and its profile as the page holds them, its SPECFEM2D runs on `workers` cores.
          */
         ModelingRequest: {
             drawing: components["schemas"]["Drawing"];
-            line: components["schemas"]["LineDescription"];
+            profile: components["schemas"]["ProfileDescription"];
             /**
              * Shot
              * @default 0
@@ -4280,6 +3975,48 @@ export interface components {
             name: components["schemas"]["FolderName"];
             /** @default 1 */
             workers: components["schemas"]["WorkerCount"];
+        };
+        /**
+         * ModelingRound
+         * @description A round of a profile's modeling as tried (runs.time_runs): the processes of each of the runs
+         *     it models together (`processes`: one each in a round of runs a core each), how many such rounds
+         *     the modeling holds (`round_count`), a run's start (`start_s`: its mesher, its solver's
+         *     preparing, from its launch to its first step) and a time step (`step_s`, the round's runs
+         *     modeled at once), and a run's steps (`step_count`).
+         */
+        ModelingRound: {
+            /** Processes */
+            processes: number[];
+            /** Round Count */
+            round_count: number;
+            /** Start S */
+            start_s: number;
+            /** Step S */
+            step_s: number;
+            /** Step Count */
+            step_count: number;
+        };
+        /**
+         * ModelingTime
+         * @description How long a profile's modeling takes on its `cores` (runs.time_runs, checks.check_shots): its
+         *     runs to model (`run_count`) and read from the cache (`kept_count`), the time meshing them and
+         *     writing their files takes (`preparing_s`), its rounds as tried (`rounds`) and the whole
+         *     (`duration_s`: the preparing, then each round's runs, their start and steps, round after
+         *     round; runs.modeling_time's).
+         */
+        ModelingTime: {
+            /** Cores */
+            cores: number;
+            /** Run Count */
+            run_count: number;
+            /** Kept Count */
+            kept_count: number;
+            /** Preparing S */
+            preparing_s: number;
+            /** Rounds */
+            rounds: components["schemas"]["ModelingRound"][];
+            /** Duration S */
+            duration_s: number;
         };
         /** @enum {string} */
         MotionQuantity: "displacement" | "velocity" | "acceleration";
@@ -4410,7 +4147,7 @@ export interface components {
         };
         /**
          * Overview
-         * @description A stage's units along the line.
+         * @description A stage's units along the profile.
          */
         Overview: {
             /** Summary */
@@ -4535,7 +4272,7 @@ export interface components {
         };
         /**
          * PetroGridPlot
-         * @description A run's soils along the line as the Visualization page plots them: sigpipe's PetroGrid
+         * @description A run's soils along the profile as the Visualization page plots them: sigpipe's PetroGrid
          *     (`grid`), its soils' legend (`soil_colors`: sigpipe's soil_colors of the grid's soil_names,
          *     each soil's colour, in the legend's order) and its N's (`coordination_number_colors`:
          *     sigpipe's coordination_number_colors of the grid's coordination_numbers, each class's colour,
@@ -4888,7 +4625,7 @@ export interface components {
         };
         /** Preset */
         Preset: {
-            processing: components["schemas"]["LineProcessing"];
+            processing: components["schemas"]["ProfileProcessing"];
             /** Steps */
             steps: {
                 [key: string]: {
@@ -4901,7 +4638,7 @@ export interface components {
         /**
          * Preview
          * @description A drawing as the Drawing page draws it: the view `shown` and its grid's one picture for it
-         *     (views' drawn_pictures, as LineModel's; the others None), and what it leaves `empty`
+         *     (views' drawn_pictures, as ProfileModel's; the others None), and what it leaves `empty`
          *     (drawing.empty_cells').
          */
         Preview: {
@@ -4952,13 +4689,13 @@ export interface components {
         ProcessingMode: "active" | "passive" | "passive-active";
         /**
          * ProcessingRequest
-         * @description A profile processed by a line's processing (sigpipe.applications.line.processing: its mode,
-         *     its windows and its steps, the one schema of PAC's forms), on `workers` processes.
+         * @description A profile processed by a profile's processing (sigpipe.applications.profile.processing: its
+         *     mode, its windows and its steps, the one schema of PAC's forms), on `workers` processes.
          */
         ProcessingRequest: {
             /** Profile */
             profile: string;
-            processing: components["schemas"]["LineProcessing"];
+            processing: components["schemas"]["ProfileProcessing"];
             /** @default 1 */
             workers: components["schemas"]["WorkerCount"];
         };
@@ -4981,10 +4718,242 @@ export interface components {
             trace_indices: number[];
         };
         /**
+         * ProfileCheck
+         * @description A profile's Check: its checks in order, and how long its modeling takes on the cores given
+         *     (`modeling_time`; None where not timed).
+         */
+        ProfileCheck: {
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+            modeling_time: components["schemas"]["ModelingTime"] | null;
+        };
+        /**
+         * ProfileDescription
+         * @description A profile's description, its sections each a model: the `ground` (a column, a changing
+         *     ground, a grid file, a section file or a drawing file, tagged by its `kind`) and its
+         *     `quality_factor` (the shear one of every layer, which SPECFEM2D's standard linear solids model
+         *     at the runs' Q_REFERENCE_FREQUENCY_HZ: a medium's property, not a source's; None: an elastic
+         *     profile, no attenuation), the `receivers` (None: none placed yet), `shots`, `record` and
+         *     `source`, what is added to the
+         *     records (`noise`: nothing unless it says), SPECFEM2D's settings (`specfem2d`: an axisymmetric
+         *     run takes only a ground the same all along, a ground that changes runs in plane strain; a
+         *     bulk quality factor is refused on an elastic profile), and the `seed` every random part draws
+         *     from.
+         */
+        ProfileDescription: {
+            /** Ground */
+            ground: components["schemas"]["ColumnGround"] | components["schemas"]["ChangingGround"] | components["schemas"]["GridFile"] | components["schemas"]["SectionFile"] | components["schemas"]["DrawingFile"];
+            /** Quality Factor */
+            quality_factor: number | null;
+            receivers: components["schemas"]["Receivers"] | null;
+            shots: components["schemas"]["Shots"];
+            record: components["schemas"]["Recording"];
+            source: components["schemas"]["ShotSource"];
+            /**
+             * @default {
+             *       "burst_count": 0,
+             *       "spike_count": 0,
+             *       "bad_traces": [],
+             *       "min_trigger_error_s": 0,
+             *       "max_trigger_error_s": 0,
+             *       "clean": false,
+             *       "draw": 0
+             *     }
+             */
+            noise: components["schemas"]["ProfileNoise"];
+            specfem2d: components["schemas"]["Specfem2D"];
+            /**
+             * Seed
+             * @default 0
+             */
+            seed: number;
+        };
+        /**
+         * ProfileGround
+         * @description The ground along a profile: `left` at its start and `right` where it has changed, the
+         *     `change` at `change_start_m` or between `change_start_m` and `change_end_m` (m along the
+         *     profile), and its smooth `variation` (None: none) over all of it. The variation's layers are
+         *     those of `left` and `right`, the grounds the change is between: the column under a position is
+         *     the variation's there.
+         */
+        ProfileGround: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "profile";
+            change: components["schemas"]["LateralChange"];
+            left: components["schemas"]["VelocityModel"];
+            right: components["schemas"]["VelocityModel"];
+            /** Change Start M */
+            change_start_m: number;
+            /** Change End M */
+            change_end_m: number;
+            variation?: components["schemas"]["Variation"] | null;
+        };
+        /**
          * ProfileKind
          * @enum {string}
          */
         ProfileKind: "active" | "passive";
+        /**
+         * ProfileModel
+         * @description A modeled profile's model as the Visualization page draws it, from the profile's own files
+         *     (its records' folder, as sigpipe's read_profile_files and described_ground read it): its frame
+         *     (`span_m` along the profile, `depth_m` down from elevation 0: a drawing's own, a ground not
+         *     drawn's views' ground_frame); its interfaces (a drawing's section_interfaces, a ground not
+         *     drawn's ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and
+         *     shape its material, a soil drawing's soils among them as the Drawing page names them, its
+         *     surface and its water table; None: a ground not drawn, a profile modeled by code; its soils
+         *     DrawnSection's); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a
+         *     picture a property (views' ground_pictures: `shear_velocity_picture`,
+         *     `compressional_velocity_picture` and `density_picture`, None where it holds no densities); its
+         *     receivers' and shots' depths (m below the surface where each stands), in the order of their
+         *     positions; and the record each shot modeled (`shot_records`, its file's name, in the shots'
+         *     order) and the receivers it left out (sigpipe's DrawnShot's left_out_receiver_indices: one at
+         *     the shot's point, its trace zeros), in the shots' order.
+         */
+        ProfileModel: {
+            /** Drawn Interfaces M */
+            drawn_interfaces_m: number[][][];
+            /** Drawn Shapes M */
+            drawn_shapes_m: number[][][];
+            /** Interface Pieces M */
+            interface_pieces_m: number[][][][];
+            /** Shape Pieces M */
+            shape_pieces_m: number[][][][];
+            /** Drawn Surface M */
+            drawn_surface_m: number[][] | null;
+            /** Drawn Water Table M */
+            drawn_water_table_m: number[][] | null;
+            /** Water Table Pieces */
+            water_table_pieces: components["schemas"]["WaterTablePiece"][];
+            /** Soil Names */
+            soil_names: {
+                [key: string]: string;
+            };
+            /** Soil Colors */
+            soil_colors: {
+                [key: string]: string;
+            };
+            /** Receiver Positions M */
+            receiver_positions_m: number[];
+            /** Shot Positions M */
+            shot_positions_m: number[];
+            /** Span M */
+            span_m: [
+                number,
+                number
+            ];
+            /** Depth M */
+            depth_m: number;
+            drawing: components["schemas"]["Drawing"] | null;
+            shear_velocity_picture: components["schemas"]["ShearVelocityPicture"];
+            compressional_velocity_picture: components["schemas"]["CompressionalVelocityPicture"];
+            density_picture: components["schemas"]["DensityPicture"] | null;
+            /** Receiver Depths M */
+            receiver_depths_m: number[];
+            /** Shot Depths M */
+            shot_depths_m: number[];
+            /** Shot Records */
+            shot_records: string[];
+            /** Shot Left Out Receiver Indices */
+            shot_left_out_receiver_indices: number[][];
+        };
+        /**
+         * ProfileNoise
+         * @description What a profile adds to its records' waves.
+         *
+         *     - snr_db, min_frequency_hz, max_frequency_hz: white noise `snr_db` (dB) under each record's
+         *       level (its median trace's RMS), flat to the Nyquist frequency, or within the band from
+         *       `min_frequency_hz` to `max_frequency_hz` (Hz, both or neither: a band needs the noise) at
+         *       the same power; None: no white noise;
+         *     - burst_count, spike_count: in each record, bursts (3 levels, 32 samples) and spikes (10
+         *       levels, one sample), each on 2 to 5 neighbouring traces;
+         *     - bad_traces: (kind, receiver from 0) each, the same in every record, applied ringing,
+         *       reversed, clipped, dead;
+         *     - min_trigger_error_s, max_trigger_error_s: the range (s) each shot's trigger error is drawn
+         *       in;
+         *     - clean: none of these (the profile's clean twin): no noise, no burst, no spike, no bad trace,
+         *       every shot at time 0;
+         *     - draw: 0 for the noise, bursts and spikes the seed draws; another number draws them anew,
+         *       the rest of the profile as it is.
+         */
+        ProfileNoise: {
+            /** Snr Db */
+            snr_db?: number | null;
+            /** Min Frequency Hz */
+            min_frequency_hz?: number | null;
+            /** Max Frequency Hz */
+            max_frequency_hz?: number | null;
+            /**
+             * Burst Count
+             * @default 0
+             */
+            burst_count: number;
+            /**
+             * Spike Count
+             * @default 0
+             */
+            spike_count: number;
+            /**
+             * Bad Traces
+             * @default []
+             */
+            bad_traces: [
+                components["schemas"]["BadKind"],
+                number
+            ][];
+            /**
+             * Min Trigger Error S
+             * @default 0
+             */
+            min_trigger_error_s: number;
+            /**
+             * Max Trigger Error S
+             * @default 0
+             */
+            max_trigger_error_s: number;
+            /**
+             * Clean
+             * @default false
+             */
+            clean: boolean;
+            /**
+             * Draw
+             * @default 0
+             */
+            draw: number;
+        };
+        /**
+         * ProfileProcessing
+         * @description A profile's processing: in `mode`, its windows along the profile (`windowing`), each record's
+         *     steps (`records`, run once on the whole record, the run's folder its own; a record named in
+         *     `record_steps` its own instead, by its file's name: a shot's own trigger and mute) and each
+         *     window's (`windows`, on its records cut to its receivers; a window named in `window_steps`
+         *     its own instead, by its folder's name, xmid_<x>: a window's own band or segment selection).
+         *     Written and read as YAML.
+         */
+        ProfileProcessing: {
+            mode: components["schemas"]["ProcessingMode"];
+            /**
+             * @default {
+             *       "receiver_count": 5,
+             *       "receiver_step": 1
+             *     }
+             */
+            windowing: components["schemas"]["Windowing"];
+            records: components["schemas"]["Pipeline"];
+            /** Record Steps */
+            record_steps?: {
+                [key: string]: components["schemas"]["Pipeline"];
+            };
+            windows: components["schemas"]["Pipeline"];
+            /** Window Steps */
+            window_steps?: {
+                [key: string]: components["schemas"]["Pipeline"];
+            };
+        };
         /**
          * ProfileRuns
          * @description A profile, and its runs, newest first.
@@ -4997,6 +4966,37 @@ export interface components {
             runs: components["schemas"]["RunEntry"][];
         };
         /**
+         * ProfileSection
+         * @description A profile's shear velocities on a grid (`grid`, smoothed along the profile), its `windows`'
+         *     columns, and what the data inform on it: down to where in each column, the fraction of the kept
+         *     models with an interface, their relative uncertainty.
+         */
+        ProfileSection: {
+            grid: components["schemas"]["VelocityGrid"];
+            /** Windows */
+            windows: components["schemas"]["SectionWindow"][];
+            /** Informed Elevations M */
+            informed_elevations_m: (number | null)[];
+            /** Interface Fractions */
+            interface_fractions: (number | null)[][];
+            /** Shear Velocity Uncertainties */
+            shear_velocity_uncertainties: (number | null)[][];
+        };
+        /**
+         * ProfileWindow
+         * @description A window along the profile: its middle, and its first and last receivers.
+         */
+        ProfileWindow: {
+            /** Key */
+            key: string;
+            /** Xmid M */
+            xmid_m: number;
+            /** First X M */
+            first_x_m: number;
+            /** Last X M */
+            last_x_m: number;
+        };
+        /**
          * Programs
          * @description SPECFEM2D's programs as found (find_programs): where (`source`: the folder SIGPIPE_SPECFEM2D
          *     names, the install command's, the PATH's, or the image), their `folder` (None in the image),
@@ -5006,7 +5006,7 @@ export interface components {
          *     sigpipe's fix to SPECFEM2D's C-PML under attenuation (`cpml_attenuation_fix`, as its install
          *     record or its image's labels say: None where not known, as of a record or an image made before
          *     the fix, or a build of one's own), and the build's name, under which the runs keep what it
-         *     makes (`build_name`: its release and commit, as v8.1.0-dc4b653…, where both are known, so that
+         *     models (`build_name`: its release and commit, as v8.1.0-dc4b653…, where both are known, so that
          *     a rebuild of a release keeps its runs; else sha256- and its programs' checksum or its image's
          *     ID).
          */
@@ -5031,7 +5031,7 @@ export interface components {
         ProgramsSource: "variable" | "installed" | "path" | "image";
         /**
          * PseudoSection
-         * @description Mode `mode`'s phase velocities of `wave_type` waves along the line, on common grids: by
+         * @description Mode `mode`'s phase velocities of `wave_type` waves along the profile, on common grids: by
          *     position and frequency, and by position and wavelength (NaN where a window's curve does not
          *     reach).
          */
@@ -5053,16 +5053,16 @@ export interface components {
         /**
          * Question
          * @description A question to the user, the `number`-th of its session (`session`: its folder, in the
-         *     processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
+         *     processing folder): a set to keep a row of (`kind` "set", at `step`), or the profile's picks
          *     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
          *     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
          *     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
          *     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`),
          *     those left out (`left_out_m`), by their middles, and each one's check (`windows`: the refused
-         *     start left out). A set whose row kept computes the line says
-         *     so (`computes_line`): the last step's, or one whose every later step's setting the user gave
+         *     start left out). A set whose row kept computes the profile says
+         *     so (`computes_profile`): the last step's, or one whose every later step's setting the user gave
          *     (rows_to_ask keeps those without asking); a set made with a lower segment selection than the
-         *     line's says which (`lowered`, ImageSet's).
+         *     profile's says which (`lowered`, ImageSet's).
          */
         Question: {
             /** Number */
@@ -5109,17 +5109,17 @@ export interface components {
              */
             windows: components["schemas"]["WindowState"][];
             /**
-             * Computes Line
+             * Computes Profile
              * @default false
              */
-            computes_line: boolean;
+            computes_profile: boolean;
             lowered?: components["schemas"]["Lowered"] | null;
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";
         /**
          * Receivers
-         * @description The receivers along the line: at the `positions_m` given (m, increasing, two at least), or
+         * @description The receivers along the profile: at the `positions_m` given (m, increasing, two at least), or
          *     `count` of them `spacing_m` apart from x = 0. Placed, their count is theirs (None, or the
          *     positions' count) and their spacing the median of their gaps unless given: the unit the end
          *     shots stand out by (Shots). Each at its depth below the ground's surface where it stands,
@@ -5205,7 +5205,7 @@ export interface components {
         };
         /**
          * RecordGather
-         * @description A record as the windows used it (preprocessed), for the wiggle plot along the line.
+         * @description A record as the windows used it (preprocessed), for the wiggle plot along the profile.
          */
         RecordGather: {
             /** Name */
@@ -5388,7 +5388,7 @@ export interface components {
         };
         /**
          * RockPhysicsGrid
-         * @description A rock-physics `quantity` along the line, in its SI unit (Pa, m/s, as its name says): one
+         * @description A rock-physics `quantity` along the profile, in its SI unit (Pa, m/s, as its name says): one
          *     column per inverted window, on the elevations its maker chose.
          */
         RockPhysicsGrid: {
@@ -5455,7 +5455,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Windows */
-            windows: components["schemas"]["LineWindow"][];
+            windows: components["schemas"]["ProfileWindow"][];
             /** Left Out M */
             left_out_m: number[];
             /** Reach M */
@@ -5516,16 +5516,16 @@ export interface components {
         RunJobKind: "inversion" | "petro_inversion" | "measuring";
         /**
          * RunMesh
-         * @description A made line's SPECFEM2D run's mesh as Visualization draws it, along the line: laid at its
-         *     shot, a `folded` run's (in its own frame, the same at each shot it makes) at the first it
-         *     makes. Its `lines` (MeshLines: its nodes and its edges), each element's corners
+         * @description A modeled profile's SPECFEM2D run's mesh as Visualization draws it, along the profile: laid
+         *     at its shot, a `folded` run's (in its own frame, the same at each shot it models) at the first
+         *     it models. Its `lines` (MeshLines: its nodes and its edges), each element's corners
          *     (`element_nodes`, 4: indices into lines.positions_m) and Vs at its center GLL point
          *     (`shear_velocities_m_per_s`), the elements of its absorbing layers (`absorbing_elements`:
          *     C-PML's, none else) or the edges Stacey's condition absorbs on (`absorbing_boundary_edges`, e,
-         *     2: nodes; none else), its `absorbing_boundary`, its top (`surface_m`: its surface points),
-         *     where the shots it makes stand (`shot_positions_m`, its source the first) and the line's
-         *     receivers (`receiver_positions_m`), each x and depth (m), the frame its nodes span (`span_m`
-         *     along, `depth_m` down from 0) and the frame the Model tab draws the line's ground in
+         *     2: nodes; none else), its `absorbing_boundary`, its top (`surface_m`: its surface points), where
+         *     the shots it models stand (`shot_positions_m`, its source the first) and the profile's receivers
+         *     (`receiver_positions_m`), each x and depth (m), the frame its nodes span (`span_m` along,
+         *     `depth_m` down from 0) and the frame the Model tab draws the profile's ground in
          *     (`ground_span_m`, `ground_depth_m`).
          */
         RunMesh: {
@@ -5627,7 +5627,7 @@ export interface components {
         };
         /**
          * SectionStart
-         * @description The inverted section a drawing begins over: run `folder`'s, smoothed along the line or as
+         * @description The inverted section a drawing begins over: run `folder`'s, smoothed along the profile or as
          *     its windows' columns (`lateral_smoothing`), of density `density_kg_per_m3` (kg/m³) wherever it
          *     holds a Vs, which its inversion does not tell.
          */
@@ -5759,7 +5759,7 @@ export interface components {
          * SetRow
          * @description A row of a set as the user sees it, its step's Row (its label, detail and settings, which
          *     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
-         *     line's end, or no shot within its distances) or failed; and why each window failed (`errors`,
+         *     profile's end, or no shot within its distances) or failed; and why each window failed (`errors`,
          *     a place each, failure_said's; None where it imaged or no window fits; none in a question saved
          *     before they were kept). Where the rows' cleanings differ, its own (`left_out`; None where they
          *     agree, the set's), and what keeping it changes in what the set says the cleaning leaves out
@@ -5811,32 +5811,14 @@ export interface components {
             why: string;
         };
         /**
-         * ShearVelocityPicture
-         * @description The grid's shear velocities (m/s) pictured.
-         */
-        ShearVelocityPicture: {
-            /** Start M */
-            start_m: number;
-            /** End M */
-            end_m: number;
-            /** Depth M */
-            depth_m: number;
-            /** Shear Velocities M Per S */
-            shear_velocities_m_per_s: (number | null)[][];
-            /** Min Shear Velocity M Per S */
-            min_shear_velocity_m_per_s: number | null;
-            /** Max Shear Velocity M Per S */
-            max_shear_velocity_m_per_s: number | null;
-        };
-        /**
-         * ShearVelocityProfile
-         * @description A window's model against depth, for the profile plot: sigpipe's thinned profile (the model's
+         * ShearVelocityColumn
+         * @description A window's model against depth, for the column plot: its thinned column (the model's
          *     shear velocities by layer, the kept models' spread of them: their 10th and 90th percentiles,
          *     as the curve's, and their relative uncertainty U = (P90 - P10) / (2 P50)) with the model's
          *     name, where the kept models place layer boundaries, how deep the models go and how deep the
          *     data inform them.
          */
-        ShearVelocityProfile: {
+        ShearVelocityColumn: {
             /** Top Depths M */
             top_depths_m: number[];
             /** Shear Velocities M Per S */
@@ -5863,6 +5845,24 @@ export interface components {
             informed_depth_m: number | null;
             /** Max Half Space Depth M */
             max_half_space_depth_m: number;
+        };
+        /**
+         * ShearVelocityPicture
+         * @description The grid's shear velocities (m/s) pictured.
+         */
+        ShearVelocityPicture: {
+            /** Start M */
+            start_m: number;
+            /** End M */
+            end_m: number;
+            /** Depth M */
+            depth_m: number;
+            /** Shear Velocities M Per S */
+            shear_velocities_m_per_s: (number | null)[][];
+            /** Min Shear Velocity M Per S */
+            min_shear_velocity_m_per_s: number | null;
+            /** Max Shear Velocity M Per S */
+            max_shear_velocity_m_per_s: number | null;
         };
         /**
          * ShearVelocitySpread
@@ -5899,7 +5899,7 @@ export interface components {
         };
         /**
          * Shot
-         * @description A shot of the line, as the selected window uses it.
+         * @description A shot of the profile, as the selected window uses it.
          */
         Shot: {
             /** Name */
@@ -5914,7 +5914,7 @@ export interface components {
         };
         /**
          * ShotDomain
-         * @description Where the mesh of a shot's run lies along the line (x in m along it, elevations in m), as
+         * @description Where the mesh of a shot's run lies along the profile (x in m along it, elevations in m), as
          *     its layout places it before Gmsh makes it: its outline, from `left_m` to `right_m`, the ground's
          *     surface its top and `bottom_m` its bottom's elevation; where its C-PML's layers begin
          *     (`absorbing_left_m`, `absorbing_right_m`, and `absorbing_bottom_m`, the bottom layer's top;
@@ -5951,11 +5951,11 @@ export interface components {
         };
         /**
          * Shots
-         * @description Where a line's shots stand: one past each end, `end_spacing_count` spacings out (None: 1 to
-         *     10, drawn for each end), and the interior shots at each receiver `every`, 2·`every`, ...
-         *     inside the line (None: none); or, `between`, every shot between receivers (the end shots half
+         * @description Where a profile's shots stand: one past each end, `end_spacing_count` spacings out (None: 1
+         *     to 10, drawn for each end), and the interior shots at each receiver `every`, 2·`every`, ...
+         *     inside the profile (None: none); or, `between`, every shot between receivers (the end shots half
          *     a spacing less out, the interior ones half-way through the gap before each such receiver); or
-         *     at the `positions_m` given (m along the line, in order; none yet: an empty tuple). Each shot
+         *     at the `positions_m` given (m along the profile, in order; none yet: an empty tuple). Each shot
          *     at its time in its record, `times_s` (s, one a shot;
          *     None: its trigger error, drawn from noise.min_trigger_error_s to
          *     noise.max_trigger_error_s). Each at its depth below the ground's surface where it stands,
@@ -6138,21 +6138,21 @@ export interface components {
         SourceType: "vertical" | "horizontal" | "explosion";
         /**
          * Specfem2D
-         * @description SPECFEM2D's settings for a line's full-wave shots (algorithms.forward.waveform.fullwave):
+         * @description SPECFEM2D's settings for a profile's full-wave shots (algorithms.forward.waveform.fullwave):
          *
          *     - geometry, required: plane strain (each shot's section meshed whole, a line source across it:
          *       a force per metre, its records a line source's), or axisymmetric (a ground the same all
          *       along, meshed once and spun round the shot, a point source on the axis: exact for flat
-         *       layers; a ground that changes along the line is refused, it is run in plane strain);
+         *       layers; a ground that changes along the profile is refused, it is run in plane strain);
          *     - source_type, required: a vertical force at the shot, or in plane strain a horizontal one or
          *       an explosion;
          *     - absorbing_boundary: the sides and bottom absorbing by C-PML, a layer past them, or in plane
          *       strain by Stacey's condition on them, or free ("none": no condition, the waves reflecting off
          *       the domain's sides and bottom); without C-PML, the domain ends where its layer would begin;
-         *     - bulk_quality_factor, standard_linear_solid_count: how the line's attenuation is made, by
+         *     - bulk_quality_factor, standard_linear_solid_count: how the profile's attenuation is modeled, by
          *       standard_linear_solid_count standard linear solids (1 to 5), the bulk quality factor
-         *       bulk_quality_factor (None: the line's too). The line's quality factor, the shear one of
-         *       every layer, is the line's (a line without one is elastic, and takes no bulk one);
+         *       bulk_quality_factor (None: the profile's too). The profile's quality factor, the shear one of
+         *       every layer, is the profile's (a profile without one is elastic, and takes no bulk one);
          *     - points_per_wavelength: the element size, these GLL points for each S wavelength at the
          *       wavelet's top frequency;
          *     - meshing: how the mesh follows the ground's boundaries: free-form (Gmsh's quadrilaterals, any
@@ -6351,7 +6351,7 @@ export interface components {
         /**
          * TraceSpectra
          * @description Each trace's amplitude spectrum (`amplitudes`, a row a trace, 0 to 1 of its own largest) at
-         *     its receiver's position along the line (`positions_m`, m), at `frequencies_hz` (Hz, 0 to
+         *     its receiver's position along the profile (`positions_m`, m), at `frequencies_hz` (Hz, 0 to
          *     Nyquist); the band drawn over them (`min_frequency_hz` to `max_frequency_hz`, Hz: the usable
          *     band its stream's measures found), none when neither is given.
          */
@@ -6369,7 +6369,7 @@ export interface components {
         };
         /**
          * Track
-         * @description The strip's one measure along the line, drawn under the cells.
+         * @description The strip's one measure along the profile, drawn under the cells.
          */
         Track: {
             /** Label */
@@ -6403,9 +6403,9 @@ export interface components {
         };
         /**
          * Variation
-         * @description A ground's smooth variation along a line: each layer's thickness (above the half-space) and
-         *     velocities times a factor that changes with the position, the same beyond `span_m` (m) as at its
-         *     nearer end. A factor is exp(A·Σ w·sin(2πx/λ + φ)), its curve's terms' weights summing to 1:
+         * @description A ground's smooth variation along a profile: each layer's thickness (above the half-space)
+         *     and velocities times a factor that changes with the position, the same beyond `span_m` (m) as at
+         *     its nearer end. A factor is exp(A·Σ w·sin(2πx/λ + φ)), its curve's terms' weights summing to 1:
          *     within e^±A of 1, and its logarithm changing by A·2π/λ a metre at most. `thickness_curves`
          *     holds a curve for each layer above the half-space, `velocity_curves` one for each layer, the
          *     half-space last. `trend` the logarithm of how many times the deeper layers' thickness changes from the span's
@@ -6486,7 +6486,7 @@ export interface components {
         };
         /**
          * VelocitySection
-         * @description Columns along a line (VelocityModel), one at least, sorted by their position's x, each x
+         * @description Columns along a profile (VelocityModel), one at least, sorted by their position's x, each x
          *     once.
          */
         VelocitySection: {
@@ -6529,7 +6529,7 @@ export interface components {
          * WavefieldAxes
          * @description A shot's waves, its run's as the page plays them (views' run_waves_view) placed at the shot
          *     (sigpipe's shot_waves), without their frames: its grid's `positions_m` (its columns, m along
-         *     the line, increasing) and `elevations_m` (its rows, m, from the top down), and its frames'
+         *     the profile, increasing) and `elevations_m` (its rows, m, from the top down), and its frames'
          *     `times_s` (s in the shot's record) and `frame_count`.
          */
         WavefieldAxes: {
@@ -6544,10 +6544,10 @@ export interface components {
         };
         /**
          * WavefieldFrame
-         * @description A frame of a shot's waves: its `time_s` (s in the shot's record) and the ground's
-         *     motion on the view's grid, `vertical_amplitudes` (downward positive) and
-         *     `horizontal_amplitudes` (toward the line's increasing positions), each (rows, columns), scaled
-         *     as the view is (its clip level 1, its louder points beyond), null above the surface.
+         * @description A frame of a shot's waves: its `time_s` (s in the shot's record) and the ground's motion on
+         *     the view's grid, `vertical_amplitudes` (downward positive) and `horizontal_amplitudes` (toward
+         *     the profile's increasing positions), each (rows, columns), scaled as the view is (its clip level
+         *     1, its louder points beyond), null above the surface.
          */
         WavefieldFrame: {
             /** Time S */
@@ -6559,8 +6559,8 @@ export interface components {
         };
         /**
          * WavefieldRequest
-         * @description A made line's shot's run made again for its waves (a line made before PAC kept them): the
-         *     line's drawing, and the shot by its record's file name.
+         * @description A modeled profile's shot's run modeled again for its waves (a profile modeled before PAC kept
+         *     them): the profile's drawing, and the shot by its record's file name.
          */
         WavefieldRequest: {
             drawing: components["schemas"]["FolderName"];
@@ -6863,7 +6863,7 @@ export interface components {
         };
         /**
          * Windowing
-         * @description A line's windows; every field has a default, so a partial override keeps the others.
+         * @description A profile's windows; every field has a default, so a partial override keeps the others.
          */
         Windowing: {
             /**
@@ -6948,7 +6948,7 @@ export type SchemaDispersionFtan = components['schemas']['DispersionFTAN'];
 export type SchemaDispersionImage = components['schemas']['DispersionImage'];
 export type SchemaDispersionPhaseShift = components['schemas']['DispersionPhaseShift'];
 export type SchemaDrawing = components['schemas']['Drawing'];
-export type SchemaDrawingAndLine = components['schemas']['DrawingAndLine'];
+export type SchemaDrawingAndProfile = components['schemas']['DrawingAndProfile'];
 export type SchemaDrawingFile = components['schemas']['DrawingFile'];
 export type SchemaDrawingsAndStarts = components['schemas']['DrawingsAndStarts'];
 export type SchemaDrawnGround = components['schemas']['DrawnGround'];
@@ -6993,20 +6993,10 @@ export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLayerPrior = components['schemas']['LayerPrior'];
 export type SchemaLeftOut = components['schemas']['LeftOut'];
 export type SchemaLevel = components['schemas']['Level'];
-export type SchemaLineCheck = components['schemas']['LineCheck'];
-export type SchemaLineDescription = components['schemas']['LineDescription'];
-export type SchemaLineGround = components['schemas']['LineGround'];
-export type SchemaLineModel = components['schemas']['LineModel'];
-export type SchemaLineNoise = components['schemas']['LineNoise'];
-export type SchemaLineProcessing = components['schemas']['LineProcessing'];
-export type SchemaLineSection = components['schemas']['LineSection'];
-export type SchemaLineWindow = components['schemas']['LineWindow'];
 export type SchemaLinearAcquisition = components['schemas']['LinearAcquisition'];
 export type SchemaListedProfile = components['schemas']['ListedProfile'];
 export type SchemaLowered = components['schemas']['Lowered'];
 export type SchemaMachine = components['schemas']['Machine'];
-export type SchemaMakingRound = components['schemas']['MakingRound'];
-export type SchemaMakingTime = components['schemas']['MakingTime'];
 export type SchemaMarginal = components['schemas']['Marginal'];
 export type SchemaMark = components['schemas']['Mark'];
 export type SchemaMaterial = components['schemas']['Material'];
@@ -7023,6 +7013,8 @@ export type SchemaModelFit = components['schemas']['ModelFit'];
 export type SchemaModelName = components['schemas']['ModelName'];
 export type SchemaModeledGround = components['schemas']['ModeledGround'];
 export type SchemaModelingRequest = components['schemas']['ModelingRequest'];
+export type SchemaModelingRound = components['schemas']['ModelingRound'];
+export type SchemaModelingTime = components['schemas']['ModelingTime'];
 export type SchemaMotionQuantity = components['schemas']['MotionQuantity'];
 export type SchemaMute = components['schemas']['Mute'];
 export type SchemaNew = components['schemas']['New'];
@@ -7056,8 +7048,16 @@ export type SchemaPreview = components['schemas']['Preview'];
 export type SchemaProcessingMode = components['schemas']['ProcessingMode'];
 export type SchemaProcessingRequest = components['schemas']['ProcessingRequest'];
 export type SchemaProfile = components['schemas']['Profile'];
+export type SchemaProfileCheck = components['schemas']['ProfileCheck'];
+export type SchemaProfileDescription = components['schemas']['ProfileDescription'];
+export type SchemaProfileGround = components['schemas']['ProfileGround'];
 export type SchemaProfileKind = components['schemas']['ProfileKind'];
+export type SchemaProfileModel = components['schemas']['ProfileModel'];
+export type SchemaProfileNoise = components['schemas']['ProfileNoise'];
+export type SchemaProfileProcessing = components['schemas']['ProfileProcessing'];
 export type SchemaProfileRuns = components['schemas']['ProfileRuns'];
+export type SchemaProfileSection = components['schemas']['ProfileSection'];
+export type SchemaProfileWindow = components['schemas']['ProfileWindow'];
 export type SchemaPrograms = components['schemas']['Programs'];
 export type SchemaProgramsSource = components['schemas']['ProgramsSource'];
 export type SchemaPseudoSection = components['schemas']['PseudoSection'];
@@ -7096,8 +7096,8 @@ export type SchemaSessionEvents = components['schemas']['SessionEvents'];
 export type SchemaSessionInfo = components['schemas']['SessionInfo'];
 export type SchemaSetRow = components['schemas']['SetRow'];
 export type SchemaSetting = components['schemas']['Setting'];
+export type SchemaShearVelocityColumn = components['schemas']['ShearVelocityColumn'];
 export type SchemaShearVelocityPicture = components['schemas']['ShearVelocityPicture'];
-export type SchemaShearVelocityProfile = components['schemas']['ShearVelocityProfile'];
 export type SchemaShearVelocitySpread = components['schemas']['ShearVelocitySpread'];
 export type SchemaShift = components['schemas']['Shift'];
 export type SchemaShot = components['schemas']['Shot'];
@@ -8226,7 +8226,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LineSection"];
+                    "application/json": components["schemas"]["ProfileSection"];
                 };
             };
             /** @description Validation Error */
@@ -9107,7 +9107,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DrawingAndLine"];
+                    "application/json": components["schemas"]["DrawingAndProfile"];
                 };
             };
             /** @description Validation Error */
@@ -9138,7 +9138,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DrawingAndLine"];
+                    "application/json": components["schemas"]["DrawingAndProfile"];
                 };
             };
             /** @description Validation Error */
@@ -9433,7 +9433,7 @@ export interface operations {
             };
         };
     };
-    line_model_modeling_lines__drawing__model_get: {
+    profile_model_modeling_profiles__drawing__model_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9450,7 +9450,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LineModel"];
+                    "application/json": components["schemas"]["ProfileModel"];
                 };
             };
             /** @description Validation Error */
@@ -9464,7 +9464,7 @@ export interface operations {
             };
         };
     };
-    delete_line_modeling_lines__drawing__delete: {
+    delete_profile_modeling_profiles__drawing__delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -9493,7 +9493,7 @@ export interface operations {
             };
         };
     };
-    line_meshes_modeling_lines__drawing__meshes_get: {
+    profile_meshes_modeling_profiles__drawing__meshes_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9526,7 +9526,7 @@ export interface operations {
             };
         };
     };
-    line_mesh_drawn_modeling_lines__drawing__meshes__run__drawn_get: {
+    profile_mesh_drawn_modeling_profiles__drawing__meshes__run__drawn_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9558,7 +9558,7 @@ export interface operations {
             };
         };
     };
-    shots_with_waves_modeling_lines__drawing__wavefields_get: {
+    shots_with_waves_modeling_profiles__drawing__wavefields_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9589,7 +9589,7 @@ export interface operations {
             };
         };
     };
-    shot_waves_axes_modeling_lines__drawing__wavefields__record__get: {
+    shot_waves_axes_modeling_profiles__drawing__wavefields__record__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9621,7 +9621,7 @@ export interface operations {
             };
         };
     };
-    shot_waves_frame_modeling_lines__drawing__wavefields__record__frames__frame__get: {
+    shot_waves_frame_modeling_profiles__drawing__wavefields__record__frames__frame__get: {
         parameters: {
             query?: never;
             header?: never;

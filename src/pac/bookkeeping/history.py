@@ -9,7 +9,7 @@ A window's seismic or petrophysical inversion done again by hand in PAC replaces
 (`redone`). A curve changed in PAC keeps the window's picks, its history (pac.bookkeeping.origin
 tells whose each curve is now), and sets aside what was made of the older curve, which the new one
 makes wrong: the seismic inversion that inverted it and, the fundamental mode's, the soil column
-(`curve_changed`); once the change is recorded, the line is saved again (`line_changed`)."""
+(`curve_changed`); once the change is recorded, the profile is saved again (`profile_changed`)."""
 
 import logging
 import re
@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field, ValidationError
-from sigpipe.applications.line.folder import STAGE_FILES, LineProduct, Stage, replaced_folder
-from sigpipe.applications.line.inversion import load_result
-from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.applications.profile.folder import STAGE_FILES, ProfileProduct, Stage, replaced_folder
+from sigpipe.applications.profile.inversion import load_result
+from sigpipe.applications.profile.products import save_profile_figures, save_profile_products
 from sigpipe.objects.model import Model
 from sigpipe.running.locking import lock_file, unlock_file
 
@@ -31,9 +31,9 @@ from pac.io.paths import FileUnreadable
 
 logger = logging.getLogger(__name__)
 
-# The redraws of a line's figures waiting to start, by run, each with the products it draws: a
+# The redraws of a profile's figures waiting to start, by run, each with the products it draws: a
 # pick made meanwhile joins it (one redraw for them all), and one redraw of a run at a time.
-_WAITING: dict[Path, set[type[LineProduct]]] = {}
+_WAITING: dict[Path, set[type[ProfileProduct]]] = {}
 _WAITING_LOCK = threading.Lock()
 _DRAWING: dict[Path, threading.Lock] = {}
 
@@ -42,9 +42,9 @@ ATTEMPTS_FOLDER = "attempts"
 CHANGES_FILE = "history.jsonl"
 
 
-# How a change was made: a curve picked with the lasso, a box or automatically (the line's labels:
-# Auto-pick), or deleted; a model inverted; a soil column inverted from it. "tracker", an older
-# agent's automatic picks, is read in runs from before, never written.
+# How a change was made: a curve picked with the lasso, a box or automatically (the profile's
+# labels: Auto-pick), or deleted; a model inverted; a soil column inverted from it. "tracker", an
+# older agent's automatic picks, is read in runs from before, never written.
 type Method = Literal["lasso", "box", "auto", "delete", "inversion", "petro", "tracker"]
 
 
@@ -95,8 +95,8 @@ def forget(window: Path, stage: Stage, *, results: bool = True, into: Path | Non
     """Window folder `window`'s history at `stage` forgotten: the results of its earlier attempts
     (attempts/<n>_<stage>/) and with `results` the results at the top of its folder
     (STAGE_FILES) set aside in its replaced/<time>_<stage>/ (`into`: the folder a change set
-    aside what it replaced in already). The line's products made of them are no longer current
-    (sigpipe.applications.line.products saves them again)."""
+    aside what it replaced in already). The profile's products made of them are no longer current
+    (sigpipe.applications.profile.products saves them again)."""
     archives = window / ATTEMPTS_FOLDER
     aside = into if into is not None else replaced_folder(window, stage)
     attempt = re.compile(rf"\d+_{stage}")
@@ -129,8 +129,8 @@ def curve_changed(window: Path, mode: int) -> tuple[Stage, ...]:
     """`window`'s curve of mode `mode` picked again or deleted in PAC (by hand, or by PAC's
     automatic picking): what was made of the older curve forgotten, the seismic inversion that
     inverted that mode and the soil column (made of the fundamental mode); the window's picks kept,
-    its history. The stages forgotten; the caller saves the line once the change is recorded
-    (line_changed)."""
+    its history. The stages forgotten; the caller saves the profile once the change is recorded
+    (profile_changed)."""
     later: list[Stage] = []
     if _inverted(window, mode):
         forget(window, "inversion")
@@ -141,15 +141,15 @@ def curve_changed(window: Path, mode: int) -> tuple[Stage, ...]:
     return tuple(later)
 
 
-def line_changed(run_folder: Path) -> None:
-    """Run `run_folder`'s line saved again where its windows changed (sigpipe's save_line), so a
-    page's next read of it is current; its figures drawn from it in a thread, the answer not
-    waiting for them, one redraw of the run at a time: a pick made while one waits joins it. A
-    window's file from an earlier PAC, which sigpipe does not read, raises
-    FileUnreadable; a line that cannot be saved otherwise is logged: its pages say it is not
+def profile_changed(run_folder: Path) -> None:
+    """Run `run_folder`'s profile saved again where its windows changed (sigpipe's
+    save_profile_products), so a page's next read of it is current; its figures drawn from it in a
+    thread, the answer not waiting for them, one redraw of the run at a time: a pick made while one
+    waits joins it. A window's file from an earlier PAC, which sigpipe does not read, raises
+    FileUnreadable; a profile that cannot be saved otherwise is logged: its pages say it is not
     saved."""
     try:
-        saved = save_line(run_folder)
+        saved = save_profile_products(run_folder)
     except ValidationError as exc:
         raise FileUnreadable(f"A window's {exc.title} file") from exc
     except Exception:
@@ -174,15 +174,15 @@ def line_changed(run_folder: Path) -> None:
 
 
 def _draw(run_folder: Path, drawing: threading.Lock) -> None:
-    """The figures of the line's products waiting to be drawn (_WAITING) drawn from them as saved
-    (sigpipe's save_line_figures), once the run's redraw before is done (`drawing`); not while
+    """The figures of the profile's products waiting to be drawn (_WAITING) drawn from them as saved
+    (sigpipe's save_profile_figures), once the run's redraw before is done (`drawing`); not while
     another program writes the run: it draws them itself."""
     with drawing:
         with _WAITING_LOCK:
             kinds = tuple(sorted(_WAITING.pop(run_folder), key=lambda kind: kind.__name__))
         try:
             with writing(run_folder):
-                save_line_figures(run_folder, kinds)
+                save_profile_figures(run_folder, kinds)
         except RunBusy:
             logger.info("The profile's figures of %s left to its writer", run_folder)
         except Exception:

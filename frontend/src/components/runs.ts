@@ -34,7 +34,7 @@ export function runState(beingComputed: boolean, ended: RunEnd | null | undefine
 }
 
 /** A run in a selector: when (to the second with `seconds`), how many windows, its state where it
- * did not complete (runState), whether the AI agent's line replaced it; a run being computed, its
+ * did not complete (runState), whether the AI agent replaced it; a run being computed, its
  * windows so far (its folder alone until its run.json is written). */
 export function runLabel(run: RunEntry, seconds = false): string {
   if (run.being_computed && run.started_at === null) return `${run.folder} · being computed`;

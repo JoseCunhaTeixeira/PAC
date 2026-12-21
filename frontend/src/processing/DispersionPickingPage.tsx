@@ -54,7 +54,7 @@ export default function DispersionPickingPage() {
   const [pseudoMode, setPseudoMode] = useStoredState<
     "frequency" | "wavelength"
   >("pac.picking.axis", "frequency");
-  // The line's receivers: a window's cell is their spacing wide, whatever the step.
+  // The profile's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
   // ← and → choose the first window while none is shown; the window's part steps from one.

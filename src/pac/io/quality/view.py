@@ -1,5 +1,5 @@
 """What Visualization shows of every stage alike: one summary line, one strip of coloured cells
-along the line (a window or a shot each, its hover and its stage's one telling measure), and the
+along the profile (a window or a shot each, its hover and its stage's one telling measure), and the
 selected unit's card: its state and, folded under it, its Checks (its measures against their
 limits, sigpipe's, PACo's checks of it and the facts beside them) and the settings it ran with.
 The stage's modules fill them; the page draws them all alike.
@@ -13,7 +13,7 @@ from typing import Literal
 
 from paco.assistant.finishing import BY_HAND, INVERTED_BY_HAND
 from paco.assistant.record import NOTES, AssistantRun, Mark, WindowCheck
-from sigpipe.applications.line.folder import XMID_MARGIN_M
+from sigpipe.applications.profile.folder import XMID_MARGIN_M
 from sigpipe.objects.measures.report import Measure
 
 from pac.models.visualization import Badge, Fact, Level, Status
@@ -156,7 +156,7 @@ def information_lines(measures: Iterable[Measure]) -> list[str]:
 
 class States:
     """A stage's units' states (or one of their parts'), said alike on every run: its legend (the
-    states on its line) and its summary's counts. `none`: the words of a unit without a result.
+    states on its profile) and its summary's counts. `none`: the words of a unit without a result.
     A unit saved without its report is none too, said so (NO_REPORT)."""
 
     ORDER: tuple[Status, ...] = ("pass", "beyond", "refused", "failed", "hand", "none")
@@ -176,7 +176,7 @@ class States:
         return self.add("none")
 
     def legend(self) -> dict[Status, str]:
-        """What each colour on the line says: the states its units are in."""
+        """What each colour on the profile says: the states its units are in."""
         words = dict(self.words)
         if self.no_report:
             alone = self.found.count("none") == self.no_report
@@ -230,15 +230,16 @@ def xmid_text(xmid_m: float) -> str:
     return f"xmid {_metres(xmid_m)} m"
 
 
-def windows_text(xmids_m: Sequence[float], line_xmids_m: Sequence[float] = ()) -> str:
+def windows_text(xmids_m: Sequence[float], profile_xmids_m: Sequence[float] = ()) -> str:
     """Windows' places as a run's history says them: one's xmid ("xmid 2.5 m"), several's from the
-    first to the last, with their count ("xmid 2.5-5.5 m (2 windows)"), among the line's windows
-    (`line_xmids_m`) between them where they leave some out ("xmid 2.5-8.5 m (2 of 3 windows)")."""
+    first to the last, with their count ("xmid 2.5-5.5 m (2 windows)"), among the profile's windows
+    (`profile_xmids_m`) between them where they leave some out ("xmid 2.5-8.5 m (2 of 3
+    windows)")."""
     if len(xmids_m) == 1:
         return xmid_text(xmids_m[0])
     low, high = min(xmids_m), max(xmids_m)
     ends = f"{_metres(low)}{DASH}{_metres(high)}"
-    between = sum(low - XMID_MARGIN_M <= one <= high + XMID_MARGIN_M for one in line_xmids_m)
+    between = sum(low - XMID_MARGIN_M <= one <= high + XMID_MARGIN_M for one in profile_xmids_m)
     if between > len(xmids_m):
         return f"xmid {ends} m ({len(xmids_m)} of {plural(between, 'window')})"
     return f"xmid {ends} m ({plural(len(xmids_m), 'window')})"

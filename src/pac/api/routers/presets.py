@@ -1,4 +1,4 @@
-"""The processing presets: sigpipe's line processings, one schema for PAC's forms. A form starts
+"""The processing presets: sigpipe's profile processings, one schema for PAC's forms. A form starts
 from a mode's preset, switches a stage to another step from that step's defaults, and sends the
 processing it made, checked against the profile before any work (pac.api.checks)."""
 
@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from pydantic_core import to_jsonable_python
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear, StackImagesRoot
 from sigpipe.pipelines.steps.records import (

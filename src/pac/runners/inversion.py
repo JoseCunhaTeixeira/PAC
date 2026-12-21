@@ -1,11 +1,11 @@
 """A run's positions inverted, as PAC's two inversion jobs do it: seismically (sigpipe's
-invert_line, sigpipe.applications.line.inversion: every position's chains share the job's
-workers, each on whichever is free, the costliest first) or petrophysically (invert_line_petro,
-sigpipe.applications.line.petro, on the Silex model the config names); a window's files replace
+invert_profile, sigpipe.applications.profile.inversion: every position's chains share the job's
+workers, each on whichever is free, the costliest first) or petrophysically (invert_profile_petro,
+sigpipe.applications.profile.petro, on the Silex model the config names); a window's files replace
 its own only once it succeeded. What is PAC's around sigpipe's call: the run held while the job
 writes it (shared, as PAC's pages and jobs hold it: see pac.bookkeeping.locks), each window's
-history, and, stopped or not, the line saved again with its figures (sigpipe's save_line).
-Stoppable: see sigpipe.running.stopping."""
+history, and, stopped or not, the profile saved again with its figures (sigpipe's
+save_profile_products). Stoppable: see sigpipe.running.stopping."""
 
 import logging
 import threading
@@ -13,10 +13,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
-from sigpipe.applications.line.inversion import invert_line
-from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome
-from sigpipe.applications.line.petro import invert_line_petro
-from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.applications.profile.inversion import invert_profile
+from sigpipe.applications.profile.manifest import InversionOutcome, PetroOutcome
+from sigpipe.applications.profile.petro import invert_profile_petro
+from sigpipe.applications.profile.products import save_profile_figures, save_profile_products
 
 from pac.bookkeeping.changes import record_inversion, record_soils
 from pac.bookkeeping.history import redone
@@ -43,11 +43,11 @@ def run_inversion(
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
     """The failed positions of `config`'s seismic inversion; Stopped once `stop` is set: the
-    positions that finished kept, the others as they were. Stopped or not, the line saved again
+    positions that finished kept, the others as they were. Stopped or not, the profile saved again
     with its figures, made of the windows as the job leaves them."""
 
     def invert(run_folder: Path, units: list[str], on_window: OnWindow) -> None:
-        invert_line(
+        invert_profile(
             run_folder,
             units,
             config.prior,
@@ -74,16 +74,16 @@ def run_petro_inversion(
 ) -> list[WindowError]:
     """The failed positions of `config`'s petrophysical inversion, on the Silex model it names
     (bundled or imported: an unknown name fails the job, saying which models there are); Stopped
-    once `stop` is set, as run_inversion. Stopped or not, the line saved again with its figures
-    (sigpipe's save_line, with the job's model): the soil sections over every window holding a
-    model, those inverted before included, and the model's coverage of each window's curve,
-    those that failed included. The config kept in the run's folder (CONFIG_FILE): its measuring
-    reads the model it names."""
+    once `stop` is set, as run_inversion. Stopped or not, the profile saved again with its figures
+    (sigpipe's save_profile_products, with the job's model): the soil sections over every window
+    holding a model, those inverted before included, and the model's coverage of each window's
+    curve, those that failed included. The config kept in the run's folder (CONFIG_FILE): its
+    measuring reads the model it names."""
     silex_model_folder = model_folder(config.model_name)
 
     def invert(run_folder: Path, units: list[str], on_window: OnWindow) -> None:
         (run_folder / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
-        invert_line_petro(run_folder, units, silex_model_folder, config.workers, on_window, stop)
+        invert_profile_petro(run_folder, units, silex_model_folder, config.workers, on_window, stop)
 
     def record(window: Path, aside: str | None) -> None:
         record_soils(window, config.model_name, aside)
@@ -118,7 +118,7 @@ def _invert(
     folder, the window folders and what is told each one's outcome), the run held meanwhile: each
     window that failed a WindowError, each that succeeded its earlier attempts forgotten and its
     change recorded (`record`, given the window's folder and where its replaced files were set
-    aside). Stopped or not, the line saved again with its figures (with the Silex model in
+    aside). Stopped or not, the profile saved again with its figures (with the Silex model in
     `silex_model_folder`, where one is given)."""
     run_folder = run_path(folder)
     xmids_m = {window_path(folder, xmid_m).name: xmid_m for xmid_m in positions_m}
@@ -155,6 +155,8 @@ def _invert(
             return errors
         finally:
             try:
-                save_line_figures(run_folder, save_line(run_folder, silex_model_folder))
+                save_profile_figures(
+                    run_folder, save_profile_products(run_folder, silex_model_folder)
+                )
             except Exception:
                 logger.exception("Failed to save the profile of folder=%s", folder)

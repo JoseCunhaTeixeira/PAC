@@ -31,14 +31,14 @@ const windowTitle = (page: Page) => page.locator(".pick-grid h2").first();
 const pickButton = (page: Page) => page.getByRole("button", { name: "3 Pick", exact: true });
 const pickedCurves = (page: Page) => page.locator(".card").filter({ has: page.getByRole("heading", { name: "Picked curves" }) });
 
-// A line profile's shots' and receivers' rows, px under its drawing's top, and its lanes' ends
-// (lineDraw's LANE: shotY, receiverY, left and right), on a line with shots.
+// A profile plot's shots' and receivers' rows, px under its drawing's top, and its lanes' ends
+// (profileDraw's LANE: shotY, receiverY, left and right), on a profile with shots.
 const SHOT_ROW_PX = 28;
 const RECEIVER_ROW_PX = 62;
 const LANES_LEFT_PX = 84;
 const LANES_RIGHT_PX = 16;
 
-/** What the hover beside the pointer says along a line profile's receivers' row (`canvas`, its
+/** What the hover beside the pointer says along a profile plot's receivers' row (`canvas`, its
  * drawing), the pointer moved across it until one shows; null where none does. */
 async function hoverAlongReceivers(page: Page, canvas: Locator): Promise<string | null> {
   const box = (await canvas.boundingBox())!;
@@ -50,7 +50,7 @@ async function hoverAlongReceivers(page: Page, canvas: Locator): Promise<string 
   return null;
 }
 
-/** Whether a line profile's legend (`plot`, its figure) stands on one line: its entries side by
+/** Whether a profile plot's legend (`plot`, its figure) stands on one line: its entries side by
  * side, none under another. */
 async function legendOnOneLine(plot: Locator): Promise<boolean> {
   const tops = await plot
@@ -108,7 +108,7 @@ async function boxed(request: APIRequestContext, run: string, xmidM: number) {
   expect(picked.ok()).toBe(true);
 }
 
-/** A run of the backend's processing folder made of run `run`, as sigpipe's line runner leaves it
+/** A run of the backend's processing folder made of run `run`, as sigpipe's profile runner leaves it
  * while it computes it and held by it (e2e/growing.py): its first window finished. `next` has it
  * finish its next window ("finish"), or the others and the run ("end"), and waits until it has. */
 async function growing(run: string) {
@@ -278,7 +278,7 @@ test("a trigger left empty is each file's own: its field says it, the preview mo
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("the line's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
+test("the profile's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
   await page.goto(`/processing/active?profile=${PROFILE}`);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
   const plot = card.locator("figure.plot.geometry");
@@ -291,18 +291,18 @@ test("the line's geometry says what the pointer is on in a hover beside it, its 
   await expect(plot.locator(".plot-legend")).toContainText(/\D1 window$/);
 });
 
-test("a profile's records alone under the line from above, as a run's: each mark said in a hover, a star's click showing its record", async ({
+test("a profile's records alone under the profile from above, as a run's: each mark said in a hover, a star's click showing its record", async ({
   page,
 }) => {
   await page.goto(`/processing/visualization?profile=${PROFILE}&run=`);
-  const line = page.getByRole("application", { name: "The profile from above" });
-  await expect(line).toBeVisible();
-  const plot = page.locator("figure.plot", { has: line });
+  const profile = page.getByRole("application", { name: "The profile from above" });
+  await expect(profile).toBeVisible();
+  const plot = page.locator("figure.plot", { has: profile });
   await expect(plot.locator(".plot-readout")).toHaveCount(0);
-  expect(await hoverAlongReceivers(page, line)).toMatch(/^Receiver \d+\n-?\d+(\.\d+)? m$/);
-  // The second record's shot, at 13 m: the line runs from the first's, at −2 m, to it, lineSpan's
+  expect(await hoverAlongReceivers(page, profile)).toMatch(/^Receiver \d+\n-?\d+(\.\d+)? m$/);
+  // The second record's shot, at 13 m: the profile runs from the first's, at −2 m, to it, profileSpan's
   // 1.5 % around (−2.225 to 13.225 m).
-  const box = (await line.boundingBox())!;
+  const box = (await profile.boundingBox())!;
   const starX = box.x + LANES_LEFT_PX + ((13 + 2.225) / 15.45) * (box.width - LANES_LEFT_PX - LANES_RIGHT_PX);
   await page.mouse.move(starX, box.y + SHOT_ROW_PX);
   const hover = plot.locator(".hover-tooltip");
@@ -312,8 +312,8 @@ test("a profile's records alone under the line from above, as a run's: each mark
   await page.mouse.click(starX, box.y + SHOT_ROW_PX);
   await expect(page.locator(".viz-unit-title strong")).toHaveText("2.mseed · shot at 13 m");
   await expect(page).toHaveURL(/rec=2\.mseed/);
-  // The line in its own card, as a run's, the record's under it.
-  await expect(page.locator(".card.viz-stage", { has: line }).locator(".viz-unit-head")).toHaveCount(0);
+  // The profile in its own card, as a run's, the record's under it.
+  await expect(page.locator(".card.viz-stage", { has: profile }).locator(".viz-unit-head")).toHaveCount(0);
 });
 
 test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
@@ -425,7 +425,7 @@ test("a wrong window value asks the server nothing: the bar says it once, the wi
   page.on("request", (request) => {
     if (request.url().endsWith(`/profiles/${PROFILE}/windows`)) asked.push(request.url());
   });
-  // A fraction, then more than the line's receivers.
+  // A fraction, then more than the profile's receivers.
   const length = page.getByLabel("Length", { exact: true });
   for (const wrong of ["5.5", "500"]) {
     await length.fill(wrong);
@@ -625,10 +625,10 @@ test("a refused pick is said under the pick bar, in view, and goes with its wind
 });
 
 test("a profile kept for the page whose records are gone since is said so, never refused as unknown", async ({ page }) => {
-  // The profile the tab kept for Active: its line erased since, as the address gives it.
-  await page.goto("/processing/active?profile=erased_line");
+  // The profile the tab kept for Active: its profile erased since, as the address gives it.
+  await page.goto("/processing/active?profile=erased_profile");
 
-  await expect(page.locator(".callout").filter({ hasText: "erased_line has no records now." })).toBeVisible();
+  await expect(page.locator(".callout").filter({ hasText: "erased_profile has no records now." })).toBeVisible();
   await expect(page.getByText("The profile could not be read")).toHaveCount(0);
   await expect(page.getByText("Unknown profile")).toHaveCount(0);
 });
@@ -857,16 +857,16 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toHaveAttribute("aria-selected", "true");
   await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toContainText("2/3");
   await page.screenshot({ path: test.info().outputPath("visualization.png") });
-  // Each entry of the line's legend begins with a capital, as every text a plot shows.
+  // Each entry of the profile's legend begins with a capital, as every text a plot shows.
   const entries = page.locator(".rail-legend-group > span");
   await expect(entries.first()).toBeVisible();
   for (const entry of await entries.allTextContents()) expect(entry).toMatch(/^[^a-z]/);
-  // The line says what the pointer is on in a hover beside it; its legend the whole foot, on one
+  // The profile says what the pointer is on in a hover beside it; its legend the whole foot, on one
   // line, the dispersion's stage's too (an image's states and a curve's).
-  const line = page.locator("figure.plot", { has: page.locator(".rail-legend") });
-  await expect(line.locator(".plot-readout")).toHaveCount(0);
-  expect(await legendOnOneLine(line)).toBe(true);
-  expect(await hoverAlongReceivers(page, line.locator("canvas"))).toMatch(/^Receiver \d+/);
+  const profile = page.locator("figure.plot", { has: page.locator(".rail-legend") });
+  await expect(profile.locator(".plot-readout")).toHaveCount(0);
+  expect(await legendOnOneLine(profile)).toBe(true);
+  expect(await hoverAlongReceivers(page, profile.locator("canvas"))).toMatch(/^Receiver \d+/);
   // Every plot's head one: its title alone on its line, its buttons on the next at the right (the
   // sections' too); the window's profile and curve starting level.
   await expectPlotHeads(page.locator("main"), page.locator(".viz-plots-2").first().locator(":scope > *"));
@@ -951,9 +951,9 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await stages.getByRole("tab", { name: /Dispersion/ }).click();
   // Its legend once shown (the inversion's stays until it is): an image's states and a curve's,
   // each outlined.
-  await expect(line.locator(".rail-legend-group.titled").first()).toBeVisible();
+  await expect(profile.locator(".rail-legend-group.titled").first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("visualization-dispersion.png") });
-  expect(await legendOnOneLine(line)).toBe(true);
+  expect(await legendOnOneLine(profile)).toBe(true);
   await expectPlotHeads(page.locator("main"));
   await expectLegendsWhole(page.locator("main"));
   // Nothing moves as the pointer reads a plot (the user's: "no movement").
@@ -1166,7 +1166,7 @@ test("a run being computed changes nowhere until it ends: no Measure, pick nor i
   page,
   request,
 }) => {
-  // Its three windows picked, the line saved of them; its copy computed, two windows finished:
+  // Its three windows picked, the profile saved of them; its copy computed, two windows finished:
   // its pseudo-section not saved for those two.
   const source = await computed(request);
   const xmidsM = (await (await request.get(`${API_URL}/dispersion/${encodeURIComponent(source)}/windows`)).json()) as number[];
@@ -1324,7 +1324,7 @@ test("Visualization names its run and window in its address as the picking page 
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&xmid=8.5`);
   const unitTitle = page.locator(".viz-unit-title strong");
   await expect(unitTitle).toHaveText("xmid 8.5 m");
-  // The line's windows read (the arrows step along them).
+  // The profile's windows read (the arrows step along them).
   await expect(page.locator("figure.plot", { has: page.locator(".rail-legend") }).locator(".rail-legend-group.titled").first()).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect(unitTitle).toHaveText("xmid 5.5 m");
@@ -1454,7 +1454,7 @@ test("an old workflow's run: its cards without why, lengths tried nor history, t
   await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=records&rec=1.mseed`);
 
   // The run's card: PACo's, its settings' tiles, none said set by whom, no why nor lengths tried;
-  // its history its line, computed by PACo.
+  // its history its profile, computed by PACo.
   await expect(page.locator(".viz-run-title .badge", { hasText: /^PACo$/ })).toHaveAttribute("data-tip", "Made with PACo");
   await fold("History").locator("summary").click();
   await expect(fold("History").locator("tbody tr").first()).toContainText("Profile");
@@ -1526,14 +1526,14 @@ test("a window's soil column: each layer's soil, thickness and N in it and under
   await page.screenshot({ path: test.info().outputPath("soil-column.png"), fullPage: true });
 });
 
-test("a run made by hand says so, its history its line and your pick; no card shows a Details fold, each shows its Checks", async ({ page, request }) => {
+test("a run made by hand says so, its history its profile and your pick; no card shows a Details fold, each shows its Checks", async ({ page, request }) => {
   const run = await computed(request);
   await boxed(request, run, 2.5);
   const fold = (title: string) =>
     page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: new RegExp(`^${title}$`) }) });
   const titled = (title: string) => fold("Checks").locator("th", { hasText: new RegExp(`^${title}$`) });
 
-  // The run's card: made on PAC's pages, by the user; its history its line, then the curve picked.
+  // The run's card: made on PAC's pages, by the user; its history its profile, then the curve picked.
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=records&rec=1.mseed`);
   await expect(page.locator(".viz-run-title .badge", { hasText: /^User$/ })).toHaveAttribute("data-tip", "Made on PAC's pages");
   await fold("History").locator("summary").click();
@@ -1678,7 +1678,7 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   await page.unroute("**/runs/*/hold");
   await expect(create).toBeEnabled({ timeout: 10_000 });
   await popup.screenshot({ path: test.info().outputPath("model-this-section.png"), animations: "disabled" });
-  // Some seconds on a long line (its first shot meshed): the button says so meanwhile.
+  // Some seconds on a long profile (its first shot meshed): the button says so meanwhile.
   await page.route("**/modeling/drawings", async (route) => {
     if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3_000));
     await route.continue();

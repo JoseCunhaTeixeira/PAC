@@ -236,7 +236,7 @@
   background: repeating-linear-gradient(45deg, var(--bad-soft) 0 6px, transparent 6px 7px);
 }
 
-/* The picks: the line's pseudo-sections, then its windows. */
+/* The picks: the profile's pseudo-sections, then its windows. */
 .question-section {
   display: flex;
   flex-direction: column;

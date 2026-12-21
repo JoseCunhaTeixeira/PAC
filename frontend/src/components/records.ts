@@ -4,7 +4,7 @@ import type { SchemaProfile as Profile } from "../schema";
 // triggers): the least of each is the reference, so that every record keeps to the limits; the
 // pages list every value the files say.
 
-/** The receivers' usual spacing (m), as sigpipe takes it (a profile's, a placed line's): the median
+/** The receivers' usual spacing (m), as sigpipe takes it (a profile's, a placed profile's): the median
  * of the gaps between `positionsM` in order; null without two receivers. */
 export function receiverSpacingM(positionsM: readonly number[]): number | null {
   const sortedM = [...positionsM].sort((a, b) => a - b);

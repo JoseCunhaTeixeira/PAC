@@ -2,18 +2,18 @@ import { API, type Dispersion, type Muting } from "../api";
 import { bound, sameTime } from "../kit/numbers";
 import { useJson } from "../kit/useJson";
 import type {
-  SchemaLineProcessing as LineProcessing,
+  SchemaProfileProcessing as ProfileProcessing,
   SchemaPreset as Preset,
   SchemaWindowing as Windowing,
 } from "../schema";
 
-// sigpipe's processing of a line, as the computing form edits it: its mode, its windowing and two
+// sigpipe's processing of a profile, as the computing form edits it: its mode, its windowing and two
 // pipelines of typed steps, the records' (run once on each whole record) and the windows' (run on
 // each window's records). A step is its kind (`step`) and its settings; a form's stage switches
 // between the kinds of one of them (a filter, a stacking) and keeps the values of every kind. The
 // form offers the stages its mode's preset holds, and a run's own (see stagesOf).
 
-export type Step = LineProcessing["records"]["steps"][number];
+export type Step = ProfileProcessing["records"]["steps"][number];
 
 /** `mode`'s preset (GET /presets/{mode}): null while it loads; `error` what failed. */
 export function usePreset(mode: string) {
@@ -67,7 +67,7 @@ export const STAGES: Record<keyof StageStates, readonly string[]> = {
 };
 
 /** The first step of the processing (the records', then the windows') that is of one of `kinds`. */
-function heldStep(processing: LineProcessing, kinds: readonly string[]): Step | undefined {
+function heldStep(processing: ProfileProcessing, kinds: readonly string[]): Step | undefined {
   return [...processing.records.steps, ...processing.windows.steps].find(({ step }) => kinds.includes(step));
 }
 
@@ -161,7 +161,7 @@ export function windowingOf(windowing: Windowing): Windowing {
  * never an edited processing). A stage the preset does not hold (a run's own: the muting, the
  * filter) is inserted in the records, the shift first, the others just before the first Save,
  * after the detrends. */
-export function processingOf(preset: Preset, windowing: Windowing, states: Partial<StageStates>): LineProcessing {
+export function processingOf(preset: Preset, windowing: Windowing, states: Partial<StageStates>): ProfileProcessing {
   const { processing } = preset;
   const stages = (Object.keys(STAGES) as (keyof StageStates)[]).flatMap((name) => {
     const state = states[name];

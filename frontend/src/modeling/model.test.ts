@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { domainMarksShown, pastModelM } from "./model";
 import type { SchemaShotDomain as ShotDomain } from "../schema";
 
-// A shot's domain over a model 0 to 100 m along the line, 30 m deep: its mesh 10 m past each
+// A shot's domain over a model 0 to 100 m along the profile, 30 m deep: its mesh 10 m past each
 // side and down to 40 m, its absorbing layers 4 m inside its outer edge.
 const DOMAIN: ShotDomain = {
   left_m: -10,

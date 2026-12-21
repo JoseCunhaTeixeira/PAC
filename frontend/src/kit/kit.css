@@ -259,7 +259,7 @@
   stroke-dasharray: 3 4;
 }
 
-/* Modeling's made line (PageArt's): its body in the ground, its mesh faint over the soil. */
+/* Modeling's modeled profile (PageArt's): its body in the ground, its mesh faint over the soil. */
 .art-body {
   fill: rgba(245, 193, 75, 0.16);
   stroke: rgba(245, 193, 75, 0.55);
@@ -1177,7 +1177,7 @@ details.fold > summary:hover {
   color: var(--text);
 }
 
-/* The line's card (both apps' Visualization pages, LineCard): their tabs first, the line, then,
+/* The profile's card (both apps' Visualization pages, ProfileCard): their tabs first, the profile, then,
    apart, the stage along it in a line and its measures (Processing's). */
 .card.viz-stage {
   margin-top: 22px;
@@ -1620,7 +1620,7 @@ button.rail-cell.off {
    never the accent, which is a pick by hand's. */
 button.rail-cell.active {
   background: var(--border-strong);
-  border: 1px solid var(--text); /* lineDraw's CELL.edge */
+  border: 1px solid var(--text); /* profileDraw's CELL.edge */
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
 }
 
@@ -2730,7 +2730,7 @@ button.run-issue.wrong:hover {
     #1b1d22;
 }
 
-/* The hover of the line's profiles beside the pointer: what it is on, its values and notes. */
+/* The hover of the profile plots beside the pointer: what it is on, its values and notes. */
 .hover-tooltip {
   position: absolute;
   z-index: 10;

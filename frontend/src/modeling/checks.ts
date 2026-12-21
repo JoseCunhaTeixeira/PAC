@@ -1,4 +1,4 @@
-// The Drawing page's Check as its tab shows it (sigpipe's check_line, PAC's check job): its checks
+// The Drawing page's Check as its tab shows it (sigpipe's check_profile, PAC's check job): its checks
 // sorted by what they found, the tab's mark, the shots that fail (red on the section), what to
 // change in the page's words, and the request a Check answers.
 
@@ -36,7 +36,7 @@ export const failingShots = (checks: readonly Check[]): Set<number> =>
  * say it in their own sentence. */
 export const adviceOf = (check: Check): string | null => ADVICE[check.name]?.[check.verdict] ?? null;
 
-/** The request a Check answers, as JSON: the drawing, its line and the cores, whichever shot is
+/** The request a Check answers, as JSON: the drawing, its profile and the cores, whichever shot is
  * chosen (a Check meshes every shot's run). */
 export const checkedRequest = <Request extends { shot: number }>(request: Request): string =>
   JSON.stringify({ ...request, shot: undefined });

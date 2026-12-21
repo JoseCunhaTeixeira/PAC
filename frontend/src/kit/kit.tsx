@@ -857,7 +857,7 @@ const PlotFootContext = createContext<((panel: string, readout: Readout | null) 
  * (`children`), then its foot: its legend on the left, what the pointer reads on the right
  * (`readout`'s parts joined by "; "; empty off the plot, its line kept, so nothing moves). A plot
  * inside another is one of its panels: it has no foot of its own, what it reads shows in the
- * other's. The line's profiles say what the pointer is on in a hover beside it (`reads` false):
+ * other's. The profile plots say what the pointer is on in a hover beside it (`reads` false):
  * their foot is their legend alone. Its figure takes `style` (the colours its drawing and its
  * legend share). */
 export function Plot({

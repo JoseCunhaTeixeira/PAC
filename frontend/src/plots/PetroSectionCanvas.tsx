@@ -23,7 +23,7 @@ import type { SchemaPetroGrid as PetroGrid } from "../schema";
 /** What a soil's N is, as both apps' hovers say it (sigpipe's coordination_number). */
 export const COORDINATION_NUMBER_TIP = "Contacts per grain (coordination number)";
 
-/** An N value (a coordination number) as said on hover: whole, or smoothed along the line, to a
+/** An N value (a coordination number) as said on hover: whole, or smoothed along the profile, to a
  * tenth. */
 function coordinationNumberText(coordinationNumber: number | null): string {
   if (coordinationNumber === null) return "—";

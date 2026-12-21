@@ -1,4 +1,4 @@
-/* Visualization: a run's card, its line, and each stage's panel. The states' colours match the
+/* Visualization: a run's card, its profile, and each stage's panel. The states' colours match the
    canvases' (palette.ts). */
 
 .viz {
@@ -318,7 +318,7 @@
   color: var(--blue);
 }
 
-/* The line: the profile plot, and under it the windows' legend (the rails', kit.css's
+/* The profile: the profile plot, and under it the windows' legend (the rails', kit.css's
    .rail-legend). */
 
 .viz-hint {
@@ -348,17 +348,17 @@
 }
 
 /* The Vs profile and its uncertainty side by side: one depth axis. */
-.viz-profile-pair {
+.viz-column-pair {
   display: flex;
   gap: 2px;
 }
 
-.viz-profile-pair > * {
+.viz-column-pair > * {
   flex: 1;
   min-width: 0;
 }
 
-.viz-profile-pair > :first-child {
+.viz-column-pair > :first-child {
   flex: 2.2;
 }
 
@@ -488,7 +488,7 @@
   height: auto;
 }
 
-/* The line's legend: the rest of it on hover. */
+/* The profile's legend: the rest of it on hover. */
 .viz-legend-more {
   display: inline-flex;
   margin-left: auto;

@@ -1,6 +1,6 @@
 import type { Tip } from "./tips";
 
-// A hover's lines: on a page's element (TipLayer's), and over the line's profiles, which say what
+// A hover's lines: on a page's element (TipLayer's), and over the profile plots, which say what
 // the pointer is on beside it; every other plot says it in its own foot (kit's Plot).
 
 // A field's bound on a line of its own ("≥ 0 s", "< 1000 Hz"): the whole line in yellow, without

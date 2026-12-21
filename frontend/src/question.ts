@@ -10,7 +10,7 @@ export type Answer =
   | { kind: "typed"; text: string };
 
 /** The message `answer` sends in the chat, for the assistant to read: "Row 2: 9 receivers",
- * "Invert, leaving out 39 m and 42 m" (every window left out, by its middle, along the line),
+ * "Invert, leaving out 39 m and 42 m" (every window left out, by its middle, along the profile),
  * "Invert, leaving none out", or the text typed, trimmed. */
 export function answerText(answer: Answer): string {
   switch (answer.kind) {
@@ -97,7 +97,7 @@ export function keptRow(
 }
 
 /** A missing picture's hover: why its window failed (`error`, PACo's), else why none is there: a
- * set's row with no window at the place (past the line's end, or no shot in its range), or a
+ * set's row with no window at the place (past the profile's end, or no shot in its range), or a
  * window of the picks (`picks`) that failed. */
 export function noPictureTip(error: string | null | undefined, picks: boolean): string {
   if (error) return `Failed: ${error}`;
@@ -107,8 +107,8 @@ export function noPictureTip(error: string | null | undefined, picks: boolean): 
 // The places a hover names at most, the others counted.
 const HOVER_PLACE_COUNT = 3;
 
-/** The chip of a set imaged with a lower segment selection than the line's: the row it was made
- * with, and on hover the line's threshold, in how many windows it kept no segment and where (a
+/** The chip of a set imaged with a lower segment selection than the profile's: the row it was made
+ * with, and on hover the profile's threshold, in how many windows it kept no segment and where (a
  * few places at most). */
 export function loweredChip(lowered: Lowered): { text: string; tip: string } {
   const counted = `This set only: threshold ${lowered.threshold} kept no segment in ${lowered.failed_count} of ${plural(lowered.window_count, "window")}`;

@@ -90,7 +90,7 @@ export function ComputingPage({
   const [running, setRunning] = useState(false); // the profile frozen while its job runs
   const profileList = useJson<ListedProfile[]>(`${API}/profiles`);
   const profiles = profileList.data ?? [];
-  // The profile kept for the page, its records gone since (a line erased): said, not read.
+  // The profile kept for the page, its records gone since (a profile erased): said, not read.
   const gone = profileList.data !== null && selected !== "" && !profiles.some((profile) => profile.name === selected);
   // The profile's records, its own: none while they load, the last profile's never shown under
   // its name.
@@ -518,7 +518,7 @@ export function WindowsCard({
             whole
             hint={Number.isFinite(windowing.receiver_step) ? `${+(windowing.receiver_step * spacingM).toFixed(2)} m` : undefined}
           />
-          {/* The shots' distances: a passive line has no shot. */}
+          {/* The shots' distances: a passive profile has no shot. */}
           {showSources && (
             <>
               <NumberField
@@ -541,7 +541,7 @@ export function WindowsCard({
               />
             </>
           )}
-          {/* The line's tools at the fields' right end, right above its plot. */}
+          {/* The profile's tools at the fields' right end, right above its plot. */}
           <div className="fields-tools">
             <BoxTools />
           </div>
@@ -556,7 +556,7 @@ export function WindowsCard({
  * window and the arrivals between two velocities, each bound left empty when
  * none, the shot's pulse kept after the slowest; the record previewed, what the muting removes
  * veiled. Off, none of it applies. Each number kept to what the records hold, as sigpipe checks
- * it: the shortest record, the data that ends first once moved (see records.ts). A passive line
+ * it: the shortest record, the data that ends first once moved (see records.ts). A passive profile
  * has no muting: no shot to count a velocity from. */
 export function MutingRow({
   acquisition,
@@ -914,7 +914,7 @@ function SlicingRow({
   );
 }
 
-/** The segments kept whose f-k energy runs along the line, between two velocities (each empty,
+/** The segments kept whose f-k energy runs along the profile, between two velocities (each empty,
  * the band open on that side). */
 function SelectionRow({ selection, setSelection }: { selection: SelectionState; setSelection: (selection: SelectionState) => void }) {
   return (

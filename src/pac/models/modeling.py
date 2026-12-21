@@ -1,8 +1,8 @@
 """The Modeling app's bodies (PAC's Request: a field they do not know refused) and answers. The
-Drawing page's: a drawing, as the page holds it and as it is made into its line; the drawings
-listed; a drawing as the page draws it, and its chosen shot's mesh; and what the machine offers
-the making. The Visualization page's: a made line's model, a shot's waves without their frames
-and a frame, the waves a made line keeps, and a shot's run made again for its waves."""
+Drawing page's: a drawing, as the page holds it and as it is modeled into its profile; the drawings
+listed; a drawing as the page draws it, and its chosen shot's mesh; and what the machine offers the
+modeling. The Visualization page's: a modeled profile's model, a shot's waves without their frames
+and a frame, the waves a modeled profile keeps, and a shot's run modeled again for its waves."""
 
 import re
 from pathlib import Path
@@ -17,7 +17,11 @@ from pydantic import (
     model_validator,
 )
 from sigpipe.algorithms.grounds.drawing.interfaces import axis_counts
-from sigpipe.applications.line.modeling import LineDescription, receiver_positions_m, shot_count
+from sigpipe.applications.profile.modeling import (
+    ProfileDescription,
+    receiver_positions_m,
+    shot_count,
+)
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.forward.modeling import (
     PML_ELEMENT_COUNT,
@@ -63,33 +67,33 @@ def _new_name(name: str) -> str:
 
 # A new drawing's name: a name of its folder's own, NAME_MAX_LENGTH characters at most.
 type NewName = Annotated[str, AfterValidator(_new_name)]
-# Points of a section, a row each: x along the line and depth below its top (m).
+# Points of a section, a row each: x along the profile and depth below its top (m).
 Points = Annotated[Array, array_schema(2)]
 # A frame's grid (rows, columns) as the page reads it: null where it holds no value (NaN, above
 # the surface).
 FrameGrid = Annotated[Float32Array, array_schema(2, nullable=True)]
 
 
-def as_pac_takes(line: LineDescription) -> LineDescription:
-    """`line` as PAC takes it: its receivers and shots on the surface, the only place PAC puts
+def as_pac_takes(profile: ProfileDescription) -> ProfileDescription:
+    """`profile` as PAC takes it: its receivers and shots on the surface, the only place PAC puts
     them (sigpipe puts them at any depth), its runs in plane strain, the only geometry PAC runs
     (sigpipe spins a run about its shot too, by code). ValueError where it gives them depths, even
     of 0, or is axisymmetric."""
-    receivers = line.receivers
-    if line.shots.depths_m is not None or (
+    receivers = profile.receivers
+    if profile.shots.depths_m is not None or (
         receivers is not None and receivers.depths_m is not None
     ):
         raise ValueError("Receivers and shots stand on the surface in PAC. Remove their depths.")
-    if line.specfem2d.geometry != "plane_strain":
+    if profile.specfem2d.geometry != "plane_strain":
         raise ValueError(
             "PAC runs plane strain only, not axisymmetric. Set geometry to plane_strain under "
             "specfem2d in the profile file."
         )
-    return line
+    return profile
 
 
 class SectionStart(Request):
-    """The inverted section a drawing begins over: run `folder`'s, smoothed along the line or as
+    """The inverted section a drawing begins over: run `folder`'s, smoothed along the profile or as
     its windows' columns (`lateral_smoothing`), of density `density_kg_per_m3` (kg/m³) wherever it
     holds a Vs, which its inversion does not tell."""
 
@@ -132,14 +136,14 @@ def paintable(drawing: Drawing) -> Drawing:
     return drawing
 
 
-def receivers_within(drawing: Drawing, line: LineDescription) -> LineDescription:
-    """`line`, its receivers within `drawing`'s span: past a side, a receiver records ground
+def receivers_within(drawing: Drawing, profile: ProfileDescription) -> ProfileDescription:
+    """`profile`, its receivers within `drawing`'s span: past a side, a receiver records ground
     nobody drew, its run meshing out to it (sigpipe carries the end column there). ValueError,
     saying so, where one stands past it."""
     start_m, end_m = drawing.span_m
     past = [
         x_m
-        for x_m in receiver_positions_m(line.receivers)
+        for x_m in receiver_positions_m(profile.receivers)
         if not start_m - POSITION_MARGIN_M <= x_m <= end_m + POSITION_MARGIN_M
     ]
     if past:
@@ -148,23 +152,23 @@ def receivers_within(drawing: Drawing, line: LineDescription) -> LineDescription
             f"{len(past)} {stands} past the model's side. Keep the receivers within "
             f"x = {start_m:g} to {end_m:g} m, or widen the model."
         )
-    return line
+    return profile
 
 
-class DrawingAndLine(Request):
-    """A drawing and its line as PAC answers them: the `drawing` (sigpipe's Drawing) and its
-    `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
-    domain and mesh the section draws and whose mesh the checks and the save make. A drawing
+class DrawingAndProfile(Request):
+    """A drawing and its profile as PAC answers them: the `drawing` (sigpipe's Drawing) and its
+    `profile` (sigpipe's ProfileDescription), and the `shot` (from 0; 0 while the profile has none)
+    whose domain and mesh the section draws and whose mesh the checks and the save make. A drawing
     saved with receivers past its sides (before PAC kept them within) opens so, its row to fix
     (EditedDrawing)."""
 
     drawing: Annotated[Drawing, AfterValidator(paintable)]
-    line: Annotated[LineDescription, AfterValidator(as_pac_takes)]
+    profile: Annotated[ProfileDescription, AfterValidator(as_pac_takes)]
     shot: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def _a_shot(self) -> Self:
-        if count := shot_count(self.line):
+        if count := shot_count(self.profile):
             if not self.shot < count:
                 raise ValueError(
                     f"shot must be one of the profile's {count} shots, numbered from 0. "
@@ -175,30 +179,32 @@ class DrawingAndLine(Request):
         return self
 
 
-class EditedDrawing(DrawingAndLine):
-    """A drawing and its line as the page sends them (DrawingAndLine), its receivers within the
-    drawing's span (receivers_within)."""
+class EditedDrawing(DrawingAndProfile):
+    """A drawing and its profile as the page sends them (DrawingAndProfile), its receivers within
+    the drawing's span (receivers_within)."""
 
-    @field_validator("line")
+    @field_validator("profile")
     @classmethod
-    def _receivers_within(cls, line: LineDescription, info: ValidationInfo) -> LineDescription:
+    def _receivers_within(
+        cls, profile: ProfileDescription, info: ValidationInfo
+    ) -> ProfileDescription:
         drawing = info.data.get("drawing")
         if not isinstance(drawing, Drawing):
-            return line  # the drawing refused, said at its own field
-        return receivers_within(drawing, line)
+            return profile  # the drawing refused, said at its own field
+        return receivers_within(drawing, profile)
 
 
 class ModelingRequest(EditedDrawing):
-    """The line of drawing `name` (its folder's) made, or its making timed (a Check): the drawing
-    and its line as the page holds them, its SPECFEM2D runs on `workers` cores."""
+    """The profile of drawing `name` (its folder's) modeled, or its modeling timed (a Check): the
+    drawing and its profile as the page holds them, its SPECFEM2D runs on `workers` cores."""
 
     name: FolderName
     workers: WorkerCount = 1
 
 
 class WavefieldRequest(Request):
-    """A made line's shot's run made again for its waves (a line made before PAC kept them): the
-    line's drawing, and the shot by its record's file name."""
+    """A modeled profile's shot's run modeled again for its waves (a profile modeled before PAC kept
+    them): the profile's drawing, and the shot by its record's file name."""
 
     drawing: FolderName
     record: FolderName
@@ -229,14 +235,14 @@ class WaveletPlot(Model):
 
 
 # A grid's property as a display paints it, a cell a pixel: a row a depth from the surface down, a
-# column a position along the line; null where a cell holds none (NaN: above the surface).
+# column a position along the profile; null where a cell holds none (NaN: above the surface).
 PictureGrid = Annotated[Float64Array, array_schema(2, nullable=True)]
 
 
 class GridPicture(Model):
     """One of a ground's grid's properties as a display paints it and reads it under the pointer:
-    its values (its kinds', PictureGrid), over `start_m` to `end_m` (m along the line) and down to
-    `depth_m` (m). Its kinds say which property, its values and their least and greatest (None:
+    its values (its kinds', PictureGrid), over `start_m` to `end_m` (m along the profile) and down
+    to `depth_m` (m). Its kinds say which property, its values and their least and greatest (None:
     no cell holds one; one where they differ by a float's noise alone)."""
 
     start_m: float
@@ -269,7 +275,7 @@ class DensityPicture(GridPicture):
 
 
 class ShotDomain(Model):
-    """Where the mesh of a shot's run lies along the line (x in m along it, elevations in m), as
+    """Where the mesh of a shot's run lies along the profile (x in m along it, elevations in m), as
     its layout places it before Gmsh makes it: its outline, from `left_m` to `right_m`, the ground's
     surface its top and `bottom_m` its bottom's elevation; where its C-PML's layers begin
     (`absorbing_left_m`, `absorbing_right_m`, and `absorbing_bottom_m`, the bottom layer's top;
@@ -289,10 +295,10 @@ class ShotDomain(Model):
 
 
 class MeshLines(Model):
-    """A shot's mesh as the page draws it, along the line: its nodes' `positions_m` (n, 2: x along
-    the line and depth, m, to the millimetre) and its elements' edges, each once, as the nodes
-    they join (e, 2: indices into positions_m): `absorbing_edges`, those only C-PML elements hold,
-    and `plain_edges`, the others."""
+    """A shot's mesh as the page draws it, along the profile: its nodes' `positions_m` (n, 2: x
+    along the profile and depth, m, to the millimetre) and its elements' edges, each once, as the
+    nodes they join (e, 2: indices into positions_m): `absorbing_edges`, those only C-PML elements
+    hold, and `plain_edges`, the others."""
 
     positions_m: Points
     plain_edges: Annotated[Array, array_schema(2)]
@@ -300,16 +306,16 @@ class MeshLines(Model):
 
 
 class RunMesh(Model):
-    """A made line's SPECFEM2D run's mesh as Visualization draws it, along the line: laid at its
-    shot, a `folded` run's (in its own frame, the same at each shot it makes) at the first it
-    makes. Its `lines` (MeshLines: its nodes and its edges), each element's corners
+    """A modeled profile's SPECFEM2D run's mesh as Visualization draws it, along the profile: laid
+    at its shot, a `folded` run's (in its own frame, the same at each shot it models) at the first
+    it models. Its `lines` (MeshLines: its nodes and its edges), each element's corners
     (`element_nodes`, 4: indices into lines.positions_m) and Vs at its center GLL point
     (`shear_velocities_m_per_s`), the elements of its absorbing layers (`absorbing_elements`:
     C-PML's, none else) or the edges Stacey's condition absorbs on (`absorbing_boundary_edges`, e,
-    2: nodes; none else), its `absorbing_boundary`, its top (`surface_m`: its surface points),
-    where the shots it makes stand (`shot_positions_m`, its source the first) and the line's
-    receivers (`receiver_positions_m`), each x and depth (m), the frame its nodes span (`span_m`
-    along, `depth_m` down from 0) and the frame the Model tab draws the line's ground in
+    2: nodes; none else), its `absorbing_boundary`, its top (`surface_m`: its surface points), where
+    the shots it models stand (`shot_positions_m`, its source the first) and the profile's receivers
+    (`receiver_positions_m`), each x and depth (m), the frame its nodes span (`span_m` along,
+    `depth_m` down from 0) and the frame the Model tab draws the profile's ground in
     (`ground_span_m`, `ground_depth_m`)."""
 
     lines: MeshLines
@@ -330,7 +336,7 @@ class RunMesh(Model):
 
 class DrawingsAndStarts(Model):
     """The `drawings` of MODELING_DIR (its folders that hold one) and its files a drawing begins
-    from (`starts`: a line's, a grid's or a section's), by name."""
+    from (`starts`: a profile's, a grid's or a section's), by name."""
 
     drawings: tuple[str, ...]
     starts: tuple[str, ...]
@@ -368,7 +374,7 @@ class DrawnSection(SectionInterfaces):
     """What a page draws of a drawn section: its interfaces; the soil of each layer and shape that
     is one, by its name, as sigpipe names it (`soil_names`: soil_name's), and their legend
     (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the legend's
-    order; views' drawn_soils); and its receivers' and shots' positions (m along the line)."""
+    order; views' drawn_soils); and its receivers' and shots' positions (m along the profile)."""
 
     soil_names: dict[str, str]
     soil_colors: dict[str, str]
@@ -382,7 +388,7 @@ Shown = Literal["shear_velocity", "compressional_velocity", "density", "soils"]
 
 class Preview(DrawnSection):
     """A drawing as the Drawing page draws it: the view `shown` and its grid's one picture for it
-    (views' drawn_pictures, as LineModel's; the others None), and what it leaves `empty`
+    (views' drawn_pictures, as ProfileModel's; the others None), and what it leaves `empty`
     (drawing.empty_cells')."""
 
     shown: Shown
@@ -392,21 +398,21 @@ class Preview(DrawnSection):
     empty: str | None
 
 
-class LineModel(DrawnSection):
-    """A made line's model as the Visualization page draws it, from the line's own files (its
-    records' folder, as sigpipe's read_line_files and described_ground read it): its frame (`span_m`
-    along the line, `depth_m` down from elevation 0: a drawing's own, a ground not drawn's views'
-    ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
-    ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
-    material, a soil drawing's soils among them as the Drawing page names them, its surface and
-    its water table; None: a ground not drawn, a line made by code; its soils DrawnSection's); its
-    ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
-    property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
-    `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below
-    the surface where each stands), in the order of their positions; and the record each shot made
-    (`shot_records`, its file's name, in the shots' order) and the receivers it left out (sigpipe's
-    DrawnShot's left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots'
-    order."""
+class ProfileModel(DrawnSection):
+    """A modeled profile's model as the Visualization page draws it, from the profile's own files
+    (its records' folder, as sigpipe's read_profile_files and described_ground read it): its frame
+    (`span_m` along the profile, `depth_m` down from elevation 0: a drawing's own, a ground not
+    drawn's views' ground_frame); its interfaces (a drawing's section_interfaces, a ground not
+    drawn's ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and
+    shape its material, a soil drawing's soils among them as the Drawing page names them, its
+    surface and its water table; None: a ground not drawn, a profile modeled by code; its soils
+    DrawnSection's); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a
+    picture a property (views' ground_pictures: `shear_velocity_picture`,
+    `compressional_velocity_picture` and `density_picture`, None where it holds no densities); its
+    receivers' and shots' depths (m below the surface where each stands), in the order of their
+    positions; and the record each shot modeled (`shot_records`, its file's name, in the shots'
+    order) and the receivers it left out (sigpipe's DrawnShot's left_out_receiver_indices: one at
+    the shot's point, its trace zeros), in the shots' order."""
 
     span_m: tuple[float, float]
     depth_m: float
@@ -423,7 +429,7 @@ class LineModel(DrawnSection):
 class WavefieldAxes(Model):
     """A shot's waves, its run's as the page plays them (views' run_waves_view) placed at the shot
     (sigpipe's shot_waves), without their frames: its grid's `positions_m` (its columns, m along
-    the line, increasing) and `elevations_m` (its rows, m, from the top down), and its frames'
+    the profile, increasing) and `elevations_m` (its rows, m, from the top down), and its frames'
     `times_s` (s in the shot's record) and `frame_count`."""
 
     positions_m: Float64Array
@@ -433,10 +439,10 @@ class WavefieldAxes(Model):
 
 
 class WavefieldFrame(Model):
-    """A frame of a shot's waves: its `time_s` (s in the shot's record) and the ground's
-    motion on the view's grid, `vertical_amplitudes` (downward positive) and
-    `horizontal_amplitudes` (toward the line's increasing positions), each (rows, columns), scaled
-    as the view is (its clip level 1, its louder points beyond), null above the surface."""
+    """A frame of a shot's waves: its `time_s` (s in the shot's record) and the ground's motion on
+    the view's grid, `vertical_amplitudes` (downward positive) and `horizontal_amplitudes` (toward
+    the profile's increasing positions), each (rows, columns), scaled as the view is (its clip level
+    1, its louder points beyond), null above the surface."""
 
     time_s: float
     vertical_amplitudes: FrameGrid
@@ -444,21 +450,21 @@ class WavefieldFrame(Model):
 
 
 class KeptWaves(Model):
-    """The waves a made line keeps (its drawing's WAVEFIELDS_FOLDER): by each shot's record (its
-    file's name), the run whose waves are its (sigpipe's run_name: the name of its view's file, as
-    of its mesh's). A shot it does not name has none kept."""
+    """The waves a modeled profile keeps (its drawing's WAVEFIELDS_FOLDER): by each shot's record
+    (its file's name), the run whose waves are its (sigpipe's run_name: the name of its view's file,
+    as of its mesh's). A shot it does not name has none kept."""
 
     runs: dict[str, str]
 
 
 class Machine(Model):
-    """What this machine offers a line's making: the cores PAC may use (`core_count`: server_cores,
-    its cgroup's quota where lower) and those a making takes unless asked (`default_workers`:
-    PACo's rule, default_workers); SPECFEM2D's programs as sigpipe
-    finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
-    for NVIDIA's GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where
-    they are, their release, for the CPU or the GPU; where they are not found, how to install
-    them); and the settings sigpipe's checks hold at (`validated_points_per_wavelength`,
+    """What this machine offers a profile's modeling: the cores PAC may use (`core_count`:
+    server_cores, its cgroup's quota where lower) and those a modeling takes unless asked
+    (`default_workers`: PACo's rule, default_workers); SPECFEM2D's programs as sigpipe finds them
+    (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built for NVIDIA's
+    GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where they are, their
+    release, for the CPU or the GPU; where they are not found, how to install them); and the
+    settings sigpipe's checks hold at (`validated_points_per_wavelength`,
     `validated_pml_element_count`: its POINTS_PER_WAVELENGTH, PML_ELEMENT_COUNT), the page
     cautioning below them."""
 

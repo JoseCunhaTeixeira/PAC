@@ -2,7 +2,7 @@
 
 PAC's pages and jobs writing a run hold it shared (`writing`), keeping an exclusive holder out
 (PAC's routes keep a page's change out while a job works on the run: pac.api.checks's
-check_no_job). sigpipe's line runner holds it exclusively while it computes the run (PAC's
+check_no_job). sigpipe's profile runner holds it exclusively while it computes the run (PAC's
 processing job, PACo's workflow: sigpipe's computing), the upgrade script while it converts one
 and PAC while it erases one (`erasing`); each keeps them out meanwhile. A run being computed
 (sigpipe's being_computed) is read as it grows, its windows as they finish, and written by nothing
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Literal, TextIO
 
 from paco.jobs import JOBS
-from sigpipe.applications.line.folder import RUN_LOCK, RunError, being_computed
+from sigpipe.applications.profile.folder import RUN_LOCK, RunError, being_computed
 from sigpipe.running.locking import lock_file, unlock_file
 
 # How often a writer waiting for the run tries again.
@@ -34,7 +34,7 @@ class RunBusy(RunError):
 
 
 class RunBeingComputed(RunBusy):
-    """Run `run_folder` (<profile>/<run_id>) being computed by sigpipe's line runner
+    """Run `run_folder` (<profile>/<run_id>) being computed by sigpipe's profile runner
     (being_computed), or inverted by PACo's job holding it so (pacos_inversion): what changes it
     waits for the run's end, and what reads it for its run.json (none yet as it starts)."""
 
@@ -50,12 +50,12 @@ class RunBeingComputed(RunBusy):
 
 def pacos_inversion(run_folder: Path) -> Literal["inversion", "petro_inversion"] | None:
     """What PACo's job going on run `run_folder` does with it where it inverts it (its curves,
-    their soils): holding the run as sigpipe's line runner does (being_computed), it is no
+    their soils): holding the run as sigpipe's profile runner does (being_computed), it is no
     computing; None otherwise."""
     job = JOBS.of_run(run_folder.name)
     if job is None or job.done.is_set() or job.profile != run_folder.parent.name:
         return None
-    return None if job.kind == "line" else job.kind
+    return None if job.kind == "profile" else job.kind
 
 
 def computed_now(run_folder: Path) -> bool:
@@ -65,7 +65,7 @@ def computed_now(run_folder: Path) -> bool:
 
 
 def check_not_computed(run_folder: Path) -> None:
-    """Raises RunBeingComputed while sigpipe's line runner computes run `run_folder`
+    """Raises RunBeingComputed while sigpipe's profile runner computes run `run_folder`
     (being_computed)."""
     if being_computed(run_folder):
         raise RunBeingComputed(run_folder)
@@ -129,7 +129,7 @@ def _say(lock: TextIO, owner: str) -> None:
 
 def writing(run_folder: Path) -> AbstractContextManager[None]:
     """`run_folder` held while PAC writes it: shared with PAC's other pages and jobs, the upgrade
-    script kept out meanwhile (run_lock). Raises RunBeingComputed at once while sigpipe's line
+    script kept out meanwhile (run_lock). Raises RunBeingComputed at once while sigpipe's profile
     runner computes the run (check_not_computed), RunBusy, naming it, while the upgrade script
     converts it past WAIT_S."""
     check_not_computed(run_folder)
@@ -138,7 +138,7 @@ def writing(run_folder: Path) -> AbstractContextManager[None]:
 
 def erasing(run_folder: Path) -> AbstractContextManager[None]:
     """`run_folder` held while PAC erases it: exclusively, PAC's other pages and jobs and the
-    upgrade script kept out (run_lock). Raises RunBeingComputed at once while sigpipe's line
+    upgrade script kept out (run_lock). Raises RunBeingComputed at once while sigpipe's profile
     runner computes the run (check_not_computed), RunBusy, naming its holder, while another
     writer holds it past WAIT_S."""
     check_not_computed(run_folder)

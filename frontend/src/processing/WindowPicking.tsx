@@ -290,7 +290,7 @@ export function WindowPicking({
       );
   }
 
-  // ← and → step along the line, unless a field has the focus.
+  // ← and → step along the profile, unless a field has the focus.
   useArrowKeys((direction) => {
     if (xmidsM.length === 0) return;
     const index = xmidIndex(xmidsM, xmidM);

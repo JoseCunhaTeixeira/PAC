@@ -5,9 +5,9 @@ import { MeasureCallout } from "./Measure";
 import { useJson } from "../../kit/useJson";
 import type { SchemaPseudoSection as PseudoSection } from "../../schema";
 
-/** One mode's picked curves along the line, as Visualization and the picking page show them: its
- * head, then its pseudo-section as the line was saved, read again at each `version` (a run
- * measured, a pick saved, a job holding the run ended); `notSaved` the words for a line whose
+/** One mode's picked curves along the profile, as Visualization and the picking page show them: its
+ * head, then its pseudo-section as the profile was saved, read again at each `version` (a run
+ * measured, a pick saved, a job holding the run ended); `notSaved` the words for a profile whose
  * pseudo-sections are not saved, else the run's Measure in their place (Visualization's). */
 export function PickedSection({
   folder,

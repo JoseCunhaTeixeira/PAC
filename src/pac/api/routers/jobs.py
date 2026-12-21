@@ -1,9 +1,9 @@
 """PAC's jobs, every page's one way: each started by its kind (POST /jobs/<kind>, its body what it
 runs on, checked before it is queued: pac.api.checks), queued behind the one running, followed
 and stopped by its id. A processing job processes a profile, an inversion or a petrophysical
-inversion inverts a run's windows, a measuring measures a run again, a modeling makes a drawing's
-line, a check checks it (timed where SPECFEM2D is found) and a wavefield makes a made line's
-shot's run again for its waves."""
+inversion inverts a run's windows, a measuring measures a run again, a modeling models a drawing's
+profile, a check checks it (timed where SPECFEM2D is found) and a wavefield models a modeled
+profile's shot's run again for its waves."""
 
 from fastapi import APIRouter, HTTPException
 
@@ -15,7 +15,7 @@ from pac.api.checks import (
     check_processing,
     check_run,
     edited_folder,
-    made_line,
+    modeled_profile,
     shot_of,
 )
 from pac.api.jobs import TakesNoStop, job_manager
@@ -90,43 +90,47 @@ def start_measuring(request: MeasuringRequest) -> Job:
 
 @router.post("/jobs/modeling", status_code=202)
 def start_modeling(request: ModelingRequest) -> Job:
-    """The drawing saved as the page holds it, and its line's records made into its folder; none
-    while it places no receiver or no shot (check_placed: nothing saved), nor while a job queued
-    or running makes its line (what that Make asked is what it makes)."""
+    """The drawing saved as the page holds it, and its profile's records modeled into its folder;
+    none while it places no receiver or no shot (check_placed: nothing saved), nor while a job
+    queued or running models its profile (what that Model asked is what it models)."""
     folder = edited_folder(request.name, request)
-    check_placed(request.line)
+    check_placed(request.profile)
     check_no_job(
         f"Drawing {request.name}",
         lambda job: job.kind == "modeling" and job.target == request.name,
         "model it again",
     )
     check_no_paco_job(f"Profile {request.name}", request.name, then="model it again")
-    answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
+    answered(
+        lambda: save(folder, request.drawing, request.profile, request.shot), refused_status=422
+    )
     return job_manager.submit_modeling(request.name, request.workers)
 
 
 @router.post("/jobs/check", status_code=202)
 def start_check(request: ModelingRequest) -> Job:
-    """The drawing saved as the page holds it, as a making saves it, and its line checked on the
-    cores asked (its runs meshed and checked, then, where SPECFEM2D is found as /machine says, each
-    round's layout tried, the drawing as it saved it: run_check); none while it places no receiver
-    or no shot (check_placed: nothing saved), nor while a job queued or running makes or checks
-    its line (the save waits for the making as the save route's does)."""
+    """The drawing saved as the page holds it, as a modeling saves it, and its profile checked on
+    the cores asked (its runs meshed and checked, then, where SPECFEM2D is found as /machine says,
+    each round's layout tried, the drawing as it saved it: run_check); none while it places no
+    receiver or no shot (check_placed: nothing saved), nor while a job queued or running models or
+    checks its profile (the save waits for the modeling as the save route's does)."""
     folder = edited_folder(request.name, request)
-    check_placed(request.line)
+    check_placed(request.profile)
     check_no_job(
         f"Drawing {request.name}",
         lambda job: job.kind in ("modeling", "check") and job.target == request.name,
         "check it again",
     )
-    answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
+    answered(
+        lambda: save(folder, request.drawing, request.profile, request.shot), refused_status=422
+    )
     timed = machine().specfem2d is not None
     return job_manager.submit_check(request.name, request.workers, saved_bytes(folder), timed)
 
 
 @router.post("/jobs/wavefield", status_code=202)
 def start_wavefield(request: WavefieldRequest) -> Job:
-    """The run of the made line's shot (one of the shots the line drew) made again for its
-    waves."""
-    shot_of(made_line(request.drawing)[1], request.record)
+    """The run of the modeled profile's shot (one of the shots the profile drew) modeled again for
+    its waves."""
+    shot_of(modeled_profile(request.drawing)[1], request.record)
     return job_manager.submit_wavefield(request.drawing, request.record)

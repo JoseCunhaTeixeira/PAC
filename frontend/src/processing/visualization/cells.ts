@@ -1,11 +1,11 @@
 import type { SchemaCell as Cell } from "../../schema";
 
-// Moving along a stage's units: the one before and after the selected, every unit of the line,
+// Moving along a stage's units: the one before and after the selected, every unit of the profile,
 // an arrow's click or ← and → away.
 
-/** The cells before and after `key` along the line. */
+/** The cells before and after `key` along the profile. */
 export function neighbours(cells: Cell[], key: string | null): { before: Cell | null; after: Cell | null } {
-  // Every position along the line, whatever its state; records without a shot (a passive line)
+  // Every position along the profile, whatever its state; records without a shot (a passive profile)
   // in their order.
   const placed = cells.some((cell) => cell.x_m !== null)
     ? cells.filter((cell) => cell.x_m !== null).sort((a, b) => (a.x_m ?? 0) - (b.x_m ?? 0))
@@ -15,7 +15,7 @@ export function neighbours(cells: Cell[], key: string | null): { before: Cell | 
   return { before: placed[index - 1] ?? null, after: placed[index + 1] ?? null };
 }
 
-/** The cell a click on a line's plot at `position` selects: the nearest holding a result (a
+/** The cell a click on a profile's plot at `position` selects: the nearest holding a result (a
  * smoothed section's columns fall between windows), the nearest of all when none does. */
 export function nearestCell(cells: Cell[], positionM: number): Cell | null {
   const placed = cells.filter((cell): cell is Cell & { x_m: number } => cell.x_m !== null);

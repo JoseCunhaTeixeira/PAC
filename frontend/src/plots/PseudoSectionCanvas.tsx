@@ -18,7 +18,7 @@ const BASE_W = 820; // the drawing's width until its card is measured
 const PHASE_VELOCITY_AXIS = "Phase velocity (m/s)";
 
 /** A mode's pseudo-section's head, alike on every page: its name (rayleigh_0, rayleigh_1…: PAC's
- * lines are of Rayleigh waves), and on how many of the positions it is drawn. */
+ * profiles are of Rayleigh waves), and on how many of the positions it is drawn. */
 export function ModeHead({
   mode,
   count,

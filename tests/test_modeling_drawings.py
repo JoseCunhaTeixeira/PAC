@@ -1,9 +1,9 @@
-"""A drawing's folder (pac.io.drawings): begun blank (one half-space, no line placed) or from a
-line's, a grid's or a section's file (the drawings a line begins from: blank, framed, from_layers,
-over_ground, from_drawing), saved as its drawing with its line's file and its shot's mesh (none
-while its line waits for its receivers or a shot), opened again (its wavelet's file named from
-the folder; a line placing receivers or shots below the surface refused); its shot's mesh following
-what is drawn; its line made on the drawn ground."""
+"""A drawing's folder (pac.io.drawings): begun blank (one half-space, no profile placed) or from a
+profile's, a grid's or a section's file (the drawings a profile begins from: blank, framed,
+from_layers, over_ground, from_drawing), saved as its drawing with its profile's file and its shot's
+mesh (none while its profile waits for its receivers or a shot), opened again (its wavelet's file
+named from the folder; a profile placing receivers or shots below the surface refused); its shot's
+mesh following what is drawn; its profile modeled on the drawn ground."""
 
 import shutil
 from pathlib import Path
@@ -22,7 +22,7 @@ from sigpipe.algorithms.grounds.drawing.picture import (
 )
 from sigpipe.algorithms.grounds.drawing.regions import region_indices
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.applications.line.modeling import (
+from sigpipe.applications.profile.modeling import (
     DESCRIPTION_FILE,
     ChangingGround,
     ColumnGround,
@@ -31,7 +31,7 @@ from sigpipe.applications.line.modeling import (
     Shots,
     ShotSource,
     described_ground,
-    model_line,
+    model_profile,
     read_description,
     receiver_positions_m,
     shot_positions_m,
@@ -46,7 +46,7 @@ from sigpipe.objects.grounds.drawing import (
     Interface,
     Outline,
 )
-from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, SectionFile
+from sigpipe.objects.grounds.ground import GridFile, LateralChange, ProfileGround, SectionFile
 from sigpipe.objects.grounds.velocity_model import (
     Elastic,
     VelocityGrid,
@@ -69,7 +69,7 @@ from pac.io.drawings import (
     over_section,
     save,
 )
-from pac.presets import new_line
+from pac.presets import new_profile
 
 from .modeling import WAVELET_TEXT, layered, layers_of
 
@@ -80,15 +80,15 @@ LAYERS = layered(
     densities_kg_per_m3=(1_800.0, 1_900.0, 2_000.0),
 )
 # Twelve receivers 1 m apart and three shots, on the drawing.
-LINE = new_line().replace(
+PROFILE = new_profile().replace(
     receivers=Receivers(count=12, spacing_m=1.0),
     shots=Shots(every=6),
     record=Recording(duration_s=0.5, sampling_frequency_hz=1_000.0, quantity="displacement"),
     source=ShotSource(wavelet=BandWavelet(min_frequency_hz=10.0, max_frequency_hz=40.0)),
     seed=3,
 )
-# The line before anything is placed: no receiver, no shot.
-WAITING = LINE.replace(receivers=None, shots=Shots(positions_m=()))
+# The profile before anything is placed: no receiver, no shot.
+WAITING = PROFILE.replace(receivers=None, shots=Shots(positions_m=()))
 LENS = Outline(
     name="lens",
     points_m=((3.0, 1.0), (8.0, 1.0), (8.0, 2.5), (3.0, 2.5)),
@@ -106,25 +106,25 @@ def _files(folder: Path) -> list[str]:
     return sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
 
 
-def test_a_new_drawing_is_one_half_space_and_no_line_placed(tmp_path: Path) -> None:
-    drawn, line = begin(tmp_path / "new", None)
+def test_a_new_drawing_is_one_half_space_and_no_profile_placed(tmp_path: Path) -> None:
+    drawn, profile = begin(tmp_path / "new", None)
 
-    assert drawn == blank() and framed(line) == drawn  # nothing placed to frame
+    assert drawn == blank() and framed(profile) == drawn  # nothing placed to frame
     # On sigpipe's cells, which the page does not show: the mesh follows the interfaces.
     assert (drawn.span_m, drawn.depth_m, drawn.cell_m) == ((0.0, 100.0), 25.0, DRAWING_CELL_M)
     assert drawn.interfaces == () and drawn.shapes == () and drawn.background is None
     assert [(layer.name, layer.material) for layer in drawn.layers] == [
         ("half-space", BLANK_GROUND)
     ]
-    assert line.receivers is None and shot_positions_m(line) == ()
+    assert profile.receivers is None and shot_positions_m(profile) == ()
 
 
-def test_a_line_begun_from_a_column_draws_its_bases_as_interfaces(tmp_path: Path) -> None:
-    save_yaml(LINE.replace(ground=ColumnGround(column=LAYERS)), tmp_path / "layers.yaml")
+def test_a_profile_begun_from_a_column_draws_its_bases_as_interfaces(tmp_path: Path) -> None:
+    save_yaml(PROFILE.replace(ground=ColumnGround(column=LAYERS)), tmp_path / "layers.yaml")
 
-    drawn, line = begin(tmp_path / "a", tmp_path / "layers.yaml")
+    drawn, profile = begin(tmp_path / "a", tmp_path / "layers.yaml")
 
-    assert line == LINE and drawn == from_layers(LAYERS, LINE)
+    assert profile == PROFILE and drawn == from_layers(LAYERS, PROFILE)
     start_m, end_m = drawn.span_m
     assert [interface.points_m for interface in drawn.interfaces] == [
         ((start_m, 2.0), (end_m, 2.0)),
@@ -143,32 +143,32 @@ def test_a_line_begun_from_a_column_draws_its_bases_as_interfaces(tmp_path: Path
             (450.0, 900.0, 2_000.0),
         )
     ]
-    # Around the line (its receivers and shots and a tenth of its 11 m past them, on sigpipe's
+    # Around the profile (its receivers and shots and a tenth of its 11 m past them, on sigpipe's
     # cells), as deep as 1.5 times its deepest base (more than half its length).
-    shots_m = shot_positions_m(LINE)
+    shots_m = shot_positions_m(PROFILE)
     assert (start_m, end_m) == pytest.approx((min(shots_m) - 1.1, max(shots_m) + 1.1))
     assert drawn.cell_m == DRAWING_CELL_M and drawn.depth_m == pytest.approx(1.5 * 5.5)
 
 
 def test_a_drawing_without_receivers_saves_without_a_mesh(tmp_path: Path) -> None:
     folder = tmp_path / "drawing"
-    save(folder, from_layers(LAYERS, LINE), LINE, 0)
+    save(folder, from_layers(LAYERS, PROFILE), PROFILE, 0)
     assert (folder / SHOT_MESH_FOLDER).is_dir()
 
     save(folder, blank(), WAITING, 0)
 
     assert _files(folder) == sorted([DRAWING_FILE, DESCRIPTION_FILE])  # the old mesh gone
     assert begin(folder, None) == (blank(), WAITING)
-    save(folder, blank(), WAITING.replace(receivers=LINE.receivers), 0)  # no shot yet
+    save(folder, blank(), WAITING.replace(receivers=PROFILE.receivers), 0)  # no shot yet
     assert _files(folder) == sorted([DRAWING_FILE, DESCRIPTION_FILE])
 
 
 def test_a_saved_folder_opens_as_it_was(tmp_path: Path) -> None:
     folder = tmp_path / "drawing"
-    drawn = from_layers(LAYERS, LINE).replace(shapes=(LENS,))
-    save(folder, drawn, LINE, 1)
-    assert begin(folder, None) == (drawn, LINE)
-    # The drawing and its line on it: the drawing is the line's ground, no grid beside them.
+    drawn = from_layers(LAYERS, PROFILE).replace(shapes=(LENS,))
+    save(folder, drawn, PROFILE, 1)
+    assert begin(folder, None) == (drawn, PROFILE)
+    # The drawing and its profile on it: the drawing is the profile's ground, no grid beside them.
     kept = {name for name in _files(folder) if not name.startswith(f"{SHOT_MESH_FOLDER}/")}
     assert kept == {DRAWING_FILE, DESCRIPTION_FILE}
     assert read_description(folder / DESCRIPTION_FILE).ground == DrawingFile(
@@ -178,7 +178,7 @@ def test_a_saved_folder_opens_as_it_was(tmp_path: Path) -> None:
     assert {
         f"{SHOT_MESH_FOLDER}/shot2/DATA/{name}" for name in ("mesh_file", "proc000000_vs.bin")
     } <= set(_files(folder))
-    save(folder, drawn, LINE, 0)  # its own files replaced: one shot's mesh
+    save(folder, drawn, PROFILE, 0)  # its own files replaced: one shot's mesh
     assert {name.split("/")[1] for name in _files(folder) if name.startswith(SHOT_MESH_FOLDER)} == {
         "shot1"
     }
@@ -188,10 +188,10 @@ def test_a_save_failing_midway_leaves_the_drawing_as_it_was(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The profile file failing to be written, after the drawing's and before the mesh's: the
-    # drawing, its line and its shot's mesh stay those saved before, none of them half written.
+    # drawing, its profile and its shot's mesh stay those saved before, none of them half written.
     folder = tmp_path / "drawing"
-    layers = from_layers(LAYERS, LINE)
-    save(folder, layers, LINE, 1)
+    layers = from_layers(LAYERS, PROFILE)
+    save(folder, layers, PROFILE, 1)
     before = {name: (folder / name).read_bytes() for name in _files(folder)}
 
     def failing(*_: object) -> None:
@@ -199,7 +199,7 @@ def test_a_save_failing_midway_leaves_the_drawing_as_it_was(
 
     monkeypatch.setattr("pac.io.drawings.save_yaml", failing)
     with pytest.raises(OSError, match="No space left"):
-        save(folder, layers.replace(shapes=(LENS,)), LINE, 0)
+        save(folder, layers.replace(shapes=(LENS,)), PROFILE, 0)
     assert {name: (folder / name).read_bytes() for name in _files(folder)} == before
 
 
@@ -207,31 +207,31 @@ def test_a_drawings_shots_by_hand_and_wavelets_file_are_saved_and_opened_again(
     tmp_path: Path,
 ) -> None:
     # Three shots placed by hand, the second at a receiver (meshed and recorded: only the one at
-    # the shot's point is left out); the wavelet a file beside the drawing, which its line names
+    # the shot's point is left out); the wavelet a file beside the drawing, which its profile names
     # by its name.
     folder = tmp_path / "drawing"
     folder.mkdir()
     (folder / "wavelet.txt").write_text(WAVELET_TEXT, encoding="utf-8")
-    line = LINE.replace(
+    profile = PROFILE.replace(
         shots=Shots(positions_m=(-1.0, 6.0, 12.5)),
         source=ShotSource(wavelet=FileWavelet(path=Path("wavelet.txt"))),
     )
-    drawn = from_layers(LAYERS, line)
+    drawn = from_layers(LAYERS, profile)
 
-    save(folder, drawn, line, 1)
+    save(folder, drawn, profile, 1)
 
     opened_drawing, opened = begin(folder, None)
     assert opened_drawing == drawn
     assert opened.shots.positions_m == (-1.0, 6.0, 12.5)
     wavelet = opened.source.wavelet
     assert isinstance(wavelet, FileWavelet) and wavelet.path == Path("wavelet.txt")
-    assert opened.replace(source=LINE.source) == line.replace(source=LINE.source)
+    assert opened.replace(source=PROFILE.source) == profile.replace(source=PROFILE.source)
 
 
-def test_a_line_giving_receivers_or_shots_depths_is_refused_at_its_opening(
+def test_a_profile_giving_receivers_or_shots_depths_is_refused_at_its_opening(
     tmp_path: Path,
 ) -> None:
-    # PAC places receivers and shots on the surface (sigpipe at any depth): a line written by
+    # PAC places receivers and shots on the surface (sigpipe at any depth): a profile written by
     # code giving them depths, even of 0, opens refused, and no drawing begins from its file.
     for placed in (
         {"receivers": Receivers(count=12, spacing_m=1.0, depths_m=(0.0,) * 11 + (1.5,))},
@@ -240,8 +240,8 @@ def test_a_line_giving_receivers_or_shots_depths_is_refused_at_its_opening(
         folder = tmp_path / "drawing"
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-        line = LINE.replace(**placed)
-        save(folder, from_layers(LAYERS, line), line, 0)
+        profile = PROFILE.replace(**placed)
+        save(folder, from_layers(LAYERS, profile), profile, 0)
         with pytest.raises(ValueError, match="on the surface"):
             begin(folder, None)
         with pytest.raises(ValueError, match="on the surface"):
@@ -249,21 +249,21 @@ def test_a_line_giving_receivers_or_shots_depths_is_refused_at_its_opening(
         assert not (tmp_path / "new").exists()
 
 
-def test_a_drawing_begun_from_a_line_names_its_wavelets_file_from_its_folder(
+def test_a_drawing_begun_from_a_profile_names_its_wavelets_file_from_its_folder(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "pulse.txt").write_text(WAVELET_TEXT, encoding="utf-8")
-    given = LINE.replace(
+    given = PROFILE.replace(
         ground=ColumnGround(column=LAYERS),
         source=ShotSource(wavelet=FileWavelet(path=Path("pulse.txt"))),
     )
     save_yaml(given, tmp_path / "layers.yaml")
 
-    drawn, line = begin(tmp_path / "in" / "b", tmp_path / "layers.yaml")
+    drawn, profile = begin(tmp_path / "in" / "b", tmp_path / "layers.yaml")
 
-    wavelet = line.source.wavelet
+    wavelet = profile.source.wavelet
     assert isinstance(wavelet, FileWavelet) and wavelet.path == Path("../../pulse.txt")
-    save(tmp_path / "in" / "b", drawn, line, 0)  # its mesh made for the file's band
+    save(tmp_path / "in" / "b", drawn, profile, 0)  # its mesh made for the file's band
     saved = read_description(tmp_path / "in" / "b" / DESCRIPTION_FILE).source.wavelet
     assert isinstance(saved, FileWavelet) and saved.path.resolve() == tmp_path / "pulse.txt"
 
@@ -273,7 +273,7 @@ def test_a_saved_drawings_shot_mesh_follows_what_is_drawn(
 ) -> None:
     # Its first interface slopes, a triangle lies in the layer below: no cell's edge follows
     # either, and an element of the mesh lies across neither.
-    layers = from_layers(LAYERS, LINE)
+    layers = from_layers(LAYERS, PROFILE)
     sloping = Interface(points_m=((0.0, 1.1), (11.0, 2.7)))
     drawn = layers.replace(interfaces=(sloping, *layers.interfaces[1:]), shapes=(TRIANGLE,))
     meshes: list[Mesh] = []
@@ -283,13 +283,13 @@ def test_a_saved_drawings_shot_mesh_follows_what_is_drawn(
         return runs.mesh_files(mesh)
 
     monkeypatch.setattr("pac.io.drawings.mesh_files", kept)
-    save(tmp_path, drawn, LINE, 1)
+    save(tmp_path, drawn, PROFILE, 1)
 
     (mesh,) = meshes
     # The GLL points inside each element (the outer ones lie on its edges, on a drawn boundary
     # where one passes), the mesh's x measured from its shot.
     points_m = gll_points(mesh)[:, 1:-1, 1:-1].reshape(len(mesh.element_nodes), -1, 2)
-    points_m += np.array([shot_positions_m(LINE)[1], 0.0])
+    points_m += np.array([shot_positions_m(PROFILE)[1], 0.0])
     regions = region_indices(drawn_ground(drawn, tmp_path), points_m.reshape(-1, 2))
     regions = regions.reshape(points_m.shape[:2])
     across = np.flatnonzero((regions != regions[:, :1]).any(axis=1))
@@ -297,16 +297,16 @@ def test_a_saved_drawings_shot_mesh_follows_what_is_drawn(
     assert set(range(4)) <= set(np.unique(regions).tolist())  # each layer and shape holds some
 
 
-def test_a_saved_line_makes_its_line_on_the_drawn_ground(
+def test_a_saved_profile_is_modeled_on_the_drawn_ground(
     tmp_path: Path, specfem_runs: list[runs.Run]
 ) -> None:
-    drawn = from_layers(LAYERS, LINE)
-    save(tmp_path, drawn, LINE, 0)
+    drawn = from_layers(LAYERS, PROFILE)
+    save(tmp_path, drawn, PROFILE, 0)
     description = read_description(tmp_path / DESCRIPTION_FILE)
 
-    line = model_line(description, workers=1)
+    profile = model_profile(description, workers=1)
 
-    assert len(line.records) == 3 and specfem_runs
+    assert len(profile.records) == 3 and specfem_runs
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround) and ground.drawing == drawn
     for x in receiver_positions_m(description.receivers):
@@ -321,29 +321,29 @@ def test_nothing_is_written_where_a_cell_is_empty(tmp_path: Path) -> None:
     # A grid whose ground lies 1 m under the drawing's top: the cells over it hold nothing.
     low = LAYERS.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=-1.0))
     ground_grid(low, np.arange(-30.0, 31.0), 0.25, 20.0).save(tmp_path / "low.hdf5")
-    drawn = over_ground(GridFile(path=tmp_path / "low.hdf5"), tmp_path / "drawing", LINE)
+    drawn = over_ground(GridFile(path=tmp_path / "low.hdf5"), tmp_path / "drawing", PROFILE)
     with pytest.raises(ValueError, match="grid cells have no ground"):
-        save(tmp_path / "drawing", drawn, LINE, 0)
+        save(tmp_path / "drawing", drawn, PROFILE, 0)
     assert not (tmp_path / "drawing").exists()
 
 
-def test_a_start_is_read_from_a_line_a_grid_or_a_section(tmp_path: Path) -> None:
-    save_yaml(LINE.replace(ground=ColumnGround(column=LAYERS)), tmp_path / "layers.yaml")
-    drawn, line = begin(tmp_path / "a", tmp_path / "layers.yaml")
-    assert (drawn, line) == (from_layers(LAYERS, LINE), LINE)
+def test_a_start_is_read_from_a_profile_a_grid_or_a_section(tmp_path: Path) -> None:
+    save_yaml(PROFILE.replace(ground=ColumnGround(column=LAYERS)), tmp_path / "layers.yaml")
+    drawn, profile = begin(tmp_path / "a", tmp_path / "layers.yaml")
+    assert (drawn, profile) == (from_layers(LAYERS, PROFILE), PROFILE)
 
     ground_grid(LAYERS, np.arange(-30.0, 31.0), 0.5, 20.0).save(tmp_path / "ground.hdf5")
-    drawn, line = begin(tmp_path / "b", tmp_path / "ground.hdf5")
-    assert drawn.background == GridFile(path=Path("../ground.hdf5")) and line == new_line()
+    drawn, profile = begin(tmp_path / "b", tmp_path / "ground.hdf5")
+    assert drawn.background == GridFile(path=Path("../ground.hdf5")) and profile == new_profile()
     assert drawn.interfaces == () and drawn.layers == ()
     # Nothing placed: the grid's own span and depth.
     assert drawn.span_m == (-30.0, 30.0) and drawn.depth_m == pytest.approx(20.0)
     ground = background_ground(drawn, tmp_path / "b")
     assert not np.isnan(painted(drawn, background_cells(drawn, ground))).any()
 
-    save_yaml(LINE.replace(ground=GridFile(path=Path("ground.hdf5"))), tmp_path / "grid.yaml")
-    drawn, line = begin(tmp_path / "c", tmp_path / "grid.yaml")
-    assert drawn.background == GridFile(path=Path("../ground.hdf5")) and line == LINE
+    save_yaml(PROFILE.replace(ground=GridFile(path=Path("ground.hdf5"))), tmp_path / "grid.yaml")
+    drawn, profile = begin(tmp_path / "c", tmp_path / "grid.yaml")
+    assert drawn.background == GridFile(path=Path("../ground.hdf5")) and profile == PROFILE
 
     columns = VelocitySection(models=(LAYERS.column(-5.0), LAYERS.column(40.0)))
     columns.save(tmp_path / "section.json")
@@ -352,18 +352,18 @@ def test_a_start_is_read_from_a_line_a_grid_or_a_section(tmp_path: Path) -> None
     assert drawn.span_m == (-5.0, 40.0) and drawn.depth_m == pytest.approx(1.5 * 5.5)
 
 
-def test_a_drawing_over_a_ground_file_holds_its_span_and_the_lines(tmp_path: Path) -> None:
+def test_a_drawing_over_a_ground_file_holds_its_span_and_the_profiles(tmp_path: Path) -> None:
     grid = ground_grid(LAYERS, np.arange(5.0, 41.0), 0.25, 8.0)
     grid.save(tmp_path / "ground.hdf5")
 
-    over = over_ground(GridFile(path=tmp_path / "ground.hdf5"), tmp_path, LINE)
+    over = over_ground(GridFile(path=tmp_path / "ground.hdf5"), tmp_path, PROFILE)
 
     assert over.background == GridFile(path=Path("ground.hdf5"))
     assert over.interfaces == () and over.layers == ()
-    # The grid's span and the line's frame, as deep as the grid at least.
-    line_start_m, _ = framed(LINE).span_m
-    assert over.span_m == (line_start_m, 40.0) and over.depth_m >= 8.0
-    assert over.cell_m == framed(LINE).cell_m
+    # The grid's span and the profile's frame, as deep as the grid at least.
+    profile_start_m, _ = framed(PROFILE).span_m
+    assert over.span_m == (profile_start_m, 40.0) and over.depth_m >= 8.0
+    assert over.cell_m == framed(PROFILE).cell_m
     cells = painted(over, background_cells(over, background_ground(over, tmp_path)))
     assert not np.isnan(cells).any()
 
@@ -375,7 +375,7 @@ def test_a_drawing_begun_from_a_drawings_file_names_its_background_from_its_own_
     # from in/b/, the rest as drawn; a drawing without a background as it is.
     ground_grid(LAYERS, np.arange(-10.0, 41.0), 0.25, 8.0).save(tmp_path / "ground.hdf5")
     (tmp_path / "a").mkdir()
-    drawing = over_ground(GridFile(path=tmp_path / "ground.hdf5"), tmp_path / "a", LINE)
+    drawing = over_ground(GridFile(path=tmp_path / "ground.hdf5"), tmp_path / "a", PROFILE)
     drawing.save(tmp_path / "a" / "drawing.json")
     folder = tmp_path / "in" / "b"
     folder.mkdir(parents=True)
@@ -391,30 +391,30 @@ def test_a_drawing_begun_from_a_drawings_file_names_its_background_from_its_own_
     assert from_drawing(DrawingFile(path=tmp_path / "a" / "blank.json"), folder) == blank()
 
 
-def test_a_line_on_a_drawing_begins_a_copy_of_the_drawing(tmp_path: Path) -> None:
-    # A drawing over a grid, saved, its line's file a start in another folder: the drawing as it is,
-    # its background still the grid it lay over.
+def test_a_profile_on_a_drawing_begins_a_copy_of_the_drawing(tmp_path: Path) -> None:
+    # A drawing over a grid, saved, its profile's file a start in another folder: the drawing as it
+    # is, its background still the grid it lay over.
     ground_grid(LAYERS, np.arange(-30.0, 31.0), 0.5, 20.0).save(tmp_path / "ground.hdf5")
     over_grid, _ = begin(tmp_path / "a", tmp_path / "ground.hdf5")
     drawn = over_grid.replace(shapes=(LENS,))
-    save(tmp_path / "a", drawn, LINE, 0)
+    save(tmp_path / "a", drawn, PROFILE, 0)
 
-    copied, line = begin(tmp_path / "in" / "b", tmp_path / "a" / DESCRIPTION_FILE)
+    copied, profile = begin(tmp_path / "in" / "b", tmp_path / "a" / DESCRIPTION_FILE)
 
     assert copied.model_dump(exclude={"background"}) == drawn.model_dump(exclude={"background"})
     assert copied.background == GridFile(path=Path("../../ground.hdf5"))
-    assert line == LINE
+    assert profile == PROFILE
     ground = background_ground(copied, tmp_path / "in" / "b")
     assert not np.isnan(painted(copied, background_cells(copied, ground))).any()
 
 
-# The drawings a line begins from: around 24 receivers a metre apart from 0.
+# The drawings a profile begins from: around 24 receivers a metre apart from 0.
 RECEIVERS = Receivers(count=24, spacing_m=1.0)
 
 
-def test_a_drawing_framed_around_a_line_fills_every_cell(tmp_path: Path) -> None:
-    line = LINE.replace(receivers=RECEIVERS, shots=Shots(positions_m=(-6.0, 5.0, 12.0, 29.0)))
-    drawn = framed(line)
+def test_a_drawing_framed_around_a_profile_fills_every_cell(tmp_path: Path) -> None:
+    profile = PROFILE.replace(receivers=RECEIVERS, shots=Shots(positions_m=(-6.0, 5.0, 12.0, 29.0)))
+    drawn = framed(profile)
     grid = drawn_ground(drawn, tmp_path).grid
     assert not np.isnan(grid.shear_velocities_m_per_s).any() and len(drawn.layers) == 1
     assert drawn.span_m == pytest.approx((-6.0 - 2.3, 29.0 + 2.3))
@@ -422,8 +422,8 @@ def test_a_drawing_framed_around_a_line_fills_every_cell(tmp_path: Path) -> None
 
 
 def test_layers_drawn_give_their_columns(tmp_path: Path) -> None:
-    line = LINE.replace(receivers=RECEIVERS, shots=Shots(positions_m=(-5.0, 28.0)))
-    drawn = from_layers(LAYERS, line)
+    profile = PROFILE.replace(receivers=RECEIVERS, shots=Shots(positions_m=(-5.0, 28.0)))
+    drawn = from_layers(LAYERS, profile)
     positions_m, _ = axes(drawn)
     grid = drawn_ground(drawn, tmp_path).grid
     truth = ground_grid(LAYERS, positions_m, drawn.cell_m[1], drawn.depth_m)
@@ -438,20 +438,20 @@ def test_layers_drawn_give_their_columns(tmp_path: Path) -> None:
 
 def test_a_half_space_alone_is_drawn_down_to_the_bottom() -> None:
     half_space = layered((1_000.0,), (300.0,), (600.0,), (1_900.0,))
-    line = LINE.replace(receivers=RECEIVERS, shots=Shots(positions_m=(-5.0, 28.0)))
-    drawn = from_layers(half_space, line)
+    profile = PROFILE.replace(receivers=RECEIVERS, shots=Shots(positions_m=(-5.0, 28.0)))
+    drawn = from_layers(half_space, profile)
     assert [layer.name for layer in drawn.layers] == ["half-space"] and drawn.interfaces == ()
-    assert drawn.depth_m == framed(line).depth_m
+    assert drawn.depth_m == framed(profile).depth_m
 
 
 def test_layers_without_densities_are_not_drawn() -> None:
     with pytest.raises(ValueError, match="no densities"):
-        from_layers(LAYERS.replace(densities_kg_per_m3=None), LINE)
+        from_layers(LAYERS.replace(densities_kg_per_m3=None), PROFILE)
 
 
 def test_a_changing_ground_and_an_occupied_folder_are_refused(tmp_path: Path) -> None:
     changing = ChangingGround(
-        ground=LineGround(
+        ground=ProfileGround(
             change=LateralChange.FAULT,
             left=LAYERS,
             right=LAYERS,
@@ -459,7 +459,7 @@ def test_a_changing_ground_and_an_occupied_folder_are_refused(tmp_path: Path) ->
             change_end_m=6.0,
         )
     )
-    save_yaml(LINE.replace(ground=changing), tmp_path / "changing.yaml")
+    save_yaml(PROFILE.replace(ground=changing), tmp_path / "changing.yaml")
     with pytest.raises(
         ValueError, match=r"holds a ground that changes .*Begin from a grid or section file"
     ):
@@ -468,7 +468,7 @@ def test_a_changing_ground_and_an_occupied_folder_are_refused(tmp_path: Path) ->
     (tmp_path / "b" / "notes.txt").write_text("mine")
     with pytest.raises(ValueError, match="already has files"):
         begin(tmp_path / "b", None)
-    save(tmp_path / "c", blank(), LINE, 0)
+    save(tmp_path / "c", blank(), PROFILE, 0)
     with pytest.raises(ValueError, match="already holds a drawing"):
         begin(tmp_path / "c", tmp_path / "changing.yaml")
     with pytest.raises(ValueError, match=r"\.yaml.*\.hdf5.*\.json"):
@@ -495,12 +495,12 @@ def test_a_drawing_over_a_section_not_level_has_its_surface_along_the_ground(
         compressional_velocities_m_per_s=(1.77 * shear_velocities_m_per_s).astype(np.float32),
         densities_kg_per_m3=np.where(under, 1_900.0, np.nan).astype(np.float32),
     )
-    line = new_line().replace(
+    profile = new_profile().replace(
         receivers=Receivers(positions_m=tuple(float(x) for x in range(0, 21, 2))),
         shots=Shots(positions_m=(-1.0, 21.0)),
     )
 
-    drawn = over_section(grid, tmp_path / "drawing", line)
+    drawn = over_section(grid, tmp_path / "drawing", profile)
 
     # Its top the highest ground, its surface 0, 2 and 3 m under it, straight between the
     # columns as the grid's ground is.
@@ -541,7 +541,7 @@ def test_a_drawing_over_a_section_has_a_surface_point_where_its_ground_bends_alo
     # One slope to 15 m, a steeper one after (a smoothed section's columns between two windows on
     # the straight line between them): a point a corner, each a point the shots' meshes keep.
     grid = _section_on(np.array([210.0, 209.0, 208.0, 207.0, 205.0]))
-    drawn = over_section(grid, tmp_path / "d", new_line())
+    drawn = over_section(grid, tmp_path / "d", new_profile())
     assert drawn.surface is not None
     np.testing.assert_allclose(drawn.surface.points_m, [(0.0, 0.0), (15.0, 3.0), (20.0, 5.0)])
 
@@ -549,7 +549,7 @@ def test_a_drawing_over_a_section_has_a_surface_point_where_its_ground_bends_alo
 def test_a_drawing_over_a_section_level_within_the_margin_is_level(tmp_path: Path) -> None:
     # Grounds a fraction of a micrometre apart: level, its ground saved at the top, no cell empty.
     folder = tmp_path / "d"
-    drawn = over_section(_section_on(np.array([210.0, 210.0 - 5e-8, 210.0])), folder, new_line())
+    drawn = over_section(_section_on(np.array([210.0, 210.0 - 5e-8, 210.0])), folder, new_profile())
     assert drawn.surface is None
     saved = VelocityGrid.load(folder / SECTION_GRID_FILE)
     np.testing.assert_array_equal(saved.ground_elevations_m, [0.0, 0.0, 0.0])

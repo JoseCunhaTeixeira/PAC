@@ -35,7 +35,7 @@ export function PastModel({
   /** Where the run computes the ground past the model. */
   pastM: PastModelM;
   drawing: Drawing;
-  /** The model's picture in its view (madeLine's pictured): its end cells carried. */
+  /** The model's picture in its view (modeledProfile's pictured): its end cells carried. */
   shown: ShownPicture;
   /** The surface as drawn (null: none, the section's top). */
   surfaceM: number[][] | null;

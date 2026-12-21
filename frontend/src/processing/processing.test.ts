@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bandOf, formStages, mutingStages, processingOf, sentStages, stageOf, stagesOf, stepOf, windowingOf, type Step } from "./processing";
-import type { SchemaLineProcessing as LineProcessing, SchemaPreset as Preset } from "../schema";
+import type { SchemaProfileProcessing as ProfileProcessing, SchemaPreset as Preset } from "../schema";
 
 // GET /presets/{mode}, as sigpipe answers it: the defaults of each kind of step a form may switch
 // to (a field without a default is absent: SelectionFK's threshold), and the mode's processing.
@@ -21,7 +21,7 @@ const steps: Preset["steps"] = {
 
 const windowing = { receiver_count: 5, receiver_step: 1, min_distance_m: null, max_distance_m: null };
 // No muting, no filter in a preset's records: those are a run's own.
-const records: LineProcessing["records"] = {
+const records: ProfileProcessing["records"] = {
   steps: [{ step: "DetrendConstant" }, { step: "DetrendLinear" }, { step: "Save" }, { step: "Plot", normalize: null }],
 };
 const dispersion: Step = {

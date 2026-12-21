@@ -27,14 +27,14 @@ from paco.agent.record import ToolStep
 from paco.assistant import asking
 from paco.assistant.questions import Asked, Question, ask
 from paco.assistant.session import SESSIONS_FOLDER, AssistantSession
-from paco.assistant.session import load as load_line
-from paco.assistant.session import start as start_line
+from paco.assistant.session import load as load_session
+from paco.assistant.session import start as start_session
 from paco.assistant.sets import Picture, SetRow
 from paco.folders import RunSummary, SoilsSummary
 from paco.jobs import JOBS, Job
 from paco.llm.protocol import Reply, ToolCall
 from paco.llm.settings import Provider
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.running.tasks import Stopped
 
 from pac import agent, assistant_choices
@@ -387,7 +387,7 @@ def test_a_job_s_progress_shows_while_pacos_job_goes_alone() -> None:
     # A tool's progress, as PACo's loop reports it, while its job goes; then the job ended, the
     # model writing on.
     session._on_event("   keep: 2 of 4 windows")  # pyright: ignore[reportPrivateUsage]
-    job = Job("the next step of profile p's line", session.conversation or "", "p", "line")
+    job = Job("the next step of profile p", session.conversation or "", "p", "profile")
     JOBS.start(job, job.stop.wait)
     going = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
     job.stop.set()
@@ -408,7 +408,7 @@ def test_a_job_s_progress_shows_while_the_conversation_s_own_job_goes() -> None:
     client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Think"})
     assert model.thinking.wait(10)
     session._on_event("   keep: 2 of 4 windows")  # pyright: ignore[reportPrivateUsage]
-    other = Job("the next step of profile q's line", "another conversation", "q", "line")
+    other = Job("the next step of profile q", "another conversation", "q", "profile")
     JOBS.start(other, other.stop.wait)
 
     progress = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
@@ -423,10 +423,10 @@ def test_a_job_s_progress_shows_while_the_conversation_s_own_job_goes() -> None:
 def test_a_stop_says_what_the_pacos_job_it_stopped_kept() -> None:
     model = Thinking()
     session = agent.sessions.create(model)
-    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Compute the line."})
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Compute the profile."})
     assert model.thinking.wait(10)
     # PACo's job this answer started, its tool passing the answer's stop on (paco.jobs.wait).
-    job = Job("the next step of profile p's line", session.conversation or "", "p", "line")
+    job = Job("the next step of profile p", session.conversation or "", "p", "profile")
     signal = session._signal  # pyright: ignore[reportPrivateUsage]
     assert signal is not None
 
@@ -443,8 +443,8 @@ def test_a_stop_says_what_the_pacos_job_it_stopped_kept() -> None:
     said = [event["text"] for event in _events(session.id)["events"] if event["kind"] == "stopped"]
 
     assert said == [
-        "Stopped. The next step of profile p's line stopped before any window finished: none "
-        "kept; the line is as it was before, computed anew when asked again."
+        "Stopped. The next step of profile p stopped before any window finished: none "
+        "kept; the profile is as it was before, computed anew when asked again."
     ]
     model.done.set()
 
@@ -454,7 +454,7 @@ def test_a_stop_landing_as_pacos_job_ends_shows_the_question_it_asked() -> None:
     session = agent.sessions.create(model)
     client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Pick 0 to 20 m again."})
     assert model.thinking.wait(10)
-    job = Job("the next step of profile p's line", session.conversation or "", "p", "line")
+    job = Job("the next step of profile p", session.conversation or "", "p", "profile")
     signal = session._signal  # pyright: ignore[reportPrivateUsage]
     assert signal is not None
 
@@ -475,8 +475,7 @@ def test_a_stop_landing_as_pacos_job_ends_shows_the_question_it_asked() -> None:
         ("question", "p/assistant/question.json"),
         (
             "stopped",
-            "Stopped. The next step of profile p's line had already finished. Which windows look "
-            "right?",
+            "Stopped. The next step of profile p had already finished. Which windows look right?",
         ),
     ]
     model.done.set()
@@ -499,7 +498,7 @@ def test_pac_stopping_waits_for_each_conversations_end() -> None:
 
 def test_pac_stopping_stops_pacos_job_and_waits_for_its_end() -> None:
     # A job of PACo's going, its conversation ended long ago: it stops as soon as asked.
-    job = Job("the workflow's run of profile p", "ended-long-ago", "p", "line")
+    job = Job("the workflow's run of profile p", "ended-long-ago", "p", "profile")
     JOBS.start(job, job.stop.wait)
 
     assert agent.sessions.shut(20) == []
@@ -559,7 +558,7 @@ class NextQuestion:
 @pytest.fixture
 def next_question(monkeypatch: pytest.MonkeyPatch) -> Iterator[NextQuestion]:
     """The asking tools' sets stood in for; after the test, PACo's job ended, its conversations'
-    lines forgotten and the profiles' sessions gone."""
+    profiles forgotten and the profiles' sessions gone."""
     stand_in = NextQuestion()
     monkeypatch.setattr(asking, "next_question", stand_in)
     yield stand_in
@@ -567,7 +566,7 @@ def next_question(monkeypatch: pytest.MonkeyPatch) -> Iterator[NextQuestion]:
     if JOBS.last is not None:
         assert JOBS.last.done.wait(30)
     JOBS.last = None
-    paco_server.LINES.clear()
+    paco_server.PROFILES.clear()
     for profile in ("shots", "noise"):
         shutil.rmtree(PROCESSING_DIR / profile / SESSIONS_FOLDER, ignore_errors=True)
 
@@ -627,8 +626,8 @@ def test_a_message_while_busy_is_queued_and_no_question_shows(
 
 
 class Keeps(Says):
-    """Starts the line on "Take shots, active.", keeps the row "Row <n>: …" names (each held until
-    `released`), and says "Done." after a tool's result."""
+    """Starts the profile on "Take shots, active.", keeps the row "Row <n>: …" names (each held
+    until `released`), and says "Done." after a tool's result."""
 
     def __init__(self) -> None:
         super().__init__("Done.")
@@ -661,9 +660,9 @@ class Keeps(Says):
 
 
 def test_a_choice_s_answer_goes_with_its_turn_s_calls(next_question: NextQuestion) -> None:  # noqa: ARG001
-    # The line waits on its first question, a set of one row.
-    line = start_line("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
-    _, path = ask(line, _question(line), PROCESSING_DIR)
+    # The assistant waits on its first question, a set of one row.
+    assistant = start_session("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
+    _, path = ask(assistant, _question(assistant), PROCESSING_DIR)
     question = path.relative_to(PROCESSING_DIR).as_posix()
     model = Keeps()
     session = agent.sessions.create(model)
@@ -691,12 +690,12 @@ def test_a_choice_s_answer_goes_with_its_turn_s_calls(next_question: NextQuestio
         '-> keep({"row": 1})',
     ]
     assert body["events"][-2]["kind"] == "question"
-    kept = load_line("shots", line.id, PROCESSING_DIR).kept
+    kept = load_session("shots", assistant.id, PROCESSING_DIR).kept
     assert [one.row.label for one in kept] == ["6 receivers"]
 
 
-def _question(line: AssistantSession) -> Question:
-    """A question of `line`'s: a set of one row, pictured at two places, the second empty."""
+def _question(assistant: AssistantSession) -> Question:
+    """A question of `assistant`'s: a set of one row, pictured at two places, the second empty."""
     picture = Picture(
         file="pictures/0a1b.png",
         xmid_m=2.5,
@@ -714,7 +713,7 @@ def _question(line: AssistantSession) -> Question:
     return Question(
         number=1,
         kind="set",
-        session=f"{line.profile}/{SESSIONS_FOLDER}/{line.id}",
+        session=f"{assistant.profile}/{SESSIONS_FOLDER}/{assistant.id}",
         step="window_length",
         step_number=1,
         step_count=5,
@@ -728,9 +727,9 @@ def _question(line: AssistantSession) -> Question:
 
 
 def test_the_question_route_reads_paco_s_file(next_question: NextQuestion) -> None:  # noqa: ARG001
-    line = start_line("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
-    question = _question(line)
-    _, path = ask(line, question, PROCESSING_DIR)
+    assistant = start_session("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
+    question = _question(assistant)
+    _, path = ask(assistant, question, PROCESSING_DIR)
 
     read = client.get(f"/agent/questions/{path.relative_to(PROCESSING_DIR).as_posix()}")
 
@@ -739,8 +738,8 @@ def test_the_question_route_reads_paco_s_file(next_question: NextQuestion) -> No
     # A question of an assistant's folder alone: not its session's file, nor one not asked, nor
     # anything outside.
     for elsewhere in (
-        f"shots/{SESSIONS_FOLDER}/{line.id}/session.json",
-        f"shots/{SESSIONS_FOLDER}/{line.id}/questions/2.json",
+        f"shots/{SESSIONS_FOLDER}/{assistant.id}/session.json",
+        f"shots/{SESSIONS_FOLDER}/{assistant.id}/questions/2.json",
         "../settings/agent.json",
         "shots/questions/1.json",
     ):
@@ -750,25 +749,27 @@ def test_the_question_route_reads_paco_s_file(next_question: NextQuestion) -> No
 def test_pictures_are_served_from_the_assistant_folder_only(
     next_question: NextQuestion,  # noqa: ARG001
 ) -> None:
-    line = start_line("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
-    folder = PROCESSING_DIR / "shots" / SESSIONS_FOLDER / line.id / "pictures"
+    assistant = start_session("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
+    folder = PROCESSING_DIR / "shots" / SESSIONS_FOLDER / assistant.id / "pictures"
     folder.mkdir(parents=True)
     drawn = b"\x89PNG\r\n\x1a\n a picture"
     (folder / "0a1b.png").write_bytes(drawn)
-    # A window's of the line's run, as the picks' question draws them: by run, then window.
+    # A window's of the profile's run, as the picks' question draws them: by run, then window.
     (folder / "20261216_000000").mkdir()
     (folder / "20261216_000000" / "xmid_2.50.png").write_bytes(drawn)
     (PROCESSING_DIR / "shots" / "elsewhere.png").write_bytes(drawn)
 
     for picture in ("0a1b.png", "20261216_000000/xmid_2.50.png"):
-        served = client.get(f"/agent/pictures/shots/{SESSIONS_FOLDER}/{line.id}/pictures/{picture}")
+        served = client.get(
+            f"/agent/pictures/shots/{SESSIONS_FOLDER}/{assistant.id}/pictures/{picture}"
+        )
 
         assert (served.status_code, served.content) == (200, drawn), picture
         assert served.headers["content-type"] == "image/png"
     for elsewhere in (
         "shots/elsewhere.png",
-        f"shots/{SESSIONS_FOLDER}/{line.id}/session.json",
-        f"shots/{SESSIONS_FOLDER}/{line.id}/pictures/none.png",
+        f"shots/{SESSIONS_FOLDER}/{assistant.id}/session.json",
+        f"shots/{SESSIONS_FOLDER}/{assistant.id}/pictures/none.png",
         f"shots/{SESSIONS_FOLDER}/..%2Felsewhere.png",
     ):
         assert client.get(f"/agent/pictures/{elsewhere}").status_code == 404, elsewhere
@@ -776,11 +777,11 @@ def test_pictures_are_served_from_the_assistant_folder_only(
 
 
 def test_run_lists_ignore_the_assistant_folder(next_question: NextQuestion) -> None:  # noqa: ARG001
-    # A line's session in its profile's folder, beside its runs, with a window of a set's: no run
+    # A profile's session in its profile's folder, beside its runs, with a window of a set's: no run
     # of it, nor a folder of an earlier PAC's to convert.
     listed = client.get("/runs").json()
-    line = start_line("noise", ProcessingMode.PASSIVE, PROCESSING_DIR)
-    (PROCESSING_DIR / "noise" / SESSIONS_FOLDER / line.id / "windows" / "xmid_2.50").mkdir(
+    assistant = start_session("noise", ProcessingMode.PASSIVE, PROCESSING_DIR)
+    (PROCESSING_DIR / "noise" / SESSIONS_FOLDER / assistant.id / "windows" / "xmid_2.50").mkdir(
         parents=True
     )
 

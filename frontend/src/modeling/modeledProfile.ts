@@ -1,7 +1,7 @@
-// A made line on Modeling's Visualization (pac.api.routers.lines): what erasing it takes away. What
+// A modeled profile on Modeling's Visualization (pac.api.routers.modeled_profiles): what erasing it takes away. What
 // its section shows is shown.ts's, its shots' waves waves.ts's.
 
-/** What erasing the line shown takes away: its records and its shots' waves, its drawing staying
+/** What erasing the profile shown takes away: its records and its shots' waves, its drawing staying
  * where it has one (`drawn`); without one, its whole folder. While that is not known (null), what
  * may go at most. */
 export function erasedNote(drawn: boolean | null): string {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import css from "./index.css?raw";
-import { cellColour } from "./plots/lineDraw";
+import { cellColour } from "./plots/profileDraw";
 import { vizPalette } from "./plots/palette";
 import { canvasPalette, type Theme, withAlpha } from "./theme";
 

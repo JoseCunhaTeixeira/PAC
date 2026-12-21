@@ -51,23 +51,23 @@ it("finds the reasons at a place by its path: a layer's or a shape's by its inde
     new Refused(422, [
       { loc: ["body", "drawing", "layers", 0, "material", "elastic", "density_kg_per_m3"], msg: "Input should be greater than 0" },
       { loc: ["body", "drawing", "shapes", 0, "outline", "material", "elastic"], msg: "Value error, Vp/Vs must be above √2" },
-      { loc: ["body", "line", "specfem2d"], msg: "Value error, par_file_entries: DT is set from the time step. Remove it." },
-      { loc: ["body", "line", "specfem2d", "pml_element_count"], msg: "Input should be greater than or equal to 1" },
-      { loc: ["body", "line", "receivers", "depths_m", 10], msg: "Input should be greater than or equal to 0" },
+      { loc: ["body", "profile", "specfem2d"], msg: "Value error, par_file_entries: DT is set from the time step. Remove it." },
+      { loc: ["body", "profile", "specfem2d", "pml_element_count"], msg: "Input should be greater than or equal to 1" },
+      { loc: ["body", "profile", "receivers", "depths_m", 10], msg: "Input should be greater than or equal to 0" },
     ]),
   );
   expect(refusedAt(refusals, ["drawing", "layers", 0])).toEqual(["density_kg_per_m3: Input should be greater than 0"]);
   expect(refusedAt(refusals, ["drawing", "shapes", 0])).toEqual(["material: Vp/Vs must be above √2"]);
-  expect(refusedAt(refusals, ["line", "specfem2d", "pml_element_count"])).toEqual([
+  expect(refusedAt(refusals, ["profile", "specfem2d", "pml_element_count"])).toEqual([
     "Input should be greater than or equal to 1",
   ]);
-  expect(refusedAt(refusals, ["line", "specfem2d"])).toEqual([
+  expect(refusedAt(refusals, ["profile", "specfem2d"])).toEqual([
     "par_file_entries: DT is set from the time step. Remove it.",
     "pml_element_count: Input should be greater than or equal to 1",
   ]);
-  expect(refusedAt(refusals, ["line", "source"])).toEqual([]);
+  expect(refusedAt(refusals, ["profile", "source"])).toEqual([]);
   // A row's reasons by its index: the 10th's, not the 1st's.
-  const depths = within(refusals, ["line", "receivers", "depths_m"]);
+  const depths = within(refusals, ["profile", "receivers", "depths_m"]);
   expect(refusedAt(depths, [1])).toEqual([]);
   expect(refusedAt(depths, [10])).toEqual(["Input should be greater than or equal to 0"]);
 });
@@ -91,26 +91,26 @@ it("says each standing refusal once, at a place: the ground's at the drawing, th
   ).toEqual([
     { place: ["drawing"], reason: steep.reason },
     vp,
-    { place: ["line", "specfem2d"], reason: own.reason },
+    { place: ["profile", "specfem2d"], reason: own.reason },
     { place: ["drawing"], reason: "3 cells hold no ground." },
   ]);
 });
 
-it("leaves the receivers' refusals to the run bar while the line waits for its two receivers", () => {
-  const few = { place: ["line", "receivers"], reason: "positions_m needs at least two receivers. Got [40.0]." };
-  const quality = { place: ["line", "quality_factor"], reason: "Input should be greater than 0" };
+it("leaves the receivers' refusals to the run bar while the profile waits for its two receivers", () => {
+  const few = { place: ["profile", "receivers"], reason: "positions_m needs at least two receivers. Got [40.0]." };
+  const quality = { place: ["profile", "quality_factor"], reason: "Input should be greater than 0" };
   expect(standingRefusals({ preview: [few, quality], domain: [], empty: null, twoReceivers: false })).toEqual([quality]);
   expect(standingRefusals({ preview: [few, quality], domain: [], empty: null, twoReceivers: true })).toEqual([few, quality]);
 });
 
-it("says a refusal where its field stands: the model's above the tabs, else in the ground's, the line's or SPECFEM2D's tab", () => {
+it("says a refusal where its field stands: the model's above the tabs, else in the ground's, the profile's or SPECFEM2D's tab", () => {
   expect(shownIn(["drawing", "span_m"])).toBe("model");
   expect(shownIn(["drawing", "depth_m"])).toBe("model");
   expect(shownIn(["drawing"])).toBe("ground");
   expect(shownIn(["drawing", "layers", 0, "material"])).toBe("ground");
-  expect(shownIn(["line", "quality_factor"])).toBe("ground");
-  expect(shownIn(["line"])).toBe("line");
-  expect(shownIn(["line", "shots", "every"])).toBe("line");
-  expect(shownIn(["line", "specfem2d"])).toBe("making");
-  expect(shownIn(["line", "specfem2d", "time_step_s"])).toBe("making");
+  expect(shownIn(["profile", "quality_factor"])).toBe("ground");
+  expect(shownIn(["profile"])).toBe("profile");
+  expect(shownIn(["profile", "shots", "every"])).toBe("profile");
+  expect(shownIn(["profile", "specfem2d"])).toBe("specfem2d");
+  expect(shownIn(["profile", "specfem2d", "time_step_s"])).toBe("specfem2d");
 });

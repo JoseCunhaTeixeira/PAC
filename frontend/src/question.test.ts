@@ -10,7 +10,7 @@ describe("answerText", () => {
     expect(answerText({ kind: "invert", leftOutM: [] })).toBe("Invert, leaving none out");
   });
 
-  it("names the windows left out by their middles, in order along the line", () => {
+  it("names the windows left out by their middles, in order along the profile", () => {
     expect(answerText({ kind: "invert", leftOutM: [42, 39] })).toBe("Invert, leaving out 39 m and 42 m");
     expect(answerText({ kind: "invert", leftOutM: [45, 2.5, 39] })).toBe("Invert, leaving out 2.5 m, 39 m and 45 m");
   });
@@ -96,7 +96,7 @@ describe("noPictureTip", () => {
 });
 
 describe("loweredChip", () => {
-  it("names the set's own segment selection, the line's said on hover", () => {
+  it("names the set's own segment selection, the profile's said on hover", () => {
     const threshold = { label: "Threshold 0.1", detail: "by f-k energy", settings: { "SelectionFK.threshold": 0.1 } };
     const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
     const counts = { threshold: 0.2, failed_count: 7, window_count: 120, failed_m: [] };
@@ -108,7 +108,7 @@ describe("loweredChip", () => {
     expect(loweredChip({ row: off, ...counts }).text).toBe("Segment selection off");
   });
 
-  it("names on hover the places where the line's kept none, once known", () => {
+  it("names on hover the places where the profile's kept none, once known", () => {
     const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
     const placed = { row: off, threshold: 0.2, failed_count: 2, window_count: 24, failed_m: [4, 12.5] };
 
@@ -123,7 +123,7 @@ describe("loweredChip", () => {
     expect(loweredChip(many).tip).toBe("This set only: threshold 0.2 kept no segment in 40 of 120 windows\nAt xmid 2 m, 3 m, 4 m and 37 others");
   });
 
-  it("counts a line of one window as one", () => {
+  it("counts a profile of one window as one", () => {
     const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
     const one = { row: off, threshold: 0.2, failed_count: 1, window_count: 1, failed_m: [] };
 

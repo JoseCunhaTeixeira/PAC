@@ -4,7 +4,7 @@ import type { SchemaRunEntry as RunEntry } from "../schema";
 
 // A run whose manifest an earlier PAC wrote: listed, to convert.
 const earlier: RunEntry = {
-  folder: "line/run_0",
+  folder: "profile/run_0",
   run_id: "run_0",
   started_at: null,
   mode: null,
@@ -29,7 +29,7 @@ const run = (folder: string, started_at: string): RunEntry => ({
 describe("a run in a selector", () => {
   it("says how many windows, of how many receivers", () => {
     const label = runLabel({
-      folder: "line/run_1",
+      folder: "profile/run_1",
       run_id: "run_1",
       started_at: "2026-09-26T12:00:00Z",
       mode: "active",
@@ -45,8 +45,8 @@ describe("a run in a selector", () => {
 
   it("says a run being computed, its windows so far, and how a run ended short", () => {
     // Being computed, its run.json not yet written: its folder alone; then as it grows.
-    const starting = { ...earlier, folder: "line/20261210-030844-d5b0", window_count: 0, to_convert: false, being_computed: true };
-    expect(runLabel(starting)).toBe("line/20261210-030844-d5b0 · being computed");
+    const starting = { ...earlier, folder: "profile/20261210-030844-d5b0", window_count: 0, to_convert: false, being_computed: true };
+    expect(runLabel(starting)).toBe("profile/20261210-030844-d5b0 · being computed");
     const run = { ...earlier, started_at: "2026-09-26T12:00:00Z", window_receiver_count: 24, to_convert: false };
     expect(runLabel({ ...run, window_count: 1, being_computed: true, ended: null })).toMatch(
       /^26 Sept? 2026, \d\d:\d\d · 1 window of 24 receivers so far · being computed$/,
@@ -61,15 +61,15 @@ describe("a run in a selector", () => {
     const one = { ...earlier, started_at: "2026-09-26T12:00:05Z", window_receiver_count: 24, to_convert: false, ended: "completed" as const };
     const labels = runLabels([
       one,
-      { ...one, folder: "line/run_2", started_at: "2026-09-26T12:00:41Z" },
-      { ...one, folder: "line/run_3", started_at: "2026-09-26T12:07:00Z" },
+      { ...one, folder: "profile/run_2", started_at: "2026-09-26T12:00:41Z" },
+      { ...one, folder: "profile/run_3", started_at: "2026-09-26T12:07:00Z" },
     ]);
     expect(labels[0]).toMatch(/^26 Sept? 2026, \d\d:\d\d:05 · 3 windows of 24 receivers$/);
     expect(labels[1]).toMatch(/^26 Sept? 2026, \d\d:\d\d:41 · 3 windows of 24 receivers$/);
     expect(labels[2]).toMatch(/^26 Sept? 2026, \d\d:\d\d · 3 windows of 24 receivers$/);
   });
 
-  it("says a run the AI agent's line replaced", () => {
+  it("says a run the AI agent replaced", () => {
     const run = { ...earlier, started_at: "2026-09-26T12:00:00Z", window_receiver_count: 24, to_convert: false };
     expect(runLabel({ ...run, ended: "completed", replaced: true })).toMatch(/ · 3 windows of 24 receivers · replaced$/);
     expect(runLabel({ ...run, ended: "stopped", replaced: true })).toMatch(/ · stopped · replaced$/);
@@ -87,24 +87,24 @@ describe("a run in a selector", () => {
   });
 
   it("says a run from an earlier PAC is to convert", () => {
-    expect(runLabel(earlier)).toBe("line/run_0 · from an earlier PAC, to convert");
+    expect(runLabel(earlier)).toBe("profile/run_0 · from an earlier PAC, to convert");
   });
 
   it("chooses the newest run, a run to convert never", () => {
-    const runs = [run("line/run_1", "2026-09-26T12:00:00Z"), earlier, run("line/run_2", "2026-09-27T08:00:00Z")];
+    const runs = [run("profile/run_1", "2026-09-26T12:00:00Z"), earlier, run("profile/run_2", "2026-09-27T08:00:00Z")];
 
-    expect(newestRun([{ profile: "line", record_kind: null, runs }])?.folder).toBe("line/run_2");
-    expect(newestRun([{ profile: "line", record_kind: null, runs: [earlier] }])).toBeUndefined();
+    expect(newestRun([{ profile: "profile", record_kind: null, runs }])?.folder).toBe("profile/run_2");
+    expect(newestRun([{ profile: "profile", record_kind: null, runs: [earlier] }])).toBeUndefined();
   });
 
   it("keeps the run a page works on, listed or not (an erased one is said so), else takes the newest", () => {
     const profiles = [
-      { profile: "line", record_kind: null, runs: [run("line/run_2", "2026-09-27T08:00:00Z"), run("line/run_1", "2026-09-26T12:00:00Z")] },
+      { profile: "profile", record_kind: null, runs: [run("profile/run_2", "2026-09-27T08:00:00Z"), run("profile/run_1", "2026-09-26T12:00:00Z")] },
     ];
 
-    expect(chosenOrNewest(profiles, "line/run_1")).toBe("line/run_1");
-    expect(chosenOrNewest(profiles, "line/erased")).toBe("line/erased");
-    expect(chosenOrNewest(profiles, "")).toBe("line/run_2");
+    expect(chosenOrNewest(profiles, "profile/run_1")).toBe("profile/run_1");
+    expect(chosenOrNewest(profiles, "profile/erased")).toBe("profile/erased");
+    expect(chosenOrNewest(profiles, "")).toBe("profile/run_2");
     expect(chosenOrNewest([], "")).toBeUndefined();
   });
 

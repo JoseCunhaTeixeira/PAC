@@ -26,7 +26,7 @@ import type {
 import { AXES } from "../../plots/plotDraw";
 
 // The petrophysical stage: the selected window's card (its soil column, its fit, whether the
-// Silex model covers its curve, its measures), and along the line, the soils and N values, the
+// Silex model covers its curve, its measures), and along the profile, the soils and N values, the
 // rock physics' shear modulus and Vs, and the picked curves against the soil columns'.
 
 const at = (folder: string) => encodeURIComponent(folder);
@@ -53,7 +53,7 @@ export function PetroPanel({
   selected: string | null;
   /** The selected window's middle (m), as the run's card sends it with its key. */
   xmidM: number | null;
-  /** Bumped once the run is measured again: its card reads its report again, the line its
+  /** Bumped once the run is measured again: its card reads its report again, the profile its
    * sections and comparison. */
   measured: number;
   /** The windows holding a soil column, measured or not (the run card's count). */
@@ -66,7 +66,7 @@ export function PetroPanel({
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   // The window's curve's axis.
   const [curveAxis, setCurveAxis] = useState<CurveAxis>("frequency");
-  // Each section card's own: its sections smoothed along the line unless switched off, as the
+  // Each section card's own: its sections smoothed along the profile unless switched off, as the
   // Vs section.
   const [soilSmoothing, setSoilSmoothing] = useState(true);
   const [rockSmoothing, setRockSmoothing] = useState(true);
@@ -75,25 +75,25 @@ export function PetroPanel({
     measured,
   );
   const inverted = done > 0;
-  // The line's views take two columns at least.
-  const line = done >= 2;
+  // The profile's views take two columns at least.
+  const profileViews = done >= 2;
   const saved = useRunFigures(folder);
   const windowSaved = useRunFigures(folder, xmidM !== null ? { xmidM } : null);
-  // The line's sections and comparison as it was saved, read again once the run is measured.
+  // The profile's sections and comparison as it was saved, read again once the run is measured.
   const section = useJson<PetroGridPlot>(
-    line ? `${API}/petro_inversion/${at(folder)}/soil_section?lateral_smoothing=${soilSmoothing}` : null,
+    profileViews ? `${API}/petro_inversion/${at(folder)}/soil_section?lateral_smoothing=${soilSmoothing}` : null,
     measured,
   );
   const shearModulusLoad = useJson<RockPhysicsGrid>(
-    line ? `${API}/petro_inversion/${at(folder)}/shear_modulus_section?lateral_smoothing=${rockSmoothing}` : null,
+    profileViews ? `${API}/petro_inversion/${at(folder)}/shear_modulus_section?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
   const shearVelocityLoad = useJson<RockPhysicsGrid>(
-    line ? `${API}/petro_inversion/${at(folder)}/shear_velocity_section?lateral_smoothing=${rockSmoothing}` : null,
+    profileViews ? `${API}/petro_inversion/${at(folder)}/shear_velocity_section?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
   const comparison = useJson<ComparisonGrids>(
-    line ? `${API}/petro_inversion/${at(folder)}/pseudo_section_comparison` : null,
+    profileViews ? `${API}/petro_inversion/${at(folder)}/pseudo_section_comparison` : null,
     measured,
   );
   const pick = (positionM: number) => {
@@ -179,7 +179,7 @@ export function PetroPanel({
                 marker={xmidM ?? undefined}
                 onPick={pick}
               />
-            ) : !line ? (
+            ) : !profileViews ? (
               <Empty title="Needs 2 windows with a soil column." />
             ) : section.needsMeasuring ? (
               <MeasureCallout>{section.error}</MeasureCallout>

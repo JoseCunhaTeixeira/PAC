@@ -1,8 +1,8 @@
 /* The Modeling app's pages, what PAC's kit does not give, on its theme. The Drawing page's
    (ComputingPage.tsx): the editor's tool rail, section, model row and panel, the refusals, the layers'
-   and shapes' rows, the points' tables, the line's file, the checks, the wavelet and the Par_file
-   entries; the made line's records under the run bar. Visualization's (VisualizationPage.tsx): a
-   made line's section in its card, its soils' legend, its runs' meshes, and a shot's waves played
+   and shapes' rows, the points' tables, the profile's file, the checks, the wavelet and the Par_file
+   entries; the modeled profile's records under the run bar. Visualization's (VisualizationPage.tsx): a
+   modeled profile's section in its card, its soils' legend, its runs' meshes, and a shot's waves played
    beside its record. The section's lines and symbols take PAC's palettes, which it sets (--axis,
    --section-ink, --section-muted). */
 
@@ -512,7 +512,7 @@
   fill: var(--bad);
 }
 
-/* The panel: its tabs (the ground, the line, SPECFEM2D), each part a card, scrolled under them. */
+/* The panel: its tabs (the ground, the profile, SPECFEM2D), each part a card, scrolled under them. */
 
 .modeling .side-panel {
   display: flex;
@@ -921,7 +921,7 @@
   grid-column: 2;
 }
 
-/* An interface's points, the line's receivers and shots: rows of numbers. */
+/* An interface's points, the profile's receivers and shots: rows of numbers. */
 
 .modeling table.points {
   width: 100%;
@@ -970,14 +970,14 @@
   margin-top: 6px;
 }
 
-/* The line's file: every setting, edited whole. */
+/* The profile's file: every setting, edited whole. */
 
-.modeling .line-file[open] {
+.modeling .profile-file[open] {
   display: grid;
   gap: 10px;
 }
 
-.modeling .line-file textarea {
+.modeling .profile-file textarea {
   width: 100%;
   font-family: var(--font-mono);
   font-size: var(--fs-caption);
@@ -985,7 +985,7 @@
   resize: vertical;
 }
 
-.modeling .line-file > button {
+.modeling .profile-file > button {
   justify-self: start;
 }
 
@@ -1135,9 +1135,9 @@
   gap: 8px;
 }
 
-/* The made line: its records, as Visualization shows a profile's. */
+/* The modeled profile: its records, as Visualization shows a profile's. */
 
-.modeling .made-line > h2 {
+.modeling .modeled-profile > h2 {
   margin: 8px 0 12px;
   font-size: var(--fs-h2);
   font-weight: 650;
@@ -1146,11 +1146,11 @@
 /* Visualization: each view a card, its section the screen's height but the page's head above it
    and, under the waves, their controls and the run bar. */
 
-.modeling .made-line-card {
+.modeling .modeled-profile-card {
   padding: 16px 18px 12px;
 }
 
-.modeling .made-line-plot {
+.modeling .modeled-profile-plot {
   display: flex;
   flex-direction: column;
   height: clamp(380px, calc(100vh - 420px), 720px);

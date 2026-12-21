@@ -5,7 +5,7 @@ import type { SchemaJob as Job } from "../schema";
 const job = (state: Job["state"]): Job => ({
   id: "job_1",
   kind: "measuring",
-  target: "line/run_1",
+  target: "profile/run_1",
   state,
   stopping: false,
   completed: 0,

@@ -1,8 +1,8 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
 (sigpipe.algorithms.measures.model: fits by band, R-hat, effective samples, autocorrelation,
-acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
-model itself and the curve it gives back, the chains, and the prior and sampling it was inverted
-with, with why the assistant chose them (its record, assistant.json). Shown along the line at each
+acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the model
+itself and the curve it gives back, the chains, and the prior and sampling it was inverted with,
+with why the assistant chose them (its record, assistant.json). Shown along the profile at each
 window's middle: the inversion strip of Visualization, and the selected window's card. A window's
 inversion is read from its result (sigpipe's InversionResult), its measures from the report sigpipe
 saves beside it (its ModelReport), its chains from those sigpipe saves with it (load_chains)."""
@@ -19,8 +19,8 @@ from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order,
 from sigpipe.algorithms.inversion.dispersion.seismic.posterior import predicted_curve
 from sigpipe.algorithms.inversion.dispersion.seismic.transdimensional import whole_range_moves
 from sigpipe.algorithms.measures.model import informed_depth_or_bottom, model_depth
-from sigpipe.applications.line.folder import xmid_of
-from sigpipe.applications.line.inversion import (
+from sigpipe.applications.profile.folder import xmid_of
+from sigpipe.applications.profile.inversion import (
     CHAINS_FIGURE,
     IMAGE_FIGURE,
     MARGINALS_FIGURE,
@@ -79,14 +79,14 @@ from pac.models.visualization import (
     InversionCard,
     Overview,
     Setting,
-    ShearVelocityProfile,
+    ShearVelocityColumn,
     Track,
 )
-from pac.views import thinned_profile
+from pac.views import thinned_column
 
 logger = logging.getLogger(__name__)
 
-# What a refused model's badge adds where the line's Vs section leaves it out.
+# What a refused model's badge adds where the profile's Vs section leaves it out.
 OUT_OF_SECTION = "Left out of the profile's section."
 
 FIGURES: dict[FigureName, str] = {
@@ -287,8 +287,8 @@ def _model_badge(
     standing: Mapping[str, WindowCheck] | None,
     left_out: frozenset[str],
 ) -> Badge:
-    """Window `unit`'s model as its badge says it: by its `measures`, as PACo's check of it
-    stands (standing_models'), refused, said out of the line's section where it is (`left_out`: the
+    """Window `unit`'s model as its badge says it: by its `measures`, as PACo's check of it stands
+    (standing_models'), refused, said out of the profile's section where it is (`left_out`: the
     section's, load_section_left_out); the user's since PACo saved it, said so."""
     badge = checked(measured_status(measures), standing.get(unit) if standing is not None else None)
     if badge.status == "refused" and unit in left_out:
@@ -361,7 +361,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         convergence=_rows(prior, measures, result.step_sizes) if measures is not None else (),
         fits=measures.fits if measures is not None else (),
         bound_fractions=measures.bound_fractions if measures is not None else (),
-        profile=_profile(result, model, measures),
+        column=_column(result, model, measures),
         curves=_curves(result, model),
         figures={name: file for name, file in FIGURES.items() if (window / file).exists()},
     )
@@ -395,7 +395,7 @@ def _not_inverted(unit: str, title: str, error: str | None) -> InversionCard:
         convergence=(),
         fits=(),
         bound_fractions=(),
-        profile=None,
+        column=None,
         curves=(),
         figures={},
     )
@@ -434,15 +434,15 @@ def _fixed(prior: AnyPrior) -> list[Fact]:
     return facts
 
 
-def _profile(
+def _column(
     result: InversionResult, model: ModelName, measures: InversionMeasures | None
-) -> ShearVelocityProfile:
+) -> ShearVelocityColumn:
     """Inversion `result`'s `model` against depth, the kept models' spread about it (sigpipe's
-    thinned_profile); its measures' interfaces and the depth informed with them (`measures`, its
+    thinned_column); its measures' interfaces and the depth informed with them (`measures`, its
     report's: none without it)."""
     prior = result.prior
-    thinned = thinned_profile(result.models[model], result.shear_velocity_spread)
-    return ShearVelocityProfile(
+    thinned = thinned_column(result.models[model], result.shear_velocity_spread)
+    return ShearVelocityColumn(
         **dict(thinned),
         model=model,
         interface_fractions=measures.interface_fractions if measures is not None else None,

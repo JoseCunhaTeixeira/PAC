@@ -1,4 +1,4 @@
-// The model, above the panel's tabs: where the drawn section stands along the line and how deep it
+// The model, above the panel's tabs: where the drawn section stands along the profile and how deep it
 // goes below its top, each group of fields with its unit kept on one line; what the server refused
 // of them under it. Its cells are sigpipe's, shown nowhere: the mesh follows the interfaces.
 
@@ -9,7 +9,7 @@ import { depthCaution } from "../cautions";
 import { editDrawing } from "../edit";
 import { MODEL_FIELDS } from "../model";
 import { Value } from "./Group";
-import type { SchemaDrawingAndLine as DrawingAndLine } from "../../schema";
+import type { SchemaDrawingAndProfile as DrawingAndProfile } from "../../schema";
 
 // The word each of the model's fields' refusals is said after.
 const WORDS: Record<(typeof MODEL_FIELDS)[number], string> = { span_m: "Model span", depth_m: "Model depth" };
@@ -19,12 +19,12 @@ export function ModelFields({
   refusals,
   onEdit,
 }: {
-  drawing: DrawingAndLine;
+  drawing: DrawingAndProfile;
   refusals: Refusal[];
-  onEdit(next: DrawingAndLine): void;
+  onEdit(next: DrawingAndProfile): void;
 }) {
   const { span_m: spanM, depth_m: depthM } = drawing.drawing;
-  const set = (changes: Partial<DrawingAndLine["drawing"]>) => onEdit(editDrawing(drawing, changes));
+  const set = (changes: Partial<DrawingAndProfile["drawing"]>) => onEdit(editDrawing(drawing, changes));
   const refusedOf = (place: string) => within(refusals, ["drawing", place]);
   const invalid = (place: string) => (refusedOf(place).length ? "invalid" : undefined);
   const listed = MODEL_FIELDS.flatMap((place) => refusedOf(place).map((refusal) => `${WORDS[place]}: ${refusal.reason}`));

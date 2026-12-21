@@ -1,5 +1,5 @@
 """Synthetic profiles for the MASW layer, written as PAC keeps them: records (MiniSEED here), a
-receiver_positions.yaml, and for shots a source_positions.yaml; a line's processing as PAC's
+receiver_positions.yaml, and for shots a source_positions.yaml; a profile's processing as PAC's
 forms send it; a site's Silex model as the petro page imports it."""
 
 import io
@@ -19,7 +19,7 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     MODEL_FILES,
     bundled_silex_model_folder,
 )
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Shift
@@ -31,7 +31,7 @@ RECEIVER_COUNT = 12
 RECEIVER_SPACING_M = 1.0
 VELOCITY_M_PER_S = 200.0  # the surface wave of the shots
 FREQUENCY_HZ = 20.0  # the wavelet's centre
-SOURCE_POSITIONS_M = {"1.mseed": -2.0, "2.mseed": 13.0}  # before the line and past it
+SOURCE_POSITIONS_M = {"1.mseed": -2.0, "2.mseed": 13.0}  # before the profile and past it
 ZIP = {"Content-Type": "application/zip"}  # a model's zip as the petro page sends it
 # The Silex model the tests invert with, sigpipe's bundled one: where it is not copied in, the
 # tests stop at once, saying how to get it (bundled_silex_model_folder).
@@ -105,20 +105,20 @@ def processing(
     """sigpipe's preset of `mode` as PAC's forms send it: its windows `windowing`; the steps
     `records` added to each record's (a Shift first, the others before its Save); each of the
     windows' steps of a kind in `windows` replaced by the step it maps to."""
-    line = preset(ProcessingMode(mode))
-    kept = line.records.steps
+    processing = preset(ProcessingMode(mode))
+    kept = processing.records.steps
     at = next(index for index, step in enumerate(kept) if isinstance(step, Save))
     shifts = tuple(step for step in records if isinstance(step, Shift))
     others = tuple(step for step in records if not isinstance(step, Shift))
     replacing = windows or {}
-    line = line.replace(
-        windowing=line.windowing.replace(**windowing),
-        records=line.records.replace(steps=(*shifts, *kept[:at], *others, *kept[at:])),
-        windows=line.windows.replace(
-            steps=tuple(replacing.get(type(step), step) for step in line.windows.steps)
+    processing = processing.replace(
+        windowing=processing.windowing.replace(**windowing),
+        records=processing.records.replace(steps=(*shifts, *kept[:at], *others, *kept[at:])),
+        windows=processing.windows.replace(
+            steps=tuple(replacing.get(type(step), step) for step in processing.windows.steps)
         ),
     )
-    return line.model_dump(mode="json")
+    return processing.model_dump(mode="json")
 
 
 def silex_model_zip(name: str, in_a_folder: bool = True, without: str | None = None) -> bytes:

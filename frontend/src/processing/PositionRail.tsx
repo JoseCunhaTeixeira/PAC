@@ -1,10 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { cellMetres, cellWidth, COUNT_MIN_W } from "../plots/lineDraw";
+import { cellMetres, cellWidth, COUNT_MIN_W } from "../plots/profileDraw";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { capitalized } from "../kit/tips";
 import { xmidText } from "../kit/numbers";
 
-// The windows along the line as a rail of cells across the card, each at its window's middle (a
+// The windows along the profile as a rail of cells across the card, each at its window's middle (a
 // window missing, a gap), a receiver's spacing wide whatever the windows' step (a larger step,
 // larger gaps): its state a colour, the selected ones outlined, in it how many modes were picked
 // in it when more than one; under them, the first, middle and last windows' positions. The picking
@@ -24,14 +24,14 @@ export interface RailCell {
   modes?: number[];
 }
 
-/** A swatch of the windows' legend: a window's state on a rail, or on Visualization's line (within
+/** A swatch of the windows' legend: a window's state on a rail, or on Visualization's profile (within
  * or beyond the limits of its measures, refused, failed), or one using the record shown (the
  * records' stage: in the series' blue). */
 export type LegendTone = RailTone | "pass" | "beyond" | "failed" | "series";
 
-/** The windows' legend, the rails' and Visualization's line's: what their colours mean, in groups
+/** The windows' legend, the rails' and Visualization's profile's: what their colours mean, in groups
  * of swatches, a titled group outlined (a window's "Image" or "Curve": its states), the others
- * standing alone; then the count of modes a cell writes, and the line's other marks
+ * standing alone; then the count of modes a cell writes, and the profile's other marks
  * (`children`). */
 export function RailLegend({
   groups,
@@ -113,7 +113,7 @@ export function PositionRail({
   onPaint,
 }: {
   cells: RailCell[];
-  /** The line's receivers: a cell is their spacing wide (the windows' tightest without them). */
+  /** The profile's receivers: a cell is their spacing wide (the windows' tightest without them). */
   receiverPositionsM: readonly number[];
   isActive: (xmidM: number) => boolean;
   onClick?: (xmidM: number) => void;

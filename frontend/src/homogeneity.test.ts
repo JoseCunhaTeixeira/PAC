@@ -16,9 +16,9 @@ const SOURCES = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.ts", "!
 }) as Record<string, string>;
 const STYLES = import.meta.glob("/src/**/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const KIT = "/src/kit/kit.tsx";
-// The line's profiles: the line from above over a run or a profile's records, in both apps, and
+// The profile plots: the profile from above over a run or a profile's records, in both apps, and
 // the computing pages' geometry.
-const PROFILES = ["/src/plots/ProfilePlot.tsx", "/src/processing/GeometryPlot.tsx"];
+const PROFILE_PLOTS = ["/src/plots/ProfilePlot.tsx", "/src/processing/GeometryPlot.tsx"];
 
 /** The files of `files` whose text `pattern` matches, but `allowed`. */
 function holding(files: Record<string, string>, pattern: RegExp, allowed: string[] = []): string[] {
@@ -56,7 +56,7 @@ describe("the kit", () => {
     expect(holding(SOURCES, /value: "on",\s*label: "On"/)).toEqual([]);
   });
 
-  it("draws the windows' states in one legend, the rails' and Visualization's line's", () => {
+  it("draws the windows' states in one legend, the rails' and Visualization's profile's", () => {
     expect(holding(SOURCES, /\bviz-(swatch|legend-group)\b/)).toEqual([]);
     expect(holding(STYLES, /\bviz-(swatch|legend-group)\b/)).toEqual([]);
     expect(SOURCES["/src/processing/VisualizationPage.tsx"]).toMatch(/<RailLegend\b/);
@@ -89,7 +89,7 @@ describe("the plots' furniture", () => {
 
   // Every canvas plot of Processing's and Modeling's: its frame, ticks and titles drawn by plotDraw.
   const CANVASES = [
-    ...["DispersionImageCanvas", "SpectrumCanvas", "LinePlot", "LineGather", ...SECTIONS].map((canvas) => `/src/plots/${canvas}.tsx`),
+    ...["DispersionImageCanvas", "SpectrumCanvas", "LinePlot", "ProfileGather", ...SECTIONS].map((canvas) => `/src/plots/${canvas}.tsx`),
     "/src/processing/visualization/ChainPlots.tsx",
   ];
   const LINE_PLOTS = ["/src/plots/LinePlot.tsx", "/src/processing/visualization/ChainPlots.tsx"];
@@ -140,7 +140,7 @@ describe("every plot", () => {
     "/src/plots/PseudoSectionComparisonCanvas.tsx",
     "/src/plots/PetroSectionCanvas.tsx",
     "/src/plots/LinePlot.tsx",
-    "/src/plots/LineGather.tsx",
+    "/src/plots/ProfileGather.tsx",
     "/src/plots/ProfilePlot.tsx",
     "/src/processing/GeometryPlot.tsx",
     "/src/processing/visualization/ChainPlots.tsx",
@@ -159,9 +159,9 @@ describe("every plot", () => {
     expect(image).not.toMatch(/\bfillRect\(/);
   });
 
-  // The user's: a profile's records under the same line from above as a run's, in both apps.
-  it("draws the line from above one way, ProfilePlot's: over a run, over a profile's records", () => {
-    expect(holding(SOURCES, /\bdrawLaneLabels\(/, ["/src/plots/lineDraw.ts", ...PROFILES])).toEqual([]);
+  // The user's: a profile's records under the same profile from above as a run's, in both apps.
+  it("draws the profile from above one way, ProfilePlot's: over a run, over a profile's records", () => {
+    expect(holding(SOURCES, /\bdrawLaneLabels\(/, ["/src/plots/profileDraw.ts", ...PROFILE_PLOTS])).toEqual([]);
   });
 
   it("has the same room above and below it, the kit's: no margin of a page's own over its title", () => {
@@ -171,7 +171,7 @@ describe("every plot", () => {
   // The user's: a plot's title never on its buttons' line, but for the arrows to the units before
   // and after, at its right. Its head the kit's PlotHead, or a card of plots' (Card's `plots`): its
   // title alone on its line, its buttons on the next, at the right; its tools placed by those heads
-  // alone, but in the line's profiles (their fields' line, as they were).
+  // alone, but in the profile plots (their fields' line, as they were).
   it("has one head, the kit's: its title alone on its line, its buttons on the next at the right", () => {
     expect(holding(SOURCES, /\b(box-head|viz-toolbar)\b/)).toEqual([]);
     expect(holding(STYLES, /\b(box-head|viz-toolbar)\b/)).toEqual([]);
@@ -185,15 +185,15 @@ describe("every control a person presses", () => {
     expect(holding(STYLES, /(\.chip|\.pick-step|\.run-next a)\s*\{[^}]*border-radius:\s*999px/)).toEqual([]);
   });
 
-  // The line's profiles say what the pointer is on in a hover beside it, as they always did (the
+  // The profile plots say what the pointer is on in a hover beside it, as they always did (the
   // user's); their foot only their legend.
 
-  it("reads what is under the pointer in its foot, the line's profiles in a hover: no other plot's hover", () => {
-    expect(holding(SOURCES, /\bHoverTooltip\b|<TipLines\b|\bhover-tooltip\b/, ["/src/kit/TipLines.tsx", ...PROFILES])).toEqual([]);
+  it("reads what is under the pointer in its foot, the profile plots in a hover: no other plot's hover", () => {
+    expect(holding(SOURCES, /\bHoverTooltip\b|<TipLines\b|\bhover-tooltip\b/, ["/src/kit/TipLines.tsx", ...PROFILE_PLOTS])).toEqual([]);
     expect(holding(STYLES, /\bhover-tooltip\b/, ["/src/kit/kit.css"])).toEqual([]);
-    for (const profile of PROFILES) {
-      expect(SOURCES[profile], profile).toMatch(/className="hover-tooltip"/);
-      expect(SOURCES[profile], profile).toMatch(/<Plot\b[^>]*\breads=\{false\}/);
+    for (const plot of PROFILE_PLOTS) {
+      expect(SOURCES[plot], plot).toMatch(/className="hover-tooltip"/);
+      expect(SOURCES[plot], plot).toMatch(/<Plot\b[^>]*\breads=\{false\}/);
     }
   });
 });
@@ -281,7 +281,7 @@ describe("the folders", () => {
       "/src/kit/useJson.ts",
       "/src/plots/useZoom.ts",
       "/src/plots/colormaps.ts",
-      "/src/plots/lineDraw.ts",
+      "/src/plots/profileDraw.ts",
       "/src/processing/VisualizationPage.tsx",
       "/src/processing/computing.tsx",
       "/src/processing/visualization/panel.tsx",

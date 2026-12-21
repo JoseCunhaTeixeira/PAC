@@ -72,7 +72,7 @@ export function railItems(tones: [RailTone, string][], present: Set<RailTone>): 
   return tones.filter(([tone]) => present.has(tone));
 }
 
-/** The line's receivers (its run card's), so that a rail's cells are their spacing wide whatever
+/** The profile's receivers (its run card's), so that a rail's cells are their spacing wide whatever
  * the windows' step, and the windows the user left out at the assistant's picks; none without a
  * card, `loading` until it comes. */
 export function useReceivers(folder: string) {

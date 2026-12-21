@@ -1,4 +1,4 @@
-"""A run as sigpipe's line runner leaves it while it computes it, for the end-to-end tests
+"""A run as sigpipe's profile runner leaves it while it computes it, for the end-to-end tests
 (e2e/processing.spec.ts): a copy of run <run> of the processing folder <processing>, its first
 window finished (tests/growing.py), then held by sigpipe's computing as the runner holds it. Says
 its folder (<profile>/<run_id>) once held; each "finish" read on stdin finishes its next window,
@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' helpers
 
-from sigpipe.applications.line.folder import MANIFEST_FILE, computing
+from sigpipe.applications.profile.folder import MANIFEST_FILE, computing
 from tests.growing import computed_so_far, finish_window
 
 

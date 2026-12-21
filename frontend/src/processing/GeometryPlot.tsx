@@ -10,19 +10,19 @@ import {
   cellWidth,
   drawCell,
   drawLaneLabels,
-  drawLineAxis,
+  drawProfileAxis,
   ELEVATION,
   groundAt,
   LANE,
   LANE_BOTTOM,
-  lineSpan,
+  profileSpan,
   nearestOnScreen,
   receiverPath,
   reliefOf,
   slopeDegrees,
   starPath,
   symbolSizes,
-} from "../plots/lineDraw";
+} from "../plots/profileDraw";
 import { useZoom, type PlotRect, type Range } from "../plots/useZoom";
 import { ZoomSelection } from "../plots/ZoomOverlay";
 import { Plot } from "../kit/kit";
@@ -35,15 +35,15 @@ import type {
   SchemaWindowing as Windowing,
 } from "../schema";
 
-// The line a computing page will process, from above: its shots (stars), its receivers
+// The profile a computing page will process, from above: its shots (stars), its receivers
 // (inverted triangles) and the windows the MASW settings make (a cell at each middle), and the
-// line's topography under them (straight when it is flat). Hover a shot, a receiver or a window
+// profile's topography under them (straight when it is flat). Hover a shot, a receiver or a window
 // for what it is; a window shows its receivers, the shots it stacks and the distances it takes
-// them within. The wheel zooms along the line; a drag does what its box's tools say (above it).
+// them within. The wheel zooms along the profile; a drag does what its box's tools say (above it).
 
 type Hit = { row: "shot" | "receiver" | "window"; index: number };
 
-// The lanes, symbols and axis every line plot shares (lineDraw.ts): Visualization's alike.
+// The lanes, symbols and axis every profile plot shares (profileDraw.ts): Visualization's alike.
 const MARGIN_LEFT_PX = LANE.left;
 const MARGIN_RIGHT_PX = LANE.right;
 const SHOT_Y = LANE.shotY;
@@ -124,7 +124,7 @@ export function GeometryPlot({
         : [],
     [acquisition, showSources],
   );
-  // The elevation lane; the hovers say elevations and slopes when the line is not flat.
+  // The elevation lane; the hovers say elevations and slopes when the profile is not flat.
   const relief = useMemo(
     () => reliefOf(receiverPoints, shots.map((shot): [number, number] => [shot.positionM, shot.elevationM])),
     [receiverPoints, shots],
@@ -132,12 +132,12 @@ export function GeometryPlot({
   const lanesBottom = relief ? ELEVATION_TOP + ELEVATION.h : LANE_BOTTOM;
   const axisTop = lanesBottom + (relief ? ELEVATION.after : LANE.axisGap);
   const sloped = relief !== null && !relief.flat;
-  // No shot (a passive line): no shots' lane, the others drawn as high as it (the lanes' own
+  // No shot (a passive profile): no shots' lane, the others drawn as high as it (the lanes' own
   // heights `lift` above the canvas's).
   const lift = showSources ? 0 : LANE.receiverY - SHOT_Y;
   const height = axisTop + LANE.axisH - lift;
-  // The line's extent as every page's (lineDraw's), so that a window is as wide here as there.
-  const extent = useMemo((): Range => lineSpan([...receiverPositionsM, ...shots.map((shot) => shot.positionM)]), [receiverPositionsM, shots]);
+  // The profile's extent as every page's (profileDraw's), so that a window is as wide here as there.
+  const extent = useMemo((): Range => profileSpan([...receiverPositionsM, ...shots.map((shot) => shot.positionM)]), [receiverPositionsM, shots]);
   const full = useMemo(() => ({ x: extent, y: [0, 1] as Range }), [extent]);
   const plots: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: 0, width: plotW, height: axisTop - lift, xAxis: LANE.axisH }];
   const zoom = useZoom({
@@ -179,7 +179,7 @@ export function GeometryPlot({
   const hit = mouse ? hitAt(mouse.x, mouse.y + lift) : null;
   const picked = hit?.row === "window" ? windows[hit.index] : undefined;
 
-  // What the pointer is on, in a hover beside it (the line's profiles keep theirs).
+  // What the pointer is on, in a hover beside it (the profile plots keep theirs).
   const tooltip = useMemo((): Tip | null => {
     if (!hit) return null;
     if (hit.row === "shot") {
@@ -244,7 +244,7 @@ export function GeometryPlot({
         ctx.fillStyle = palette.reach;
         for (const side of [-1, 1]) {
           const nearPx = px(picked.xmid_m + side * nearDistanceM);
-          // Any distance: to the line's end, and past it.
+          // Any distance: to the profile's end, and past it.
           const farPx = px(picked.xmid_m + side * Math.min(farDistanceM, 10 * (viewMaxPositionM - viewMinPositionM)));
           ctx.fillRect(Math.min(nearPx, farPx), SHOT_Y - 11, Math.abs(farPx - nearPx), 22);
         }
@@ -278,7 +278,7 @@ export function GeometryPlot({
       ctx.fill();
     });
 
-    // Windows: a cell at each middle, as the rails draw theirs (lineDraw's drawCell), the one
+    // Windows: a cell at each middle, as the rails draw theirs (profileDraw's drawCell), the one
     // under the pointer stronger and taller.
     const cellW = cellWidth(windows.map((w) => w.xmid_m), receiverPositionsM, viewMaxPositionM - viewMinPositionM, plotW);
     windows.forEach((w) => {
@@ -298,7 +298,7 @@ export function GeometryPlot({
     }
     ctx.restore();
 
-    drawLineAxis(ctx, [viewMinPositionM, viewMaxPositionM], plotW, axes, axisTop);
+    drawProfileAxis(ctx, [viewMinPositionM, viewMaxPositionM], plotW, axes, axisTop);
   }, [
     width, height, plotW, viewMinPositionM, viewMaxPositionM, windows, receiverPositionsM, shots, picked, hit, nearDistanceM, farDistanceM, showSources, axes,
     palette, theme, relief, lanesBottom, axisTop, starR, triangleR, lift,

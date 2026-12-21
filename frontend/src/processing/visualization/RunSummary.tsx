@@ -21,9 +21,9 @@ import { plural } from "../../kit/numbers";
 // A run at a glance, for someone who does not know how it was made: being computed (its windows
 // shown as they finish), or how it ended where it did not complete (its finished windows kept);
 // its settings in a strip, in the order its records went through them; its units saved without
-// their report and the line's products not saved, and the job that measures and saves them (once
+// their report and the profile's products not saved, and the job that measures and saves them (once
 // it ends). Who made it, PACo or the user, and its history: when, where, who and what (PACo's
-// session where PACo made it, its line computed else, then the changes made on PAC's pages).
+// session where PACo made it, its profile computed else, then the changes made on PAC's pages).
 
 function Tile({ setting }: { setting: Setting }) {
   return (
@@ -45,7 +45,7 @@ function listed(names: string[]): string {
 }
 
 /** What the run lacks until it is measured: its units saved without their report (`count`),
- * the line's products not saved (`unsaved`). */
+ * the profile's products not saved (`unsaved`). */
 function lacking(count: number, unsaved: string[]): string {
   const said = [
     ...(count > 0 ? [`${plural(count, "unit")} without a report`] : []),

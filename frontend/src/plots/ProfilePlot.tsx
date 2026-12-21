@@ -6,33 +6,33 @@ import {
   cellWidth,
   drawCell,
   drawLaneLabels,
-  drawLineAxis,
+  drawProfileAxis,
   LANE,
   nearestOnScreen,
   receiverPath,
   starPath,
   symbolSizes,
   type CellTone,
-} from "./lineDraw";
+} from "./profileDraw";
 import { Plot } from "../kit/kit";
 import { TipLines } from "../kit/TipLines";
 import type { Tip } from "../kit/tips";
-import { lineExtent, type LineGeometry } from "./line";
+import { profileExtent, type ProfileGeometry } from "./profile";
 import { vizPalette } from "./palette";
 import { num, POSITION_MARGIN_M, xmidText } from "../kit/numbers";
 import type { SchemaCell as Cell, SchemaShot as Shot, SchemaWindowSources as WindowSources } from "../schema";
 
-// The line from above, in both apps: over a run (Processing's Visualization) and over a profile's
-// records (RecordsOnly: a profile no run has processed yet, a made line's shots). Every shot (a
+// The profile from above, in both apps: over a run (Processing's Visualization) and over a profile's
+// records (RecordsOnly: a profile no run has processed yet, a modeled profile's shots). Every shot (a
 // star) and receiver (an inverted triangle) along it, every window as a cell coloured by the
-// stage's state (where the line has windows: their lane), and the selected window: its receivers,
+// stage's state (where the profile has windows: their lane), and the selected window: its receivers,
 // the shots its image stacks (blue), those it leaves out (red, grey) and the reach it stacks them
 // within. On the records' stage, the cells are the shots themselves, and the windows that stack
 // the selected one are blue. What the pointer is on stands out, as on the computing pages, and is
 // said in a hover beside it. A click selects: no zoom of its own (no tools, no wheel), the
-// records' gathers' along the line.
+// records' gathers' along the profile.
 
-// The lanes every line plot shares (lineDraw.ts).
+// The lanes every profile plot shares (profileDraw.ts).
 const MARGIN_LEFT_PX = LANE.left;
 const MARGIN_RIGHT_PX = LANE.right;
 const SHOT_Y = LANE.shotY;
@@ -48,7 +48,7 @@ interface Hit {
 }
 
 export function ProfilePlot({
-  line,
+  profile,
   cells,
   mode,
   selected,
@@ -60,8 +60,8 @@ export function ProfilePlot({
   onWindow,
   legend,
 }: {
-  /** The line: a run's (its card), or a profile's records' (profileLine). */
-  line: LineGeometry;
+  /** The profile: a run's (its card), or a profile's records' (profileGeometry). */
+  profile: ProfileGeometry;
   /** The stage's cells: windows at their middle, or records at their shot. */
   cells: Cell[] | null;
   mode: Mode;
@@ -77,7 +77,7 @@ export function ProfilePlot({
   onSelect: (key: string) => void;
   onShot?: (name: string) => void;
   onWindow?: (key: string) => void;
-  /** Under the line, on the left: what its marks and colours are. */
+  /** Under the profile, on the left: what its marks and colours are. */
   legend?: ReactNode;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -87,29 +87,29 @@ export function ProfilePlot({
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(320, Math.floor(containerWidth || 800));
   const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
-  // The windows' lane where the line has windows (a profile's records have none yet).
-  const windowed = line.windows.length > 0;
+  // The windows' lane where the profile has windows (a profile's records have none yet).
+  const windowed = profile.windows.length > 0;
   const bottom = windowed ? WINDOW_Y + WINDOW_H : WINDOW_Y;
   const axisTop = bottom + LANE.axisGap;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
 
   const shots = useMemo(
-    () => Object.entries(line.source_positions_m).map(([name, positionM]) => ({ name, positionM })).sort((a, b) => a.positionM - b.positionM),
-    [line.source_positions_m],
+    () => Object.entries(profile.source_positions_m).map(([name, positionM]) => ({ name, positionM })).sort((a, b) => a.positionM - b.positionM),
+    [profile.source_positions_m],
   );
-  // A line without shots (passive): no shots' lane, everything drawn that much higher (its
+  // A profile without shots (passive): no shots' lane, everything drawn that much higher (its
   // heights `lift` above the canvas's), as the computing pages' geometry.
   const lift = shots.length > 0 ? 0 : LANE.receiverY - SHOT_Y;
   const height = axisTop + AXIS_H - lift;
-  // The whole line, whatever the plots under it zoom on.
-  const [lineStartM, lineEndM] = useMemo(() => lineExtent(line), [line]);
+  // The whole profile, whatever the plots under it zoom on.
+  const [profileStartM, profileEndM] = useMemo(() => profileExtent(profile), [profile]);
   const xOf = useCallback(
-    (positionM: number) => MARGIN_LEFT_PX + ((positionM - lineStartM) / (lineEndM - lineStartM)) * plotW,
-    [lineStartM, lineEndM, plotW],
+    (positionM: number) => MARGIN_LEFT_PX + ((positionM - profileStartM) / (profileEndM - profileStartM)) * plotW,
+    [profileStartM, profileEndM, plotW],
   );
 
-  // The cells by key, and those at a position along the line, in order.
+  // The cells by key, and those at a position along the profile, in order.
   const placed = useMemo(
     () =>
       (cells ?? [])
@@ -124,15 +124,15 @@ export function ProfilePlot({
   }, [sources]);
   const recordCells = useMemo(() => new Map((cells ?? []).map((cell) => [cell.key, cell])), [cells]);
   const windowCells = useMemo(() => (mode === "windows" ? placed : []), [mode, placed]);
-  const selectedWindow = mode === "windows" ? line.windows.find((one) => one.key === selected) : undefined;
+  const selectedWindow = mode === "windows" ? profile.windows.find((one) => one.key === selected) : undefined;
   const stacked = useMemo(() => new Set(stacking ?? []), [stacking]);
   // On the records' stage, the records ringed: those selected at once, or the one.
   const ringed = useMemo(() => new Set(selection ?? (selected === null ? [] : [selected])), [selection, selected]);
 
   // A cell's width: a receiver's spacing on screen, whatever the windows' step.
   const cellW = useMemo(
-    () => cellWidth(line.windows.map((window) => window.xmid_m), line.receiver_positions_m, lineEndM - lineStartM, plotW),
-    [line.windows, line.receiver_positions_m, lineStartM, lineEndM, plotW],
+    () => cellWidth(profile.windows.map((window) => window.xmid_m), profile.receiver_positions_m, profileEndM - profileStartM, plotW),
+    [profile.windows, profile.receiver_positions_m, profileStartM, profileEndM, plotW],
   );
 
   function hitAt(px: number, py: number): Hit | null {
@@ -143,11 +143,11 @@ export function ProfilePlot({
       return i >= 0 ? { row: "shot", index: i } : null;
     }
     if (py > SHOT_Y + 10 && py < WINDOW_Y - 2) {
-      const i = nearest(line.receiver_positions_m, 5);
+      const i = nearest(profile.receiver_positions_m, 5);
       return i >= 0 ? { row: "receiver", index: i } : null;
     }
     if (windowed && py >= WINDOW_Y - 2 && py <= bottom) {
-      const i = nearest(line.windows.map((window) => window.xmid_m), Math.max(cellW / 2 + 2, 6));
+      const i = nearest(profile.windows.map((window) => window.xmid_m), Math.max(cellW / 2 + 2, 6));
       return i >= 0 ? { row: "window", index: i } : null;
     }
     return null;
@@ -155,7 +155,7 @@ export function ProfilePlot({
 
   const hit = mouse ? hitAt(mouse.x, mouse.y + lift) : null;
 
-  // What the pointer is on, in a hover beside it (the line's profiles keep theirs): the shot, the
+  // What the pointer is on, in a hover beside it (the profile plots keep theirs): the shot, the
   // receiver or the window under it (a cell's own lines: its name, then its checks').
   const tooltip = useMemo((): Tip | null => {
     if (!hit) return null;
@@ -181,11 +181,11 @@ export function ProfilePlot({
       return { title: `Shot ${shot.name}`, values: `${num(shot.positionM, 4)} m`, notes };
     }
     if (hit.row === "receiver") {
-      const x = line.receiver_positions_m[hit.index];
+      const x = profile.receiver_positions_m[hit.index];
       const inside = selectedWindow && x >= selectedWindow.first_x_m - POSITION_MARGIN_M && x <= selectedWindow.last_x_m + POSITION_MARGIN_M;
       return { title: `Receiver ${hit.index + 1}`, values: `${num(x, 4)} m`, notes: inside ? ["in the selected window"] : [] };
     }
-    const window = line.windows[hit.index];
+    const window = profile.windows[hit.index];
     if (mode === "records") {
       return {
         title: xmidText(window.xmid_m),
@@ -198,7 +198,7 @@ export function ProfilePlot({
     const cell = windowCells.find((one) => one.key === window.key);
     if (!cell) return { title: xmidText(window.xmid_m) };
     return cellTip(cell.hover);
-  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, line, ringed, stacked, windowCells, onShot, onWindow]);
+  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, profile, ringed, stacked, windowCells, onShot, onWindow]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -225,8 +225,8 @@ export function ProfilePlot({
     // lie within on the shots' row.
     if (selectedWindow) {
       // Any distance (no farthest): no reach to draw.
-      if (line.reach_m && line.reach_m[1] !== null && shots.length) {
-        const [, farDistanceM] = line.reach_m;
+      if (profile.reach_m && profile.reach_m[1] !== null && shots.length) {
+        const [, farDistanceM] = profile.reach_m;
         ctx.fillStyle = palette.reach;
         const leftPx = xOf(selectedWindow.xmid_m - farDistanceM);
         const rightPx = xOf(selectedWindow.xmid_m + farDistanceM);
@@ -240,7 +240,7 @@ export function ProfilePlot({
 
     // The window under the pointer, as the computing pages show it: a band over its receivers
     // (the selected one has its own), its receivers blue, its cell outlined.
-    const hovered = hit?.row === "window" ? line.windows[hit.index] : undefined;
+    const hovered = hit?.row === "window" ? profile.windows[hit.index] : undefined;
     if (hovered && hovered !== selectedWindow) {
       ctx.fillStyle = palette.selected;
       const leftPx = xOf(hovered.first_x_m) - 4;
@@ -248,9 +248,9 @@ export function ProfilePlot({
       ctx.fillRect(leftPx, SHOT_Y - 12, rightPx - leftPx, bottom - SHOT_Y + 12);
     }
 
-    // Symbols sized to their spacing on screen: a line of many shots or receivers keeps them
+    // Symbols sized to their spacing on screen: a profile of many shots or receivers keeps them
     // apart.
-    const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.positionM), line.receiver_positions_m, [lineStartM, lineEndM], plotW);
+    const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.positionM), profile.receiver_positions_m, [profileStartM, profileEndM], plotW);
 
     // Shots: stars. How the selected window uses each, by colour: stacked (blue), some of its
     // traces left out (hollow blue), left out or failed (red), left with too few receivers
@@ -306,7 +306,7 @@ export function ProfilePlot({
     // pointer blue; the one under the pointer bigger and darker (blue is a window's).
     const within = (positionM: number, window: typeof selectedWindow) =>
       window !== undefined && positionM >= window.first_x_m - POSITION_MARGIN_M && positionM <= window.last_x_m + POSITION_MARGIN_M;
-    line.receiver_positions_m.forEach((positionM, i) => {
+    profile.receiver_positions_m.forEach((positionM, i) => {
       const inWindow = within(positionM, selectedWindow) || within(positionM, hovered);
       const pointed = hit?.row === "receiver" && hit.index === i;
       receiverPath(ctx, xOf(positionM), triangleR, pointed ? triangleR * 1.35 : inWindow ? triangleR * 1.25 : triangleR);
@@ -314,11 +314,11 @@ export function ProfilePlot({
       ctx.fill();
     });
 
-    // Windows: a cell at each middle, as the rails draw theirs (lineDraw's drawCell); one telling
+    // Windows: a cell at each middle, as the rails draw theirs (profileDraw's drawCell); one telling
     // its checks apart (the image's, the curve's), a band each; the one under the pointer
     // stronger and taller, the selected one stronger and edged.
     const cellOf = new Map(windowCells.map((cell) => [cell.key, cell]));
-    for (const window of line.windows) {
+    for (const window of profile.windows) {
       let tones: CellTone[] = ["none"];
       if (mode === "windows") {
         const cell = cellOf.get(window.key);
@@ -360,8 +360,8 @@ export function ProfilePlot({
         hit.row === "shot"
           ? xOf(shots[hit.index].positionM)
           : hit.row === "receiver"
-            ? xOf(line.receiver_positions_m[hit.index])
-            : xOf(line.windows[hit.index].xmid_m);
+            ? xOf(profile.receiver_positions_m[hit.index])
+            : xOf(profile.windows[hit.index].xmid_m);
       ctx.strokeStyle = palette.hover;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -371,9 +371,9 @@ export function ProfilePlot({
     }
     ctx.restore();
 
-    drawLineAxis(ctx, [lineStartM, lineEndM], plotW, axes, axisTop);
+    drawProfileAxis(ctx, [profileStartM, profileEndM], plotW, axes, axisTop);
   }, [
-    width, height, lift, plotW, windowed, bottom, axisTop, lineStartM, lineEndM, xOf, axes, palette, theme, shots, line, mode, ringed,
+    width, height, lift, plotW, windowed, bottom, axisTop, profileStartM, profileEndM, xOf, axes, palette, theme, shots, profile, mode, ringed,
     sources, shotUse, recordCells, windowCells, selectedWindow, stacked, cellW, hit,
   ]);
 
@@ -394,7 +394,7 @@ export function ProfilePlot({
       if (mode === "records") onSelect(name);
       else onShot?.(name);
     } else if (found.row === "window") {
-      const key = line.windows[found.index].key;
+      const key = profile.windows[found.index].key;
       if (mode === "windows") onSelect(key);
       else onWindow?.(key);
     }

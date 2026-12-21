@@ -7,7 +7,7 @@ its petrophysical inversion's; in a record's, its preprocessed traces."""
 
 from pathlib import Path
 
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     RUN_FIGURE_PREFIXES,
     WINDOW_FIGURE_PREFIXES,
 )

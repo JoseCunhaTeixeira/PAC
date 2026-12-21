@@ -1,8 +1,8 @@
 """The quality of a run's petrophysical inversions: which picked curves the Silex model covers
-(its trained band and velocities, as the line's PetroComparison saved them), each window's soil
+(its trained band and velocities, as the profile's PetroComparison saved them), each window's soil
 column and the fit of the curve it gives back to the pick by band of wavelength
-(sigpipe.applications.line.petro, as for the seismic models), against their limits. Shown
-along the line at each window's middle: the petrophysics strip of Visualization, and the
+(sigpipe.applications.profile.petro, as for the seismic models), against their limits. Shown
+along the profile at each window's middle: the petrophysics strip of Visualization, and the
 selected window's card."""
 
 import json
@@ -11,14 +11,14 @@ from pathlib import Path
 
 from pydantic import ValidationError
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import range_gaps_text
-from sigpipe.applications.line.folder import xmid_of
-from sigpipe.applications.line.petro import (
+from sigpipe.applications.profile.folder import xmid_of
+from sigpipe.applications.profile.petro import (
     MODEL_FILE,
     PetroComparison,
     load_modeled_curve,
     load_petro_model,
 )
-from sigpipe.applications.line.products import load_product
+from sigpipe.applications.profile.products import load_product
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name
@@ -195,14 +195,14 @@ def model_of(run_folder: Path) -> str | None:
 
 def _comparison(run_folder: Path) -> PetroComparison:
     """The Silex model of the run's soil columns, what it was trained on and how each window's
-    picked curve falls outside its range, as the line saved them; none of them known when not
+    picked curve falls outside its range, as the profile saved them; none of them known when not
     saved since the run's windows changed (its card says so)."""
     return load_product(run_folder, PetroComparison) or PetroComparison()
 
 
 def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     """The Silex model the run's windows were inverted with (`comparison`'s), the same for them
-    all: what it was trained on, and how many of the line's picked curves it covers."""
+    all: what it was trained on, and how many of the profile's picked curves it covers."""
     card = comparison.card
     if card is None:
         return ()

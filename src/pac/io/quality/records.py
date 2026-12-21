@@ -2,15 +2,15 @@
 beside it: sigpipe.algorithms.measures.traces' dead, clipped and NaN traces, the SNR and usable
 band from a surface-wave window against a noise window, the neighbouring traces' coherence, the
 trigger the first breaks point to), against their limits, the records and traces the run left
-out, and what was done to each (its trigger and mute: units.unit_settings). Shown along the line
+out, and what was done to each (its trigger and mute: units.unit_settings). Shown along the profile
 at each record's shot: the records strip of Visualization, and the selected record's card, its
 state, its measures and the windows it serves."""
 
 from collections.abc import Iterable
 from pathlib import Path
 
-from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
-from sigpipe.applications.line.manifest import RecordOutcome, RunManifest
+from sigpipe.applications.profile.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
+from sigpipe.applications.profile.manifest import RecordOutcome, RunManifest
 from sigpipe.objects.acquisition.acquisition import known_acquisition
 from sigpipe.objects.measures.report import Measure, SignalReport, report_path, reported
 from sigpipe.objects.records.spectra import TraceSpectra
@@ -18,7 +18,7 @@ from sigpipe.objects.records.stream import Stream
 from sigpipe.pipelines.steps.records import Mute
 
 from pac.io.paths import run_path
-from pac.io.quality.files import NeedsMeasuring, line_geometry, run_manifest
+from pac.io.quality.files import NeedsMeasuring, profile_geometry, run_manifest
 from pac.io.quality.sources import CLEANED_OUT, stacking_windows
 from pac.io.quality.units import unit_settings
 from pac.io.quality.view import (
@@ -48,7 +48,7 @@ def records_overview(folder: str) -> Overview:
     """Each record at its shot: its measures against their limits, and its median SNR."""
     run_folder = run_path(folder)
     manifest = run_manifest(folder)
-    source_positions_m = line_geometry(manifest).source_positions_m
+    source_positions_m = profile_geometry(manifest).source_positions_m
     excluded = set(manifest.exclusions.records)
     cells: list[Cell] = []
     # The SNR's limit, as the reports judged it: none to draw when they were judged at others.
@@ -202,7 +202,7 @@ def record_card(folder: str, name: str) -> RecordCard:
         raise ValueError(f"Run {folder} has no record {name}.")
     report = _report(run_folder, manifest, name)
     metrics = report.measures if report is not None else ()
-    source_positions_m = line_geometry(manifest).source_positions_m
+    source_positions_m = profile_geometry(manifest).source_positions_m
     windows = stacking_windows(run_folder).get(name, ())
     excluded_traces = manifest.exclusions.traces.get(name, ())
     left_out = name in manifest.exclusions.records
@@ -270,7 +270,7 @@ def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport 
 
 def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Fact:
     """A record's traces the windows leave out, at their receivers."""
-    receiver_positions_m = line_geometry(manifest).receiver_positions_m
+    receiver_positions_m = profile_geometry(manifest).receiver_positions_m
     where = ", ".join(
         f"{number(receiver_positions_m[trace], 4)} m"
         if trace < len(receiver_positions_m)

@@ -1,4 +1,4 @@
-"""What this machine offers a line's making (pac.runners.modeling.machine): its cores, and
+"""What this machine offers a profile's modeling (pac.runners.modeling.machine): its cores, and
 SPECFEM2D's programs as sigpipe finds them, or how to install them."""
 
 import os

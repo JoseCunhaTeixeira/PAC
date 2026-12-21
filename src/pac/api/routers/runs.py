@@ -1,9 +1,9 @@
 """The runs every processing page picks from: each profile with its runs, newest first, what
 holds a run while it changes it, a run's card (its settings and where each comes from, how far
-each stage went, its line), and a run erased."""
+each stage went, its profile), and a run erased."""
 
 from fastapi import APIRouter
-from sigpipe.applications.line.folder import being_computed
+from sigpipe.applications.profile.folder import being_computed
 
 from pac.api.answers import RunPath, answered
 from pac.api.checks import check_no_job, live_job, works_on_run
@@ -28,7 +28,7 @@ def list_runs() -> tuple[ProfileRuns, ...]:
 @router.get("/runs/{run:path}/hold")
 def get_hold(run: RunPath) -> RunHold:
     """What holds the run while it changes it, nothing else changing it until it ends: PACo's job
-    inverting it, sigpipe's line runner computing it (as it starts too), else PAC's job queued or
+    inverting it, sigpipe's profile runner computing it (as it starts too), else PAC's job queued or
     running on it (an inversion, its measuring); none while it is free. 404 where it is none."""
     return answered(lambda: _hold(run))
 
@@ -51,7 +51,7 @@ def _hold(run: RunPath) -> RunHold:
 @router.get("/runs/{run:path}")
 def get_run(run: RunPath) -> RunCard:
     """What the run's windows and stages ran with and where each comes from, how far each stage
-    went, and its line."""
+    went, and its profile."""
     return answered(lambda: runs.run_card(run))
 
 

@@ -121,7 +121,7 @@
 
 /* What each shot gives, drawn as its front crosses the receivers (HeroArt's SMIL): hidden until
    then. */
-.hero-profile {
+.hero-column {
   fill: none;
   stroke: #f5c14b;
   stroke-width: 2.4;
@@ -145,7 +145,7 @@
   }
 
   .hero-curve,
-  .hero-profile {
+  .hero-column {
     stroke-dashoffset: 0;
   }
 

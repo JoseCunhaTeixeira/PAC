@@ -65,7 +65,7 @@ def imported_models() -> Iterator[Path]:
 @pytest.fixture
 def modeling_folder() -> Iterator[Path]:
     """The modeling folder, the Modeling app's drawings (a scratch one, set above, made by its
-    first drawing), gone again after the test with the records its drawings made, as are their
+    first drawing), gone again after the test with the records its drawings modeled, as are their
     runs."""
     from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 
@@ -88,8 +88,8 @@ def nowhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def specfem_runs(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
-    """The runs asked of SPECFEM2D, the stub making them in its place (stub_simulate), and a
-    making's trials the stub's (stub_time_runs)."""
+    """The runs asked of SPECFEM2D, the stub modeling them in its place (stub_simulate), and a
+    modeling's trials the stub's (stub_time_runs)."""
     asked: list[runs.Run] = []
 
     def simulate(given: list[runs.Run], *args: Any, **kwargs: Any) -> list[np.ndarray]:  # noqa: ANN401

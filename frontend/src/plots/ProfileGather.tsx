@@ -7,13 +7,13 @@ import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { AXES, drawAxes, drawAxisTitles } from "./plotDraw";
 import { metresNumber, num } from "../kit/numbers";
-import { alongLine } from "./line";
+import { alongProfile } from "./profile";
 import { laneHalfWidthPx, wiggleOffsetPx } from "./wiggle";
 import { vizPalette } from "./palette";
 import type { SchemaRecordGather as RecordGather } from "../schema";
 
-// A record's traces as wiggles, each at its receiver's position along the line, under the line
-// plot and aligned with it (the same margins, the same zoom along the line): the shot a star
+// A record's traces as wiggles, each at its receiver's position along the profile, under the profile
+// plot and aligned with it (the same margins, the same zoom along the profile): the shot a star
 // above its position, the traces the windows left out grey. Time runs down. A computing page's
 // muting shows on it too: what it removes of each trace veiled, its tapers half-veiled; and a
 // shot's waves played beside it, the time of the frame shown, a line across.
@@ -50,7 +50,7 @@ const MARGIN_RIGHT_PX = 16;
 const MARGIN_TOP_PX = 26;
 const MARGIN_BOTTOM_PX = 46; // the ticks' values, then the axis's title
 
-export function LineGather({
+export function ProfileGather({
   data,
   extent,
   xZoom,
@@ -62,9 +62,9 @@ export function LineGather({
   timeS = null,
 }: {
   data: RecordGather;
-  /** The line's extent along x, as the line plot has it. */
+  /** The profile's extent along x, as the profile plot has it. */
   extent: Range;
-  /** The zoom along the line, shared with the line plot; null for the whole line. */
+  /** The zoom along the profile, shared with the profile plot; null for the whole profile. */
   xZoom: Range | null;
   onXZoom: (x: Range | null) => void;
   height?: number;
@@ -101,7 +101,7 @@ export function LineGather({
     width,
     height,
     yDown: true,
-    link: alongLine(xZoom, onXZoom, ownY, setOwnY, full),
+    link: alongProfile(xZoom, onXZoom, ownY, setOwnY, full),
     canvas: canvasRef,
     onScaleWheel: onGain && ((factor) => onGain(Math.min(50, Math.max(0.05, gain / factor)))),
   });
@@ -266,7 +266,7 @@ export function LineGather({
     }
     ctx.restore();
 
-    // Axes: position along the line, time down, as every plot's.
+    // Axes: position along the profile, time down, as every plot's.
     const plot = { left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: plotW, height: plotH };
     drawAxes(ctx, plot, { view: [viewMinPositionM, viewMaxPositionM], at: xOf }, { view: [viewStartTimeS, viewEndTimeS], at: yOf }, axes);
     drawAxisTitles(ctx, plot, height, { x: AXES.position, y: AXES.time }, axes.title);

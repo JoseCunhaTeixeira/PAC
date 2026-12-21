@@ -2,7 +2,7 @@
 
 Each change a person makes to a mode's curve is recorded (picks_edited.json in the window's
 folder: the time of each mode's last change), and each automatic pick of each mode
-(picks_auto.json: the line's mode picker labels higher modes too). A curve changed by hand after
+(picks_auto.json: the profile's mode picker labels higher modes too). A curve changed by hand after
 its mode's last automatic pick is the person's, verified by them: nothing automatic changes it. A
 curve nobody changed by hand is a program's, whichever picked it (a run from before the records,
 or a program that keeps none, as PACo's workflow). The records name each mode with its wave
@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.profile.picking import load_curves
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, WaveType, mode_name
 from sigpipe.objects.model import write_atomic
 

@@ -12,7 +12,7 @@ const SPEED = 180;
 const REACH = 640 - SOURCE_X; // the front's radius, and the wave's run, to the drawing's edge
 const SURFACE = (x: number) => 120 + 5 * Math.sin(x / 70);
 const FADED = 0.985; // the fraction of the cycle what a shot gave has faded at
-const PROFILE_X = [556, 574, 592, 614]; // the Vs profile at each layer, faster with depth
+const COLUMN_X = [556, 574, 592, 614]; // the Vs profile at each layer, faster with depth
 const RECEIVERS = Array.from({ length: 11 }, (_, i) => 176 + i * 36);
 const LAYERS = [
   { top: 0, fill: "rgba(142, 178, 232, 0.14)", vs: "Vs 180 m/s" },
@@ -55,15 +55,15 @@ export function HeroArt() {
   // The fraction of the cycle the front reaches the first receiver, and the last, at.
   const first = (RECEIVERS[0] - SOURCE_X) / SPEED / CYCLE;
   const last = (RECEIVERS[RECEIVERS.length - 1] - SOURCE_X) / SPEED / CYCLE;
-  const lag = 0.08; // the profile behind the curve
+  const lag = 0.08; // the Vs profile behind the curve
   // The Vs profile, a step down each layer, and when (a fraction of the cycle) its line reaches each
   // layer, the layer's Vs shown then.
   const top = SURFACE(600);
-  const profile = `M${PROFILE_X[0]},${top} ${LAYERS.slice(1)
-    .map((layer, i) => `V${top + layer.top} H${PROFILE_X[i + 1]}`)
+  const column = `M${COLUMN_X[0]},${top} ${LAYERS.slice(1)
+    .map((layer, i) => `V${top + layer.top} H${COLUMN_X[i + 1]}`)
     .join(" ")} V${HEIGHT}`;
-  const lengths = LAYERS.map((layer, i) => layer.top + (PROFILE_X[i] - PROFILE_X[0]));
-  const total = HEIGHT - top + (PROFILE_X[PROFILE_X.length - 1] - PROFILE_X[0]);
+  const lengths = LAYERS.map((layer, i) => layer.top + (COLUMN_X[i] - COLUMN_X[0]));
+  const total = HEIGHT - top + (COLUMN_X[COLUMN_X.length - 1] - COLUMN_X[0]);
   const reached = lengths.map((length) => first + lag + (length / total) * (last - first));
   const hold = 0.93; // everything shown until then, faded by FADED
   /** A line drawn from `from` to `to` (shares of the cycle), held, faded, hidden again. */
@@ -156,14 +156,14 @@ export function HeroArt() {
       </g>
 
       {/* The Vs profile: faster with depth. */}
-      <path className="hero-profile" pathLength={1} d={profile}>
+      <path className="hero-column" pathLength={1} d={column}>
         {drawn(first + lag, last + lag)}
       </path>
 
       {/* The surface. */}
       <path d={surface} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={1.4} />
 
-      {/* Receivers along the line, and the shot. */}
+      {/* Receivers along the profile, and the shot. */}
       {RECEIVERS.map((x) => {
         const y = SURFACE(x);
         return (

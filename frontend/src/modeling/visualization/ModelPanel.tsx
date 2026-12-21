@@ -1,11 +1,11 @@
-// Visualization's model: the made line's ground as its records were made over it, from the line's
+// Visualization's model: the modeled profile's ground as its records were modeled over it, from the profile's
 // own files: the property picked (Vs, Vp, or its densities where known) painted over the section
 // in cividis, or a soil drawing's parts filled as sigpipe reads the drawing (PartFills): a soil its
 // soil's colour, an elastic part its Vs in soft greys, the grid's soft greys under all. Over
 // either, the pieces one sees of the interfaces and the shapes, the surface and the water table,
 // the receivers ▽ and the shots ★ where they stand, as the Drawing page draws them; a drag pans,
-// the wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them. A
-// ground not drawn (a line made by code) is framed by its line and its deepest change, its
+// the wheel zooms. The soils' names and colours are sigpipe's, as the profile's model gives them. A
+// ground not drawn (a profile modeled by code) is framed by its profile and its deepest change, its
 // boundaries drawn as pieces (a fault's line among them), the place alone under the pointer: no
 // part of a drawing holds it.
 
@@ -14,7 +14,7 @@ import { softGreys } from "../../plots/colormaps";
 import { Card, Failed, Loading, Segmented } from "../../kit/kit";
 import { capitalized } from "../../kit/tips";
 import { useJson } from "../../kit/useJson";
-import { lineUrls } from "../api";
+import { profileUrls } from "../api";
 import { paintValues, pictureLevel } from "../colors";
 import { GridCells } from "../GridCells";
 import { offered, pictured, type Shown, shownReadout } from "../shown";
@@ -22,31 +22,31 @@ import { drawnWaterTable, layerAt, shapeAt, soilColor, standingDepthM } from "..
 import { SectionPlot } from "../SectionPlot";
 import { placeReadout, useLooked, useSectionView } from "../sectionView";
 import { PartFills, SoilsLegend } from "../PartFills";
-import type { SchemaLineModel as LineModel } from "../../schema";
+import type { SchemaProfileModel as ProfileModel } from "../../schema";
 
 export function ModelPanel({
-  line,
+  profile,
   shown,
   onShown,
 }: {
-  line: string;
+  profile: string;
   /** What is shown: the address's (null, or one not offered: Vs). */
   shown: Shown | null;
   onShown(shown: Shown): void;
 }) {
-  const model = useJson<LineModel>(lineUrls.model(line));
+  const model = useJson<ProfileModel>(profileUrls.model(profile));
   if (model.error) return <Failed title="The profile's model could not be read">{model.error}</Failed>;
   if (!model.data) return <Loading what="Reading the profile's model…" height={560} />;
   const choices = offered(model.data);
   const picked = choices.find((choice) => choice.value === shown)?.value ?? choices[0].value;
   return (
-    <Card aside={<Segmented label="Shown" value={picked} options={choices} onChange={onShown} />} className="made-line-card" plots>
+    <Card aside={<Segmented label="Shown" value={picked} options={choices} onChange={onShown} />} className="modeled-profile-card" plots>
       <ModelSection model={model.data} shown={picked} />
     </Card>
   );
 }
 
-function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
+function ModelSection({ model, shown }: { model: ProfileModel; shown: Shown }) {
   const { drawing } = model;
   const plot = useSectionView(model.span_m, model.depth_m);
   const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
@@ -72,7 +72,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const shape = drawing && cursorM && layer >= 0 ? shapeAt(model.drawn_shapes_m, cursorM) : -1;
   const pointed = shape >= 0 ? drawing?.shapes[shape] : layer >= 0 ? drawing?.layers[layer] : undefined;
   return (
-    <div className="made-line-plot">
+    <div className="modeled-profile-plot">
       <SectionPlot
         plot={plot}
         spanM={model.span_m}

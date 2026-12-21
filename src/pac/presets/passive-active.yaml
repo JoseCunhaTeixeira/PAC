@@ -1,4 +1,4 @@
-# An active line's shots as interferometry: each gather cross-correlated with the receiver
+# An active profile's shots as interferometry: each gather cross-correlated with the receiver
 # nearest its shot, a window's correlations stacked, then imaged by phase shift.
 mode: passive-active
 windowing:
@@ -6,7 +6,7 @@ windowing:
   receiver_step: 1
   min_distance_m: null
   max_distance_m: null
-# Each record once, on the whole line. A muting is a run's own: Shift first (left to null, each
+# Each record once, on the whole profile. A muting is a run's own: Shift first (left to null, each
 # record's own trigger), Mute after the detrends, to correlate the surface waves alone; and so is
 # a filter (FilterIIR, before Save).
 records:
@@ -18,8 +18,8 @@ records:
 windows:
   steps:
   # Each trace's ends tapered over 2 % of it: on the SPECFEM2D library, mode 0 picked within its
-  # error bars over more of the band, on average, than with 10 % or none (tuning lines 0.72
-  # against 0.61 and 0.71, check lines 0.43 against 0.41 and 0.41).
+  # error bars over more of the band, on average, than with 10 % or none (tuning profiles 0.72
+  # against 0.61 and 0.71, check profiles 0.43 against 0.41 and 0.41).
   - step: ApodizeHanning
     taper_fraction: 0.02
   # On its true geometry: a shot past the window's far end correlated with its last receiver,

@@ -1,5 +1,5 @@
 """The Petrophysical inversion page's data: the Silex models it inverts with (SilexModel), a
-run's windows inverted (PetroInversionRunConfig), and their soils along the line
+run's windows inverted (PetroInversionRunConfig), and their soils along the profile
 (PetroGridPlot)."""
 
 from typing import Literal
@@ -22,7 +22,7 @@ class PetroInversionRunConfig(Request):
 
 
 class PetroGridPlot(Model):
-    """A run's soils along the line as the Visualization page plots them: sigpipe's PetroGrid
+    """A run's soils along the profile as the Visualization page plots them: sigpipe's PetroGrid
     (`grid`), its soils' legend (`soil_colors`: sigpipe's soil_colors of the grid's soil_names,
     each soil's colour, in the legend's order) and its N's (`coordination_number_colors`:
     sigpipe's coordination_number_colors of the grid's coordination_numbers, each class's colour,

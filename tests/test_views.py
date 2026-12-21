@@ -4,13 +4,13 @@ shows (drawn_pictures) and a ground's as a picture of each of its properties (gr
 drawing's interfaces as drawn and what one sees of them (section_interfaces), a ground not drawn's
 frame (ground_frame, a drawing framed by itself), its grid there (shown_grid) and its boundaries as
 interfaces (ground_interfaces), a run's waves as a display plays its shots' in that frame
-(run_waves_view), where each of a line's shots' runs meshes the ground (shot_domains), from its
+(run_waves_view), where each of a profile's shots' runs meshes the ground (shot_domains), from its
 run's layout, without Gmsh: the outline and the absorbing layers' inner edges of the mesh the run
 makes (under Stacey's condition the outline), an axisymmetric shot's and one of a ground the same
 all along covering both sides, and the half-space's top the deepest boundary at each x
 (half_space_top); and a shot's mesh as lines (mesh_lines), each edge once, the C-PML's apart.
-Processing's: a gather as a person sees it (gather_view), and a shear velocity profile thinned to
-the points a view draws (thinned_profile)."""
+Processing's: a gather as a person sees it (gather_view), and a shear velocity column thinned to
+the points a view draws (thinned_column)."""
 
 from pathlib import Path
 
@@ -37,7 +37,7 @@ from sigpipe.objects.grounds.drawing import (
     Rectangle,
     WaterTable,
 )
-from sigpipe.objects.grounds.ground import LateralChange, LineGround
+from sigpipe.objects.grounds.ground import LateralChange, ProfileGround
 from sigpipe.objects.grounds.petro_model import Soil, SoilType
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
@@ -45,11 +45,11 @@ from sigpipe.objects.records.stream import Stream
 
 from pac.models.modeling import ShearVelocityPicture
 from pac.views import (
+    COLUMN_POINT_COUNT,
     FADED_LEVEL,
     GATHER_SAMPLES,
     PICTURE_MARGIN_FRACTION,
     PLOT_POINT_COUNT,
-    PROFILE_POINT_COUNT,
     VIEW_CLIP_PERCENTILE,
     VIEW_ELEVATION_COUNT,
     VIEW_POSITION_COUNT,
@@ -65,7 +65,7 @@ from pac.views import (
     section_interfaces,
     shot_domains,
     shown_grid,
-    thinned_profile,
+    thinned_column,
     wavelet_plot,
 )
 
@@ -337,8 +337,8 @@ def test_a_water_table_is_cut_where_it_passes_under_the_soils() -> None:
 
 
 def test_a_runs_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:
-    # A run's 7 frames of 30 rows by 50 columns, its one shot at 0 m (its waves along the line
-    # from it as along the line), the air above row 2 NaN, its loudest -4 in the last frame's
+    # A run's 7 frames of 30 rows by 50 columns, its one shot at 0 m (its waves along the profile
+    # from it as along the profile), the air above row 2 NaN, its loudest -4 in the last frame's
     # horizontal motion (a source's near field): at most 200 points (every third row and column:
     # 10 by 17) and 3 frames (every third), divided by VIEW_CLIP_PERCENTILE's percentile of their
     # motion's size, the loudest then beyond 1.
@@ -414,11 +414,11 @@ def test_a_runs_view_shows_what_its_shots_show_of_the_frame_and_the_points_just_
 # Two columns of three layers, a soft and a stiff one, and a fault between them at x = 10 m.
 SOFT = layered((2.0, 4.0, 10.0), (150.0, 250.0, 600.0), (400.0, 600.0, 1_400.0), (1_700.0, 1_800.0, 2_000.0))  # fmt: skip
 STIFF = layered((3.0, 5.0, 10.0), (300.0, 450.0, 900.0), (700.0, 1_000.0, 1_900.0), (1_800.0, 1_900.0, 2_100.0))  # fmt: skip
-FAULT = LineGround(
+FAULT = ProfileGround(
     change=LateralChange.FAULT, left=SOFT, right=STIFF, change_start_m=10.0, change_end_m=10.0
 )
 WAVELET = BandWavelet(min_frequency_hz=8.0, max_frequency_hz=40.0)
-# Twelve receivers a metre apart from 0, on the surface, as a line's helpers give them.
+# Twelve receivers a metre apart from 0, on the surface, as a profile's helpers give them.
 RECEIVERS_M = tuple(float(x) for x in range(12))
 ON_THE_SURFACE_M = (0.0,) * 12
 AXISYMMETRIC = Specfem2D(geometry="axisymmetric", source_type="vertical")
@@ -494,7 +494,7 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
 
     lines = mesh_lines(mesh, 3.0, PLANE_STRAIN.absorbing_boundary)
 
-    # Its nodes along the line from the shot, in depth; each edge once, those the C-PML's
+    # Its nodes along the profile from the shot, in depth; each edge once, those the C-PML's
     # elements alone hold apart (an edge between the layers and the rest plain).
     expected_m = np.column_stack((3.0 + mesh.node_positions_m[:, 0], -mesh.node_positions_m[:, 1]))
     np.testing.assert_allclose(lines.positions_m, expected_m, atol=5e-4)
@@ -507,7 +507,7 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
     assert len(stacey.plain_edges) == len(every) and not len(stacey.absorbing_edges)
 
 
-def test_a_spun_runs_mesh_is_drawn_both_sides_of_its_shot_the_lines_receivers_on_it() -> None:
+def test_a_spun_runs_mesh_is_drawn_both_sides_of_its_shot_the_profiles_receivers_on_it() -> None:
     # SOFT spun about a shot at 14 m past 12 receivers (0 to 11 m), all on its near side: its run,
     # one side of the shot (r from 0), drawn as the Drawing page draws it, with that side's mirror
     # across the shot, the receivers on it.
@@ -588,18 +588,18 @@ def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top
 
 
 def test_a_drawn_ground_is_framed_by_its_drawing() -> None:
-    # Its span and depth, wherever its line's receivers and shots stand.
+    # Its span and depth, wherever its profile's receivers and shots stand.
     ground = drawn_ground(SECTION, Path())
     assert ground_frame(ground, (-5.0, *RECEIVERS_M, 40.0)) == (SECTION.span_m, SECTION.depth_m)
 
 
-def test_a_ground_not_drawn_is_framed_by_its_line_and_its_deepest_change() -> None:
+def test_a_ground_not_drawn_is_framed_by_its_profile_and_its_deepest_change() -> None:
     # Over the receivers and a shot 2 m before them (13 m), the fault at x 10 m within, and a
     # twentieth of that past each end (the end shots whole): down to half as deep again past its
     # deepest change (the stiff side's second interface, 8 m down).
     span_m, depth_m = ground_frame(FAULT, (*RECEIVERS_M, -2.0))
     assert (span_m, depth_m) == (pytest.approx((-2.65, 11.65)), 12.0)
-    # Where it changes past the line, framed too: a channel of the stiff ground from 15 to 20 m.
+    # Where it changes past the profile, framed too: a channel of the stiff ground from 15 to 20 m.
     channel = FAULT.replace(change=LateralChange.CHANNEL, change_start_m=15.0, change_end_m=20.0)
     assert ground_frame(channel, RECEIVERS_M) == (pytest.approx((-1.0, 21.0)), 12.0)
     assert ground_frame(channel.replace(right=SOFT), RECEIVERS_M)[1] == 9.0
@@ -704,8 +704,8 @@ THREE = layered(
 )
 
 
-def _fault(change: LateralChange = LateralChange.FAULT, end_m: float = 12.3) -> LineGround:
-    return LineGround(
+def _fault(change: LateralChange = LateralChange.FAULT, end_m: float = 12.3) -> ProfileGround:
+    return ProfileGround(
         change=change,
         left=THIN.column(0.0),
         right=THICKER.column(0.0),
@@ -785,13 +785,15 @@ def test_a_boundary_ending_a_float_noise_past_another_makes_no_step_of_its_own()
 
 
 def _stream(sample_count: int = 200) -> Stream:
-    """Five traces of a 20 Hz sine on a line of five receivers, the n-th n times the first."""
+    """Five traces of a 20 Hz sine on a profile of five receivers, the n-th n times the first."""
     times_s = np.arange(sample_count) / 500.0
     amplitudes = np.sin(2 * np.pi * 20.0 * times_s)[None, :] * np.arange(1.0, 6.0)[:, None]
     receivers = tuple(Coordinate(x_m=float(x_m), y_m=0.0, z_m=0.0) for x_m in range(5))
-    line = LinearAcquisition(source=Coordinate(x_m=-1.0, y_m=0.0, z_m=0.0), receivers=receivers)
+    acquisition = LinearAcquisition(
+        source=Coordinate(x_m=-1.0, y_m=0.0, z_m=0.0), receivers=receivers
+    )
     return Stream(
-        amplitudes=amplitudes, times_s=times_s, sampling_frequency_hz=500.0, acquisition=line
+        amplitudes=amplitudes, times_s=times_s, sampling_frequency_hz=500.0, acquisition=acquisition
     )
 
 
@@ -890,52 +892,52 @@ def _spread(depth_count: int) -> ShearVelocitySpread:
     )
 
 
-def test_a_profile_within_the_points_a_view_draws_is_kept_whole() -> None:
+def test_a_column_within_the_points_a_view_draws_is_kept_whole() -> None:
     column, spread = _column(30), _spread(60)
 
-    profile = thinned_profile(column, spread)
+    thinned = thinned_column(column, spread)
 
-    assert PROFILE_POINT_COUNT == 400
-    np.testing.assert_array_equal(profile.top_depths_m, column.top_depths_m)
-    np.testing.assert_array_equal(profile.shear_velocities_m_per_s, column.shear_velocities_m_per_s)
-    np.testing.assert_array_equal(profile.spread_depths_m, spread.depths_m)
+    assert COLUMN_POINT_COUNT == 400
+    np.testing.assert_array_equal(thinned.top_depths_m, column.top_depths_m)
+    np.testing.assert_array_equal(thinned.shear_velocities_m_per_s, column.shear_velocities_m_per_s)
+    np.testing.assert_array_equal(thinned.spread_depths_m, spread.depths_m)
     np.testing.assert_array_equal(
-        profile.spread_low_shear_velocities_m_per_s, spread.low_shear_velocities_m_per_s
+        thinned.spread_low_shear_velocities_m_per_s, spread.low_shear_velocities_m_per_s
     )
     np.testing.assert_array_equal(
-        profile.spread_high_shear_velocities_m_per_s, spread.high_shear_velocities_m_per_s
+        thinned.spread_high_shear_velocities_m_per_s, spread.high_shear_velocities_m_per_s
     )
-    np.testing.assert_array_equal(profile.relative_uncertainties, spread.uncertainties())
+    np.testing.assert_array_equal(thinned.relative_uncertainties, spread.uncertainties())
 
 
-def test_a_longer_profile_keeps_one_point_in_n_and_its_last() -> None:
+def test_a_longer_column_keeps_one_point_in_n_and_its_last() -> None:
     column, spread = _column(1_000), _spread(1_000)
 
-    profile = thinned_profile(column, spread, max_point_count=100)
+    thinned = thinned_column(column, spread, max_point_count=100)
 
     # One in ten (the least that keeps at most 100), and the half-space's top as the 1_000th.
     kept = [*range(0, 1_000, 10), 999]
     assert len(kept) == 101
-    np.testing.assert_array_equal(profile.top_depths_m, column.top_depths_m[kept])
-    np.testing.assert_array_equal(profile.shear_velocities_m_per_s, 100.0 + np.array(kept))
-    np.testing.assert_array_equal(profile.spread_depths_m, spread.depths_m[kept])
+    np.testing.assert_array_equal(thinned.top_depths_m, column.top_depths_m[kept])
+    np.testing.assert_array_equal(thinned.shear_velocities_m_per_s, 100.0 + np.array(kept))
+    np.testing.assert_array_equal(thinned.spread_depths_m, spread.depths_m[kept])
     np.testing.assert_array_equal(
-        profile.spread_low_shear_velocities_m_per_s, 90.0 + np.array(kept)
+        thinned.spread_low_shear_velocities_m_per_s, 90.0 + np.array(kept)
     )
-    np.testing.assert_array_equal(profile.relative_uncertainties, spread.uncertainties()[kept])
+    np.testing.assert_array_equal(thinned.relative_uncertainties, spread.uncertainties()[kept])
 
 
-def test_a_profile_whose_last_point_is_one_in_n_has_it_once() -> None:
-    profile = thinned_profile(_column(991), _spread(991), max_point_count=100)
+def test_a_column_whose_last_point_is_one_in_n_has_it_once() -> None:
+    thinned = thinned_column(_column(991), _spread(991), max_point_count=100)
 
     # 991 points, one in 10: the last, at 990 m, is one of them.
-    assert profile.top_depths_m.size == profile.spread_depths_m.size == 100
-    assert profile.top_depths_m[-1] == pytest.approx(990.0)
+    assert thinned.top_depths_m.size == thinned.spread_depths_m.size == 100
+    assert thinned.top_depths_m[-1] == pytest.approx(990.0)
 
 
-def test_a_profile_keeping_no_point_is_refused() -> None:
+def test_a_column_keeping_no_point_is_refused() -> None:
     with pytest.raises(ValueError, match=r"max_point_count must be at least 1\. Got 0\."):
-        thinned_profile(_column(3), _spread(3), max_point_count=0)
+        thinned_column(_column(3), _spread(3), max_point_count=0)
 
 
 def test_a_ground_not_drawn_is_shown_on_pacs_view_sizes() -> None:

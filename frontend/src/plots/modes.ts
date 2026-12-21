@@ -5,7 +5,7 @@ export const VELOCITY_AXES: Record<VelocityType, string> = {
   group: "Group velocity (m/s)",
 };
 
-/** The waves PAC's lines are of: Rayleigh waves, as the server's (pac.runners.computing). */
+/** The waves PAC's profiles are of: Rayleigh waves, as the server's (pac.runners.computing). */
 export const WAVE_TYPE: WaveType = "rayleigh";
 
 /** A mode's name, of its wave and its number: rayleigh_0 the fundamental mode of Rayleigh waves,

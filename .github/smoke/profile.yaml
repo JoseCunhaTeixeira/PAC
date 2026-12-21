@@ -1,7 +1,7 @@
-# The line CI makes in the backend's image before it is pushed (docker-publish.yml): one shot on a
+# The profile CI models in the backend's image before it is pushed (docker-publish.yml): one shot on a
 # two-layer column under attenuation, its edges C-PML's (which sigpipe's fix to SPECFEM2D sets), a
 # few receivers, a short record: its one run split over two processes by Open MPI, as the Drawing
-# page's cores share a line's last runs.
+# page's cores share a profile's last runs.
 ground:
   kind: column
   column:

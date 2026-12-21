@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from sigpipe.applications.line.folder import REPLACED_FOLDER
+from sigpipe.applications.profile.folder import REPLACED_FOLDER
 
 from pac.bookkeeping.history import (
     ATTEMPTS_FOLDER,
@@ -123,7 +123,7 @@ def test_picks_changed_by_hand_erase_what_was_made_of_the_old_ones(tmp_path: Pat
     assert {path.name for path in _replaced(window, "petro_inversion").iterdir()} == {
         "PetroInversion_Model_0000.json"
     }
-    # The profile files left to whoever saves the line again (applications.line.products: its
+    # The profile files left to whoever saves the profile again (applications.profile.products: its
     # products record what they were made of); the run's configuration kept.
     assert (run / "SeismicInversion_VelocitySection_0000.png").exists()
     assert (run / "petro_inversion_config.json").exists()

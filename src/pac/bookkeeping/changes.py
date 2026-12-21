@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from sigpipe.algorithms.measures.model import informed_depth_or_bottom
-from sigpipe.applications.line.folder import Stage
-from sigpipe.applications.line.inversion import RESULT_FILE
-from sigpipe.applications.line.petro import MODEL_FILE, load_petro_model
+from sigpipe.applications.profile.folder import Stage
+from sigpipe.applications.profile.inversion import RESULT_FILE
+from sigpipe.applications.profile.petro import MODEL_FILE, load_petro_model
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name
 from sigpipe.objects.inversion.inversion import AnyPrior, Sampling

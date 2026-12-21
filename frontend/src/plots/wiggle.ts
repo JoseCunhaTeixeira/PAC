@@ -1,4 +1,4 @@
-// How far a record's traces stray from their positions in every wiggle plot (LineGather's): each
+// How far a record's traces stray from their positions in every wiggle plot (ProfileGather's): each
 // within its lane, half the tightest spacing between traces on either side, so that no two touch;
 // Ctrl and the wheel scale it within, a sample past the lane's edge clipped there.
 

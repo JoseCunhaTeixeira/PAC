@@ -1,11 +1,11 @@
-# An active line: each shot's gather imaged by phase shift, a window's images stacked.
+# An active profile: each shot's gather imaged by phase shift, a window's images stacked.
 mode: active
 windowing:
   receiver_count: 5
   receiver_step: 1
   min_distance_m: null
   max_distance_m: null
-# Each record once, on the whole line. A muting is a run's own: Shift first (left to null, each
+# Each record once, on the whole profile. A muting is a run's own: Shift first (left to null, each
 # record's own trigger), Mute after the detrends; and so is a filter (FilterIIR, before Save).
 records:
   steps:

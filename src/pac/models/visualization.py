@@ -1,18 +1,18 @@
 """The Visualization page's data, as pac.io.quality fills it: the runs it lists (RunEntry,
-ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeometry); what every
-stage shows alike (Overview, Cell, Track, Card, Fact, Setting, PartLegend); and each stage's
-own: the records' (RecordCard, RecordMuting, RecordGather), a window's shots (WindowSources,
-Shot), the dispersion's (WindowReports), the seismic inversion's (InversionCard,
-ShearVelocityProfile, FitCurve, Convergence) and the petrophysical inversion's (PetroCard,
-SoilColumn); and a run measured again (MeasuringRequest)."""
+ProfileRuns); a run's card and profile (RunCard, StageCount, ProfileWindow, ProfileGeometry); what
+every stage shows alike (Overview, Cell, Track, Card, Fact, Setting, PartLegend); and each stage's
+own: the records' (RecordCard, RecordMuting, RecordGather), a window's shots (WindowSources, Shot),
+the dispersion's (WindowReports), the seismic inversion's (InversionCard, ShearVelocityColumn,
+FitCurve, Convergence) and the petrophysical inversion's (PetroCard, SoilColumn); and a run measured
+again (MeasuringRequest)."""
 
 from datetime import datetime
 from typing import Literal
 
 from paco.assistant.record import Who
 from pydantic import Field
-from sigpipe.applications.line.manifest import RunEnd
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.manifest import RunEnd
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.objects.dispersion.dispersion import VelocityType, WaveType
 from sigpipe.objects.inversion.inversion import AnyPrior, ModelName, Sampling
 from sigpipe.objects.inversion.silex import RangeGap
@@ -69,7 +69,7 @@ class Cell(Model):
     """One unit on the strip: a window at its middle, or a record at its shot."""
 
     key: str  # the window's folder (xmid_<x>) or the record's file name
-    x_m: float | None  # along the line; None: a record without a source (passive)
+    x_m: float | None  # along the profile; None: a record without a source (passive)
     status: Status
     hover: tuple[str, ...]  # a few key numbers, in words
     value: float | None = None  # the stage's telling measure
@@ -82,7 +82,7 @@ class Cell(Model):
 
 
 class Track(Model):
-    """The strip's one measure along the line, drawn under the cells."""
+    """The strip's one measure along the profile, drawn under the cells."""
 
     label: str
     short: str  # the label beside the strip: a word or two
@@ -105,7 +105,7 @@ class Fact(Model):
 
 
 class Overview(Model):
-    """A stage's units along the line."""
+    """A stage's units along the profile."""
 
     summary: str
     legend: dict[Status, str]  # what each colour says here
@@ -164,14 +164,14 @@ class RunEntry(Model):
     # A run from an earlier PAC (its manifest does not read, or its folder has none): what reads
     # it says so until it is converted.
     to_convert: bool = False
-    # A run sigpipe's line runner computes (being_computed): read as it grows, its windows as they
-    # finish; a pick, a measure or an inversion on it waits for its end.
+    # A run sigpipe's profile runner computes (being_computed): read as it grows, its windows as
+    # they finish; a pick, a measure or an inversion on it waits for its end.
     being_computed: bool = False
     # How it ended, as its manifest says (completed, stopped, failed); None: being computed, a run
     # to convert, or one that ended without a word (its process killed before it said: its
     # windows that finished kept).
     ended: RunEnd | None = None
-    # A run the AI agent's line computed, then dropped for another (its settings or records
+    # A run the AI agent computed, then dropped for another (its settings or records
     # changed): kept, marked so.
     replaced: bool = False
 
@@ -192,8 +192,8 @@ class StageCount(Model):
     total: int
 
 
-class LineWindow(Model):
-    """A window along the line: its middle, and its first and last receivers."""
+class ProfileWindow(Model):
+    """A window along the profile: its middle, and its first and last receivers."""
 
     key: str  # its folder, xmid_<x>
     xmid_m: float
@@ -203,7 +203,7 @@ class LineWindow(Model):
 
 class HistoryLine(Model):
     """A moment of a run's history, as its card says it: when (`at`), where (`where`: a step,
-    the settings, the records, the line, the picks, the inversion, or a window), who decided it
+    the settings, the records, the profile, the picks, the inversion, or a window), who decided it
     (`who`: PACo, or the user, in the chat or on PAC's pages; None where PACo's record does not
     say), and what (`said`); a step's question file (`question`, in the processing folder), its
     set to open again."""
@@ -224,8 +224,8 @@ class RunCard(Model):
     mode: ProcessingMode | None
     started_at: datetime | None
     finished_at: datetime | None  # None: being computed, or ended without a word
-    # Computed by sigpipe's line runner (being_computed): its windows that finished so far, its end
-    # not said.
+    # Computed by sigpipe's profile runner (being_computed): its windows that finished so far, its
+    # end not said.
     being_computed: bool
     # How it ended (completed, stopped, failed: its windows that finished kept; None: being
     # computed, or ended without a word, its process killed before it said), and a failed run's
@@ -236,37 +236,37 @@ class RunCard(Model):
     settings: tuple[Setting, ...]
     stages: tuple[StageCount, ...]
     # Its units saved without their report (a run from before its units' reports), and the
-    # line's products not saved since its windows changed (PRODUCT_NAMES): the Measure job saves
+    # profile's products not saved since its windows changed (PRODUCT_NAMES): the Measure job saves
     # them.
     unmeasured_count: int
     unsaved: tuple[str, ...]
     receiver_positions_m: tuple[float, ...]  # every receiver's x
-    # Each record's shot x, by file name; none on a passive line.
+    # Each record's shot x, by file name; none on a passive profile.
     source_positions_m: dict[str, float]
-    windows: tuple[LineWindow, ...]
+    windows: tuple[ProfileWindow, ...]
     # The windows the user left out of the assistant's inversion, at its picks, by middle; none
     # where the assistant did not invert the run.
     left_out_m: tuple[float, ...]
     # The shots every window stacks: from, to this far from its middle (to None: any distance);
-    # None on a passive line, or where they differ by window.
+    # None on a passive profile, or where they differ by window.
     reach_m: tuple[float, float | None] | None
     # Who made it: PACo, or the user on PAC's pages; None not known (paco.folders.run_maker). Its
-    # history: PACo's session's events where PACo made it, else its line computed; then the changes
-    # made on PAC's pages since.
+    # history: PACo's session's events where PACo made it, else its profile computed; then the
+    # changes made on PAC's pages since.
     made_by: Who | None
     history: tuple[HistoryLine, ...]
 
 
-class LineGeometry(Model):
-    """The profile's geometry along the line."""
+class ProfileGeometry(Model):
+    """The profile's geometry along the profile."""
 
     receiver_positions_m: tuple[float, ...]  # every receiver's x, in order
-    # Each record's source x, by file name; none for a passive line.
+    # Each record's source x, by file name; none for a passive profile.
     source_positions_m: dict[str, float]
 
 
 class Shot(Model):
-    """A shot of the line, as the selected window uses it."""
+    """A shot of the profile, as the selected window uses it."""
 
     name: str  # its record's file name
     x_m: float
@@ -285,7 +285,7 @@ class WindowSources(Model):
     receiver_count: int
     passive: bool  # every record serves every window: no shot to choose
     record_count: int  # the records it stacks
-    shots: tuple[Shot, ...]  # every shot of the line, by position
+    shots: tuple[Shot, ...]  # every shot of the profile, by position
     facts: tuple[Fact, ...]  # what it stacks, its card's table of its shots (its records')
 
 
@@ -306,17 +306,17 @@ class RecordMuting(Model):
 class RecordCard(Card):
     """A record's card: its measures, what the windows took of it, its mute."""
 
-    x_m: float | None  # its shot along the line; None: no source (passive)
+    x_m: float | None  # its shot along the profile; None: no source (passive)
     windows: tuple[str, ...]  # the windows that stack it
     excluded_traces: tuple[int, ...]
     muting: RecordMuting | None  # None: not muted
 
 
 class RecordGather(Model):
-    """A record as the windows used it (preprocessed), for the wiggle plot along the line."""
+    """A record as the windows used it (preprocessed), for the wiggle plot along the profile."""
 
     name: str
-    positions_m: tuple[float, ...]  # along the line, each trace's receiver
+    positions_m: tuple[float, ...]  # along the profile, each trace's receiver
     source_position_m: float | None  # the shot's; None: none (passive)
     # Each trace's distance from the shot, along the ground as sigpipe's mute measures it; None:
     # no shot (passive).
@@ -328,7 +328,7 @@ class RecordGather(Model):
 
 class WindowReports(Model):
     """A window as sigpipe measured it, each unit's report beside it: its image's, with its
-    stacks of correlations' on a passive or passive-active line (a stack each geometry, their fk
+    stacks of correlations' on a passive or passive-active profile (a stack each geometry, their fk
     selection's among them), and its mode 0's."""
 
     image: ImageReport | None  # None: no image, or saved without its report
@@ -343,9 +343,9 @@ class WindowReports(Model):
         return tuple(measure for one in found if one is not None for measure in one.measures)
 
 
-class ThinnedProfile(Model):
-    """A shear velocity profile as a view draws it (pac.views.thinned_profile): the column's
-    layers, their top depths and Vs, and the kept models' spread of Vs, at its depths: the 10th and
+class ThinnedColumn(Model):
+    """A shear velocity column as a view draws it (pac.views.thinned_column): its layers,
+    their top depths and Vs, and the kept models' spread of Vs, at its depths: the 10th and
     90th percentiles and the relative uncertainty U, (P90 - P10) / (2 P50)."""
 
     top_depths_m: Float64Array
@@ -356,8 +356,8 @@ class ThinnedProfile(Model):
     relative_uncertainties: Float64Array
 
 
-class ShearVelocityProfile(ThinnedProfile):
-    """A window's model against depth, for the profile plot: sigpipe's thinned profile (the model's
+class ShearVelocityColumn(ThinnedColumn):
+    """A window's model against depth, for the column plot: its thinned column (the model's
     shear velocities by layer, the kept models' spread of them: their 10th and 90th percentiles,
     as the curve's, and their relative uncertainty U = (P90 - P10) / (2 P50)) with the model's
     name, where the kept models place layer boundaries, how deep the models go and how deep the
@@ -435,7 +435,7 @@ class InversionCard(Card):
     # layered median's.
     fits: tuple[ModelFit, ...]
     bound_fractions: tuple[BoundFraction, ...]  # the most piled first
-    profile: ShearVelocityProfile | None
+    column: ShearVelocityColumn | None
     curves: tuple[FitCurve, ...]  # each curve it inverted, in their order; none: not inverted
     # The figures the inversion saved, each its file's name in the window (the run's figures'
     # route serves it).

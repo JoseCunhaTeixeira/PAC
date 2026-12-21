@@ -109,7 +109,7 @@ function NoPicture({ widthPx, error, picks }: { widthPx: number; error: string |
   );
 }
 
-/** A set's table: a row per value, its pictures at the places along the line, the row labels and
+/** A set's table: a row per value, its pictures at the places along the profile, the row labels and
  * the places sticky; a click on a row selects it (`onSelect`; without it, read-only, the row
  * `kept` marked). */
 function SetTable({
@@ -189,9 +189,9 @@ function SetTable({
   );
 }
 
-/** The picks' question: the line's picked pseudo-sections (a column's click picks the nearest of
+/** The picks' question: the profile's picked pseudo-sections (a column's click picks the nearest of
  * the `pickable` windows, those with an image, by hand), then every window's picture along the
- * line with its `curves` as picked now (read again at each `version`), and its check: PACo's,
+ * profile with its `curves` as picked now (read again at each `version`), and its check: PACo's,
  * badged Refused or Marked, said on its hover, or yours where you picked it by hand here
  * (`pickedHere`, by place: picked by you while its mode 0 is picked), no curve where its mode 0
  * is gone (`curveless`); the windows' head counts them. A click on a picture leaves its window
@@ -410,8 +410,8 @@ export function QuestionDialog({
           ? null
           : { kind: "row", number: selected + 1, label: question.rows[selected].label }
         : { kind: "invert", leftOutM: [...leftOut].map((place) => question.places_m[place]) };
-  // The button says what it sends: a set's row computing the line reads Compute.
-  const sending = answer?.kind === "typed" ? "Send" : set ? (question.computes_line ? "Compute" : "Send") : "Invert";
+  // The button says what it sends: a set's row computing the profile reads Compute.
+  const sending = answer?.kind === "typed" ? "Send" : set ? (question.computes_profile ? "Compute" : "Send") : "Invert";
   // At the picks, while open: a job holding the run (computing it, inverting it) holds Invert back.
   const hold = useRunHold(!set && !readOnly && open && question.run !== null ? question.run : "");
   const held = hold !== null && answer?.kind !== "typed";

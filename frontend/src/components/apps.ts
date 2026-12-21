@@ -1,6 +1,6 @@
 // The two apps PAC holds, a switch atop the sidebar picking one: Processing (field and synthetic
 // records to shear-wave velocity: the AI agent, the computing, analysing and reviewing pages) and
-// Modeling (a synthetic line drawn, its records made), each app's pages under its name
+// Modeling (a synthetic profile drawn, its records modeled), each app's pages under its name
 // (/processing/active, /modeling/drawing); the home page above them, no app's. A switch opens the
 // app's last page.
 

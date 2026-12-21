@@ -1,4 +1,4 @@
-// What a ground's section shows (a made line's model on Modeling's Visualization, a drawing on the
+// What a ground's section shows (a modeled profile's model on Modeling's Visualization, a drawing on the
 // Drawing page): a property of its grid as a picture, or a soil drawing's soils; their colours and
 // what the pointer reads on them.
 
@@ -10,16 +10,16 @@ import type {
   SchemaCompressionalVelocityPicture as CompressionalVelocityPicture,
   SchemaDensityPicture as DensityPicture,
   SchemaElastic as Elastic,
-  SchemaLineModel as LineModel,
+  SchemaProfileModel as ProfileModel,
   SchemaPreview as Preview,
   SchemaShearVelocityPicture as ShearVelocityPicture,
 } from "../schema";
 
 /** One of the painted grid's properties as a picture (views'): where its values lie, from
- * `start_m` to `end_m` along the line and `depth_m` down, its kind its values and their least and
+ * `start_m` to `end_m` along the profile and `depth_m` down, its kind its values and their least and
  * greatest. */
 export type GridPicture = ShearVelocityPicture | CompressionalVelocityPicture | DensityPicture;
-/** A picture's values: a row a depth from the surface down, a column a position along the line,
+/** A picture's values: a row a depth from the surface down, a column a position along the profile,
  * null where a cell holds none. */
 export type PictureValues = readonly (readonly (number | null)[])[];
 /** A colour map: a colour for each place from 0 to 1. */
@@ -29,7 +29,7 @@ type ColorMap = (fraction: number) => [number, number, number];
  * views, the Drawing page's preview's). */
 export type Shown = Preview["shown"];
 
-/** A ground's pictures, a property each: a made line's model's (its densities null where its grid
+/** A ground's pictures, a property each: a modeled profile's model's (its densities null where its grid
  * holds none), a drawing's preview's (the view's alone, the others null). */
 type Pictures = {
   shear_velocity_picture: ShearVelocityPicture | null;
@@ -49,7 +49,7 @@ const named = (views: Shown[]) => views.map((value) => ({ value, label: VIEW_NAM
 
 /** What the model's view offers, each with its name: its velocities, its densities where the
  * grid holds them, its soils where a layer or a shape is one. */
-export function offered(model: LineModel): { value: Shown; label: string }[] {
+export function offered(model: ProfileModel): { value: Shown; label: string }[] {
   return named([
     "shear_velocity",
     "compressional_velocity",
@@ -144,7 +144,7 @@ export function elasticColor(material: Elastic, property: Exclude<Shown, "soils"
   return valueColor(value, shown?.bar?.low ?? null, shown?.bar?.high ?? null, COLOR_MAPS[property]);
 }
 
-/** What the pointer at `pointM` (m along the line, m down from elevation 0) reads of the property
+/** What the pointer at `pointM` (m along the profile, m down from elevation 0) reads of the property
  * `shown`: its value in the cell there, by its name and unit ("Vp 1 200 m/s"); nothing off the
  * grid, where the cell holds none, or nothing shown. */
 export function shownReadout(shown: ShownPicture | null, pointM: [number, number] | null): string[] {
@@ -152,7 +152,7 @@ export function shownReadout(shown: ShownPicture | null, pointM: [number, number
   return shown && value !== null ? [`${shown.name} ${num(value)} ${shown.unit}`] : [];
 }
 
-/** The value of `values` (`picture`'s) in the cell holding the point `pointM` (m along the line,
+/** The value of `values` (`picture`'s) in the cell holding the point `pointM` (m along the profile,
  * m down from elevation 0); null off the grid, or where its cell holds none. */
 export function valueAt(
   picture: Pick<GridPicture, "start_m" | "end_m" | "depth_m">,

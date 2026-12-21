@@ -4,8 +4,8 @@ import { askedEvery, live } from "./jobs";
 import type { SchemaJob as Job } from "../schema";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
-// mode, a run measured on Processing's Visualization, a line's making or its Check on the Drawing
-// page, a shot's run made again for its waves on Modeling's Visualization)
+// mode, a run measured on Processing's Visualization, a profile's modeling or its Check on the Drawing
+// page, a shot's run modeled again for its waves on Modeling's Visualization)
 // and the agent's conversations still answering, with the answers each has given.
 // Asked a few seconds after each answer.
 

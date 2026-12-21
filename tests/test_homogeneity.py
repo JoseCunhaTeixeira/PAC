@@ -15,15 +15,15 @@ from sigpipe.algorithms.forward.waveform.fullwave.installing import (
     CUDA_BUILD_BASE,
     CUDA_RUN_BASE,
 )
-from sigpipe.applications.line import folder
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile import folder
+from sigpipe.applications.profile.folder import (
     ERROR_LOG_FILE,
     RUN_FIGURE_PREFIXES,
     STAGE_FILES,
     WINDOW_FIGURE_PREFIXES,
     WINDOW_FILE,
 )
-from sigpipe.applications.line.manifest import MANIFEST_FILE
+from sigpipe.applications.profile.manifest import MANIFEST_FILE
 
 import pac
 
@@ -143,7 +143,7 @@ def test_a_runs_layout_is_named_by_sigpipe_alone() -> None:
 
 
 def test_a_runs_lock_and_a_windows_margin_are_sigpipes_never_written_again() -> None:
-    # The run's lock, its runner and a window's middle's margin, as sigpipe's line application
+    # The run's lock, its runner and a window's middle's margin, as sigpipe's profile application
     # names them: imported where PAC needs them, never written again with their value.
     sigpipes = {"RUN_LOCK", "RUNNER", "XMID_MARGIN_M"}
     assert sigpipes <= set(vars(folder))

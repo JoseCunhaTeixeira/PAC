@@ -7,7 +7,7 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { num } from "../kit/numbers";
-import { alongLine } from "./line";
+import { alongProfile } from "./profile";
 
 // One plot of lines, points and shaded areas against two axes, sized to its column: the plots
 // of a selected window's card (its Vs against depth, its curve against the model's, its soil
@@ -131,7 +131,7 @@ export function LinePlot({
   const [ownX, setOwnX] = useState<{ key: unknown; x: Range | null }>({ key: resetKey, x: null });
   const xZoom = Object.is(ownX.key, resetKey) ? ownX.x : null;
   const link = depthLink
-    ? alongLine(xZoom, (next) => setOwnX({ key: resetKey, x: next }), depthLink.y, depthLink.setY, extent)
+    ? alongProfile(xZoom, (next) => setOwnX({ key: resetKey, x: next }), depthLink.y, depthLink.setY, extent)
     : undefined;
   const zoom = useZoom({ extent, plots, width, height, yDown, resetKey, canvas: canvasRef, link });
   const [viewMinX, viewMaxX] = zoom.view.x;

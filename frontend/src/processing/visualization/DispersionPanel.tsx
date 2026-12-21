@@ -6,7 +6,7 @@ import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented } from "../.
 import type { Range } from "../../plots/useZoom";
 import { stackTitle } from "./format";
 import { num } from "../../kit/numbers";
-import { LineGather } from "../../plots/LineGather";
+import { ProfileGather } from "../../plots/ProfileGather";
 import { LinePlot } from "../../plots/LinePlot";
 import { vizPalette } from "../../plots/palette";
 import { UnitCard } from "./panel";
@@ -31,7 +31,7 @@ import type {
 
 // The dispersion stage: the selected window's card (the shots its image stacks, its image and
 // picks against their limits, what was done to it), its image with the picks on it, and along the
-// line, the pseudo-section of each mode's picked curves (rayleigh_0, rayleigh_1…), as the picking
+// profile, the pseudo-section of each mode's picked curves (rayleigh_0, rayleigh_1…), as the picking
 // page shows them.
 
 const at = (folder: string) => encodeURIComponent(folder);
@@ -64,7 +64,7 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
             <PlotHead title={stackTitle(stack.source_position_m)}>
               {i === 0 && <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />}
             </PlotHead>
-            <LineGather
+            <ProfileGather
               data={stack}
               extent={extent}
               xZoom={xZoom}
@@ -197,7 +197,7 @@ export function DispersionPanel({
   /** The selected window's middle (m), as the run's card sends it with its key. */
   xmidM: number | null;
   /** Bumped once the run is measured again, or as a job holding it ends: its card reads its
-   * report again, the window its picks, the line its modes and pseudo-sections. */
+   * report again, the window its picks, the profile its modes and pseudo-sections. */
   measured: number;
   overview: Overview | null;
   sources: WindowSources | null;

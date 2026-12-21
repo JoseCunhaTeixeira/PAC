@@ -13,7 +13,7 @@ import { thousands } from "../kit/numbers";
 // page's. Ctrl and the wheel change the plot's own scale,
 // where it has one (a gather's traces, reset beside its normalization), the view
 // kept. The box's "Reset zoom" goes back to its plots' full views (no
-// double-click, on any plot). An x–z section (m along the line and down) has
+// double-click, on any plot). An x–z section (m along the profile and down) has
 // its box's true scale switch: pressed, its whole is shown as many px a metre
 // down as across, as large as it fits, and every zoom keeps it so (a box shown
 // whole, an axis's strip zooming the other axis as much). The zoom is held in
@@ -313,7 +313,7 @@ export function useZoom({
   /** Ctrl and the wheel: the plot's own scale (a gather's traces) by this factor, the view
    * kept; without it, Ctrl and the wheel zoom as the wheel does. */
   onScaleWheel?: (factor: number) => void;
-  /** Both axes in metres along the line and down (an x–z section): the true scale's switch among
+  /** Both axes in metres along the profile and down (an x–z section): the true scale's switch among
    * its box's tools. */
   xzSection?: boolean;
 }) {

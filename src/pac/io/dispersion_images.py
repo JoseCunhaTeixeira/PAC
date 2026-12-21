@@ -10,13 +10,13 @@ from pydantic import ValidationError
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
 from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     IMAGE_FILE,
     load_image,
     set_aside,
     xmid_of,
 )
-from sigpipe.applications.line.picking import (
+from sigpipe.applications.profile.picking import (
     PseudoSections,
     load_curves,
     remove_pick,
@@ -32,7 +32,7 @@ from sigpipe.objects.dispersion.picking import Box, Picking
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 from pac.bookkeeping.changes import record_pick
-from pac.bookkeeping.history import Method, curve_changed, line_changed
+from pac.bookkeeping.history import Method, curve_changed, profile_changed
 from pac.bookkeeping.locks import writing
 from pac.bookkeeping.origin import (
     Origin,
@@ -42,7 +42,7 @@ from pac.bookkeeping.origin import (
     pick_origin,
 )
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import line_product, run_windows
+from pac.io.quality.files import profile_product, run_windows
 from pac.io.quality.view import xmid_text
 
 
@@ -130,11 +130,11 @@ def _edited(
     """`window`'s curve of `wave_type` waves' mode `mode` changed by hand (`how`, with `inputs`,
     giving `curve`; None: deleted; `aside`: where its curves before were set aside): said so, what
     was made of the older curve forgotten (see pac.bookkeeping.history), the change recorded in
-    its history, then the line saved again."""
+    its history, then the profile saved again."""
     mark_edited(window, wave_type=wave_type, mode=mode)
     later = curve_changed(window, mode)
     record_pick(window, how, mode, inputs, curve, aside, later)
-    line_changed(window.parent)
+    profile_changed(window.parent)
 
 
 def picked_by(folder: str, xmid_m: float) -> dict[int, Origin]:
@@ -145,7 +145,7 @@ def picked_by(folder: str, xmid_m: float) -> dict[int, Origin]:
 
 
 def mode_counts(folder: str) -> dict[int, int]:
-    """The windows holding a curve of each mode picked on the line, by mode, in order."""
+    """The windows holding a curve of each mode picked on the profile, by mode, in order."""
     run_folder = run_path(folder)
     counts: dict[int, int] = {}
     for unit in run_windows(folder):
@@ -166,9 +166,9 @@ def modes_by_position(folder: str) -> list[tuple[float, list[int], Origin | None
 
 
 def get_pseudo_section(folder: str, mode: int) -> PseudoSection:
-    """Mode `mode`'s pseudo-section as the line was saved (sigpipe's PseudoSections: the modes
+    """Mode `mode`'s pseudo-section as the profile was saved (sigpipe's PseudoSections: the modes
     picked in two windows or more)."""
-    sections = line_product(folder, PseudoSections).sections.values()
+    sections = profile_product(folder, PseudoSections).sections.values()
     section = next((one for one in sections if one.mode == mode), None)
     if section is None:
         raise ValueError("Needs 2 picked windows.")
@@ -201,5 +201,5 @@ def auto_pick(folder: str, xmid_m: float, picking: Picking) -> DispersionCurve:
         inputs = {"picking": picking.model_dump(mode="json")}
         later = curve_changed(window, curve.mode)
         record_pick(window, "auto", curve.mode, inputs, curve, aside, later)
-        line_changed(run_folder)
+        profile_changed(run_folder)
     return curve

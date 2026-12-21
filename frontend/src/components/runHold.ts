@@ -4,7 +4,7 @@ import { askedEvery } from "./jobs";
 import type { Tone } from "../kit/kit";
 import type { SchemaRunHold as RunHold, SchemaRunHolder as RunHolder } from "../schema";
 
-// What holds a run while it changes it (PAC's /runs/{run}/hold): sigpipe's line runner computing
+// What holds a run while it changes it (PAC's /runs/{run}/hold): sigpipe's profile runner computing
 // it, or PAC's job working on it. The pages that change a run (picking, the inversions,
 // Visualization's Measure) ask it again and again: frozen while it holds the run, free again as it
 // ends, without a reload; the server refuses what would change the run meanwhile.

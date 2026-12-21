@@ -1,14 +1,13 @@
-"""PAC's backend as the end-to-end tests serve it (playwright.config.ts): pac.api.main's app on
-the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them
-(tests/modeling.py's stub_simulate: the stub's seismograms, and its dumps for the runs' waves;
-its stub_time_runs: a Check's trials),
-and the AI agent's model by a scripted one (ScriptedAssistant), the chat set up and ready with
-it; all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
-PAC's jobs, into PAC's files, read by PAC's routes, and the assistant's sets and questions PACo's
-own, but PACo's checks of a line's curves, stood in for (judged: the last window refused, the one
-before marked), and each set held a moment once made (held). Its records folder holds PAC's
-tests' two small profiles (tests/synthetic.py: shots and noise), which Processing's pages compute,
-pick and invert, and the assistant asks."""
+"""PAC's backend as the end-to-end tests serve it (playwright.config.ts): pac.api.main's app on the
+port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them (tests/modeling.py's
+stub_simulate: the stub's seismograms, and its dumps for the runs' waves; its stub_time_runs: a
+Check's trials), and the AI agent's model by a scripted one (ScriptedAssistant), the chat set up and
+ready with it; all else PAC's own: a profile modeled with its waves, and a shot's run modeled again
+for its waves, by PAC's jobs, into PAC's files, read by PAC's routes, and the assistant's sets and
+questions PACo's own, but PACo's checks of a profile's curves, stood in for (judged: the last window
+refused, the one before marked), and each set held a moment once made (held). Its records folder
+holds PAC's tests' two small profiles (tests/synthetic.py: shots and noise), which Processing's
+pages compute, pick and invert, and the assistant asks."""
 
 import itertools
 import json
@@ -28,7 +27,7 @@ from paco.llm.protocol import Reply, ToolCall
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
 from sigpipe.algorithms.forward.waveform.fullwave import checks, shots
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
 from tests.modeling import stub_simulate, stub_time_runs
 from tests.synthetic import write_profiles
 
@@ -37,9 +36,9 @@ checks.time_runs = stub_time_runs
 
 
 def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict[str, WindowCheck]:
-    """PACo's checks of a line's curves (check_line_curves) as the picks' tests read them, each
-    window's re-picks kept: the last window checked refused (the air wave), the one before marked
-    (a faint ridge), every other passed."""
+    """PACo's checks of a profile's curves (check_profile_curves) as the picks' tests read them,
+    each window's re-picks kept: the last window checked refused (the air wave), the one before
+    marked (a faint ridge), every other passed."""
     windows = sorted(
         RunManifest.load(run_folder / MANIFEST_FILE).windows, key=lambda one: one.xmid_m
     )
@@ -57,7 +56,7 @@ def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict
     }
 
 
-finishing.check_line_curves = judged
+finishing.check_profile_curves = judged
 
 # How long an assistant's set stays computing once made, s: the small profiles' sets are made in
 # under the chat's poll (a second) on an idle machine, its page then never seeing PACo compute.
@@ -77,14 +76,14 @@ def held[**P, T](make: Callable[P, T]) -> Callable[P, T]:
 
 asking.make_set = held(asking.make_set)
 
-# What the scripted model reads in a message: a line to start, "Take <profile>, <mode>.", and a
+# What the scripted model reads in a message: a profile to start, "Take <profile>, <mode>.", and a
 # row kept, as the choosing page says it ("Row <n>: <label>").
 START = re.compile(r"Take (\w+), ([\w-]+)\.")
 ROW = re.compile(r"Row (\d+): ")
 
 
 class ScriptedAssistant:
-    """The AI agent's model, scripted for the assistant's tests: a line started afresh, a row
+    """The AI agent's model, scripted for the assistant's tests: a profile started afresh, a row
     kept, anything else noted in a line; a tool's result followed by "Done."."""
 
     name = "Scripted"

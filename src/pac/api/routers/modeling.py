@@ -1,31 +1,31 @@
-"""The Modeling app: grounds drawn over a line in MODELING_DIR, a folder a drawing
+"""The Modeling app: grounds drawn over a profile in MODELING_DIR, a folder a drawing
 (pac.io.drawings), each begun blank or from one of its files. The page holds a drawing and its
 edits; PAC has sigpipe sample every curve and paint the grid (so that the drawing is the ground),
 pictures the grid (pac.views) and saves the drawing, lays out its chosen shot's domain and plots its
-source's wavelet (pac.views), keeps its wavelet's file, and makes the records of its line in a PAC
-job (pac.runners.modeling), a synthetic profile in its folder that PAC's processing pages list, read
-and process as any (pac.io.profiles).
+source's wavelet (pac.views), keeps its wavelet's file, and models the records of its profile in a
+PAC job (pac.runners.modeling), a synthetic profile in its folder that PAC's processing pages list,
+read and process as any (pac.io.profiles).
 
 Its routes:
 
 - GET /modeling/drawings: the drawings and the files a drawing begins from (DrawingsAndStarts);
 - POST /modeling/drawings {name, start}: a new drawing (New), blank or begun from `start`, saved:
-  201, its DrawingAndLine; 409 where MODELING_DIR holds its name already, or the records folder a
+  201, its DrawingAndProfile; 409 where MODELING_DIR holds its name already, or the records folder a
   field profile of its name (its records would be a profile of that name too);
-- GET /modeling/drawings/{drawing}: the DrawingAndLine;
-- DELETE /modeling/drawings/{drawing}: the drawing erased (pac.io.erasing) with what it made (its
-  line's records and their waves) and the files it keeps, its runs kept in the processing folder:
-  204; 409 while a job queued or running makes its line, computes its records or makes a shot's
-  run again for its waves (works_on_drawing);
+- GET /modeling/drawings/{drawing}: the DrawingAndProfile;
+- DELETE /modeling/drawings/{drawing}: the drawing erased (pac.io.erasing) with what it modeled (its
+  profile's records and their waves) and the files it keeps, its runs kept in the processing folder:
+  204; 409 while a job queued or running models its profile, computes its records or models a
+  shot's run again for its waves (works_on_drawing);
 - POST /modeling/drawings/{drawing}/preview, /domain, /mesh and /save, the page's
   EditedDrawing (its receivers within the model; a drawing saved with some past it opens so,
-  and none begins from its line): its Preview (of the view its `shown` asks, the soils' by
+  and none begins from its profile): its Preview (of the view its `shown` asks, the soils' by
   default); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
   shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
-  mesh while its line places no receiver or no shot). The domain and the mesh wait
-  for the line's receivers and a shot: 422 until then (check_placed); the save, 409 while a job
-  queued or running makes the drawing's line;
+  mesh while its profile places no receiver or no shot). The domain and the mesh wait
+  for the profile's receivers and a shot: 422 until then (check_placed); the save, 409 while a job
+  queued or running models the drawing's profile;
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
   (views' WaveletPlot), a file's read in the drawing's folder;
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
@@ -36,14 +36,14 @@ Its routes:
 - GET /modeling/wavelets: each kind of wavelet as the Source panel begins it (PAC's
   NEW_WAVELETS: its band PAC's, sigpipe requiring one).
 
-A drawing's line is made by a job, POST /jobs/modeling (pac.api.routers.jobs): the page's
-DrawingAndLine, its name and `workers` (ModelingRequest), saved, and its records made into its
-folder; and checked by another, POST /jobs/check: saved, its runs meshed and checked, and its making
-timed where SPECFEM2D is found. What the machine offers the making (SPECFEM2D's programs, its cores)
-is every page's: GET /machine (pac.api.main).
+A drawing's profile is modeled by a job, POST /jobs/modeling (pac.api.routers.jobs): the page's
+DrawingAndProfile, its name and `workers` (ModelingRequest), saved, and its records modeled into its
+folder; and checked by another, POST /jobs/check: saved, its runs meshed and checked, and its
+modeling timed where SPECFEM2D is found. What the machine offers the modeling (SPECFEM2D's programs,
+its cores) is every page's: GET /machine (pac.api.main).
 
-The files a request names (the drawing's background, its line's ground's and wavelet's, a wavelet's
-to plot) are read in the drawing's folder where their path is relative, and only inside
+The files a request names (the drawing's background, its profile's ground's and wavelet's, a
+wavelet's to plot) are read in the drawing's folder where their path is relative, and only inside
 MODELING_DIR, as a start (pac.api.checks.inside): the page reaches PAC over the network. A body
 refused is 422, pydantic's errors each at its field; a drawing, a start or a file refused (one
 outside MODELING_DIR, an empty cell saved, a file sigpipe cannot read) 422 too, the reason its
@@ -62,7 +62,7 @@ from sigpipe.algorithms.grounds.drawing.picture import (
     empty_cells,
     painted,
 )
-from sigpipe.applications.line.modeling import (
+from sigpipe.applications.profile.modeling import (
     located_in,
     receiver_positions_m,
     shot_positions_m,
@@ -95,7 +95,7 @@ from pac.io.drawings import (
     begin,
     from_run_section,
     keep_wavelet,
-    line_places,
+    profile_places,
     save,
     shot_mesh_of,
 )
@@ -104,7 +104,7 @@ from pac.io.paths import MODELING_DIR
 from pac.io.profiles import record_kinds
 from pac.models.modeling import (
     NAME_PATTERN,
-    DrawingAndLine,
+    DrawingAndProfile,
     DrawingsAndStarts,
     EditedDrawing,
     MeshLines,
@@ -156,7 +156,7 @@ def _taken(name: str) -> HTTPException:
 
 
 @router.post("/modeling/drawings", status_code=201)
-def new_drawing(asked: New) -> DrawingAndLine:
+def new_drawing(asked: New) -> DrawingAndProfile:
     """A new drawing, blank, begun from a file of MODELING_DIR (none outside it) or over a run's
     inverted section (from_run_section; check_run's refusals: a run computed, or a job working on
     it), saved; never one named as a field profile (its records would be a profile of that name
@@ -191,18 +191,18 @@ def new_drawing(asked: New) -> DrawingAndLine:
     aside.mkdir(parents=True)
     try:
         if section is None:
-            drawn, line = answered(lambda: begin(aside, start), refused_status=422)
+            drawn, profile = answered(lambda: begin(aside, start), refused_status=422)
         else:
-            drawn, line = answered(
+            drawn, profile = answered(
                 lambda: from_run_section(
                     aside, section.folder, section.lateral_smoothing, section.density_kg_per_m3
                 ),
                 refused_status=422,
             )
-        inside(aside, drawn.background, line.ground, line.source.wavelet)
+        inside(aside, drawn.background, profile.ground, profile.source.wavelet)
         answered(lambda: paintable(drawn), refused_status=422)
-        answered(lambda: receivers_within(drawn, line), refused_status=422)
-        answered(lambda: save(aside, drawn, line, 0), refused_status=422)
+        answered(lambda: receivers_within(drawn, profile), refused_status=422)
+        answered(lambda: save(aside, drawn, profile, 0), refused_status=422)
         try:
             aside.rename(folder)
         except OSError as exc:
@@ -210,15 +210,15 @@ def new_drawing(asked: New) -> DrawingAndLine:
     except Exception:
         shutil.rmtree(aside, ignore_errors=True)
         raise
-    return DrawingAndLine(drawing=drawn, line=line)
+    return DrawingAndProfile(drawing=drawn, profile=profile)
 
 
 @router.get("/modeling/drawings/{drawing}")
-def open_drawing(drawing: PathName) -> DrawingAndLine:
+def open_drawing(drawing: PathName) -> DrawingAndProfile:
     folder = drawing_folder(drawing)
-    drawn, line = answered(lambda: begin(folder, None), refused_status=422)
+    drawn, profile = answered(lambda: begin(folder, None), refused_status=422)
     answered(lambda: paintable(drawn), refused_status=422)
-    return DrawingAndLine(drawing=drawn, line=line)
+    return DrawingAndProfile(drawing=drawn, profile=profile)
 
 
 @router.delete("/modeling/drawings/{drawing}", status_code=204)
@@ -239,7 +239,7 @@ def preview_drawing(drawing: PathName, edited: EditedDrawing, shown: Shown = "so
 def shot_domain(drawing: PathName, edited: EditedDrawing) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
     folder = edited_folder(drawing, edited)
-    check_placed(edited.line)
+    check_placed(edited.profile)
     return answered(lambda: _domain(edited, folder), refused_status=422)
 
 
@@ -247,25 +247,25 @@ def shot_domain(drawing: PathName, edited: EditedDrawing) -> ShotDomain:
 def shot_mesh_lines(drawing: PathName, edited: EditedDrawing) -> MeshLines:
     """The mesh of the drawing's chosen shot, as the section draws it."""
     folder = edited_folder(drawing, edited)
-    check_placed(edited.line)
+    check_placed(edited.profile)
     return answered(lambda: _mesh(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
 def save_drawing(drawing: PathName, edited: EditedDrawing) -> None:
     folder = edited_folder(drawing, edited)
-    # The line made of the drawing as it was asked, its page saying so.
+    # The profile modeled from the drawing as it was asked, its page saying so.
     check_no_job(
         f"Drawing {drawing}", lambda job: job.kind == "modeling" and job.target == drawing, "save"
     )
-    answered(lambda: save(folder, edited.drawing, edited.line, edited.shot), refused_status=422)
+    answered(lambda: save(folder, edited.drawing, edited.profile, edited.shot), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/wavelet")
 def plot_wavelet(drawing: PathName, asked: WaveletToPlot) -> WaveletPlot:
     folder, wavelet = drawing_folder(drawing), asked.wavelet
     inside(folder, wavelet)
-    if isinstance(wavelet, FileWavelet):  # read in the folder, as located_in reads a line's
+    if isinstance(wavelet, FileWavelet):  # read in the folder, as located_in reads a profile's
         wavelet = wavelet.replace(path=folder / wavelet.path)
     return answered(lambda: wavelet_plot(wavelet), refused_status=422)
 
@@ -299,7 +299,7 @@ def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
 
 
 def _preview(edited: EditedDrawing, folder: Path, shown: Shown) -> Preview:
-    drawing, line = edited.drawing, edited.line
+    drawing, profile = edited.drawing, edited.profile
     cells = painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
     soil_names, soil_colors = drawn_soils(drawing)
     shear, compressional, density = drawn_pictures(drawing, cells, shown)
@@ -311,24 +311,26 @@ def _preview(edited: EditedDrawing, folder: Path, shown: Shown) -> Preview:
         shear_velocity_picture=shear,
         compressional_velocity_picture=compressional,
         density_picture=density,
-        receiver_positions_m=receiver_positions_m(line.receivers),
-        shot_positions_m=shot_positions_m(line),
+        receiver_positions_m=receiver_positions_m(profile.receivers),
+        shot_positions_m=shot_positions_m(profile),
         empty=empty_cells(drawing, cells),
     )
 
 
 def _domain(edited: EditedDrawing, folder: Path) -> ShotDomain:
-    line = located_in(edited.line, folder)
+    profile = located_in(edited.profile, folder)
     return shot_domains(
         drawn_ground(edited.drawing, folder),
-        *line_places(line),
-        line.source.wavelet,
-        line.specfem2d,
+        *profile_places(profile),
+        profile.source.wavelet,
+        profile.specfem2d,
     )[edited.shot]
 
 
 def _mesh(edited: EditedDrawing, folder: Path) -> MeshLines:
-    """The chosen shot's mesh (shot_mesh_of's) along the line, where it lies."""
-    line = located_in(edited.line, folder)
-    mesh = shot_mesh_of(drawn_ground(edited.drawing, folder), line, edited.shot)
-    return mesh_lines(mesh, shot_positions_m(line)[edited.shot], line.specfem2d.absorbing_boundary)
+    """The chosen shot's mesh (shot_mesh_of's) along the profile, where it lies."""
+    profile = located_in(edited.profile, folder)
+    mesh = shot_mesh_of(drawn_ground(edited.drawing, folder), profile, edited.shot)
+    return mesh_lines(
+        mesh, shot_positions_m(profile)[edited.shot], profile.specfem2d.absorbing_boundary
+    )

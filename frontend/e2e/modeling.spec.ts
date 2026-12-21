@@ -152,12 +152,12 @@ const checkRow = (page: Page, name: string) =>
 /** The out-of-date note over a Check's results. */
 const OUT_OF_DATE = "These results are out of date: the drawing or the cores changed. Check again.";
 
-/** The Check of drawing `name` answered by `found` (its LineCheck) without the server: its job
+/** The Check of drawing `name` answered by `found` (its ProfileCheck) without the server: its job
  * accepted running, then ended once followed. */
 async function stubCheck(page: Page, name: string, found: unknown) {
   const job = { id: "check-stub", kind: "check", target: name, stopping: false, completed: 4, total: 4, elapsed_s: 1, error: null, errors: [] };
   await page.route("**/jobs/check", (route) => route.fulfill({ json: { ...job, state: "running", completed: 0 } }));
-  await page.route("**/jobs/check-stub", (route) => route.fulfill({ json: { ...job, state: "succeeded", line_check: found } }));
+  await page.route("**/jobs/check-stub", (route) => route.fulfill({ json: { ...job, state: "succeeded", profile_check: found } }));
 }
 
 /** The panel's part titled `title`. */
@@ -192,7 +192,7 @@ async function expectAskedOnThePage(page: Page, asked: Locator, plot: Locator, b
 }
 
 /** The profile file (every setting, as JSON), opened. */
-async function lineFile(page: Page) {
+async function profileFile(page: Page) {
   const file = page.getByLabel("The profile file", { exact: true });
   if (!(await file.isVisible())) await page.getByText("The profile file, every setting").click();
   return file;
@@ -212,9 +212,9 @@ async function beginDrawing(page: Page, name: string) {
   await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
 }
 
-/** The line placed from the Line tab: `count` receivers in a row from `firstM`, `spacingM` apart,
+/** The profile placed from the Profile tab: `count` receivers in a row from `firstM`, `spacingM` apart,
  * and the shots by the rule (an end shot a spacing past each end). */
-async function placeLine(page: Page, firstM: number, spacingM: number, count: number) {
+async function placeProfile(page: Page, firstM: number, spacingM: number, count: number) {
   await tab(page, "Profile");
   const receivers = part(page, /^Receivers, /);
   await receivers.getByRole("spinbutton", { name: "First at x" }).fill(String(firstM));
@@ -324,19 +324,19 @@ test("Vp at or under Vs·√2: refused in its field with its limit, nothing sent
   expect((await request.delete(`${API_URL}/modeling/drawings/vpvs`)).ok()).toBe(true);
 });
 
-test("a drawing with no line made asks the server for none: no answer is a 404, opened or reloaded", async ({ page, request }) => {
+test("a drawing with no profile modeled asks the server for none: no answer is a 404, opened or reloaded", async ({ page, request }) => {
   const missing: string[] = [];
   page.on("response", (response) => {
     if (response.status() === 404) missing.push(new URL(response.url()).pathname);
   });
 
-  await beginDrawing(page, "unmade");
+  await beginDrawing(page, "unmodeled");
   await page.reload();
   await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
   await page.waitForLoadState("networkidle");
 
   expect(missing).toEqual([]);
-  await request.delete(`${API_URL}/modeling/drawings/unmade`);
+  await request.delete(`${API_URL}/modeling/drawings/unmodeled`);
 });
 
 test("a doubtful value on the Drawing page gets a caution sign, its reason its hover; a usual one none", async ({ page, request }) => {
@@ -380,7 +380,7 @@ test("a doubtful value on the Drawing page gets a caution sign, its reason its h
   expect((await request.delete(`${API_URL}/modeling/drawings/doubtful`)).ok()).toBe(true);
 });
 
-test("a row of receivers reaching past the model's side: refused on the Line tab, where it is placed; within, nothing refused", async ({
+test("a row of receivers reaching past the model's side: refused on the Profile tab, where it is placed; within, nothing refused", async ({
   page,
   request,
 }) => {
@@ -418,7 +418,7 @@ test("a field reached by the keyboard says what it means and its bounds, as a ho
   expect((await request.delete(`${API_URL}/modeling/drawings/keyboard`)).ok()).toBe(true);
 });
 
-// The two records of a made line as PAC's gather route gives them: a pulse crossing 25 receivers a
+// The two records of a modeled profile as PAC's gather route gives them: a pulse crossing 25 receivers a
 // metre apart at 200 m/s, from a shot beyond each end, each trace scaled to its own peak, or all
 // to the gather's (`global`: the pulse weaker away from its shot).
 const RECORDS = ["1.mseed", "2.mseed"];
@@ -454,22 +454,22 @@ const SPECTRA = {
   ),
 };
 
-// SPECFEM2D is a stand-in here, found and never run: the job making the line of the drawing
-// `drawing` answered, done at once, and its made line's records as PAC reads a profile's, the
-// page's own flow (its job followed, its records listed, drawn and stepped through, the line opened
+// SPECFEM2D is a stand-in here, found and never run: the job modeling the profile of the drawing
+// `drawing` answered, done at once, and its modeled profile's records as PAC reads a profile's, the
+// page's own flow (its job followed, its records listed, drawn and stepped through, the profile opened
 // on the Active page) as it is. Until the job is posted, no profile has its name.
-async function answerTheLine(page: Page, drawing: string) {
+async function answerTheProfile(page: Page, drawing: string) {
   const job = { id: "e2e", kind: "modeling", target: drawing, stopping: false, error: null, errors: [] };
-  let made = false;
+  let modeled = false;
   await page.route("**/jobs/modeling", (route) => {
-    made = true;
+    modeled = true;
     return route.fulfill({ status: 202, json: { ...job, state: "running", completed: 0, total: 2, elapsed_s: null } });
   });
   await page.route("**/jobs/e2e", (route) =>
     route.fulfill({ json: { ...job, state: "succeeded", completed: 2, total: 2, elapsed_s: 1.5 } }),
   );
   const profile = (route: Route, answer: () => unknown) =>
-    made
+    modeled
       ? route.fulfill({ json: answer() })
       : route.fulfill({ status: 404, json: { detail: `No profile named ${drawing}` } });
   await page.route(`**/profiles/${drawing}`, (route) =>
@@ -488,7 +488,7 @@ async function answerTheLine(page: Page, drawing: string) {
       trace_indices: RECEIVER_POSITIONS_M.map((_, i) => i),
     })),
   );
-  await page.route("**/profiles", (route) => route.fulfill({ json: made ? [{ name: drawing, record_kind: "synthetic" }] : [] }));
+  await page.route("**/profiles", (route) => route.fulfill({ json: modeled ? [{ name: drawing, record_kind: "synthetic" }] : [] }));
   // A record's route: /profiles/{profile}/records/{record}/gather or /spectra.
   const record = (route: Route) => RECORDS.indexOf(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!));
   await page.route(
@@ -502,8 +502,8 @@ async function answerTheLine(page: Page, drawing: string) {
   );
 }
 
-test("a ground drawn, receivers placed, its line made and opened on the Active page", async ({ page }) => {
-  await answerTheLine(page, "e2e");
+test("a ground drawn, receivers placed, its profile modeled and opened on the Active page", async ({ page }) => {
+  await answerTheProfile(page, "e2e");
   await page.goto("/modeling/drawing");
   await expect(page.getByText("No drawings yet. Begin one here.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("start.png") });
@@ -512,7 +512,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   const layers = layersOf(page);
   const shapes = shapesOf(page);
   // Blank: the half-space alone, never removed (nothing removes it), no receiver nor shot, the
-  // line waiting for them; Save in the page's head, left of the bin.
+  // profile waiting for them; Save in the page's head, left of the bin.
   await expect(layers.getByRole("listitem")).toHaveCount(1);
   await expect(layers.getByLabel("The half-space's name")).toHaveValue("half-space");
   await expect(layers.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
@@ -606,7 +606,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.screenshot({ path: test.info().outputPath("ground.png") });
 
   // The receivers placed as a row, the shots by the rule: an end shot a spacing past each end.
-  await placeLine(page, 26, 2, 24);
+  await placeProfile(page, 26, 2, 24);
   const shotsAt = () => page.locator(".section .shot").evaluateAll((stars) => stars.map((star) => star.getBoundingClientRect().x));
   const receiversAt = () =>
     page.locator(".section .receiver").evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().x));
@@ -676,9 +676,9 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await every.press("Enter");
   await expect.poll(() => page.locator(".section .shot").count()).toBeGreaterThan(2);
   const runCount = await page.locator(".section .shot").count();
-  await expect(await lineFile(page)).toHaveValue(/"every": 6,/);
+  await expect(await profileFile(page)).toHaveValue(/"every": 6,/);
 
-  // Its runs meshed and checked, and its making timed on the cores chosen, by the Checks tab's Check
+  // Its runs meshed and checked, and its modeling timed on the cores chosen, by the Checks tab's Check
   // (none in the run bar): every check named, those that fail first, then those that warn, then
   // those that hold; the shots checked counted, the time and how the runs share the cores.
   const bar = page.locator(".run-bar");
@@ -735,14 +735,14 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await tab(page, "Checks");
   await expect(failure).toHaveCount(0);
 
-  // The line made by a PAC job, the drawing saved with it: the job followed in the run bar, then
-  // the made line's records.
+  // The profile modeled by a PAC job, the drawing saved with it: the job followed in the run bar, then
+  // the modeled profile's records.
   await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText(/2\/2 SPECFEM2D runs modeled/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("link", { name: "Open in Visualization" })).toHaveAttribute(
     "href",
-    "/modeling/visualization?line=e2e",
+    "/modeling/visualization?profile=e2e",
   );
   // The run bar grown by what the job did (two lines), the page at its top in a window tall
   // enough: the drawing still down to it, 16 px above it (its height measured, not assumed).
@@ -759,8 +759,8 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
     expect(barBox.y - (cardBox.y + cardBox.height)).toBeCloseTo(16, 0);
   }).toPass();
   await page.setViewportSize(viewport);
-  // Its records under the line from above, as every profile's: the record's traces the canvas
-  // after the line's.
+  // Its records under the profile from above, as every profile's: the record's traces the canvas
+  // after the profile's.
   const records = page.getByLabel("The modeled profile's records");
   await expect(records.getByRole("application", { name: "The profile from above" })).toBeVisible({ timeout: 30_000 });
   const gather = records.locator("canvas").nth(1);
@@ -794,7 +794,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(record).toHaveText(/^2\.mseed · shot at -?[\d.]+ m$/);
   await expect.poll(drawn).not.toBe(shown);
   await page.screenshot({ path: test.info().outputPath("gathers.png") });
-  await records.screenshot({ path: test.info().outputPath("made-line.png") });
+  await records.screenshot({ path: test.info().outputPath("modeled-profile.png") });
   await tab(page, "Profile");
   await expect(page.getByText("Receivers, 25")).toBeVisible();
 
@@ -818,7 +818,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.locator(".page-toolbar").screenshot({ path: test.info().outputPath("synthetic-profile.png") });
 });
 
-// Begun once the made line's test has found the modeling folder empty.
+// Begun once the modeled profile's test has found the modeling folder empty.
 /** Every new drawing's post held until the returned function lets it through. */
 async function heldBeginning(page: Page): Promise<() => void> {
   let answer!: () => void;
@@ -873,7 +873,7 @@ test("a drawing begun late is listed, the drawing opened meanwhile kept open wit
 test("the source function, the record's quantity and SPECFEM2D's settings", async ({ page }) => {
   await beginDrawing(page, "settings");
 
-  // The ground's quality factor, beside its regions: the recipe's, emptied for an elastic line.
+  // The ground's quality factor, beside its regions: the recipe's, emptied for an elastic profile.
   const quality = page.getByLabel("Q", { exact: true });
   await expect(quality).toHaveValue("30");
   await quality.fill("");
@@ -895,20 +895,20 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(noise).toHaveValue("20");
   await noise.fill("");
   await noise.press("Enter");
-  const file = await lineFile(page);
+  const file = await profileFile(page);
   await expect(file).toHaveValue(/"quantity": "velocity"/);
   await expect(file).toHaveValue(/"kind": "ricker"/);
   await expect(file).toHaveValue(/"quality_factor": null/);
   await expect(file).toHaveValue(/"snr_db": null/);
   await page.screenshot({ path: test.info().outputPath("source.png") });
 
-  // The line made by SPECFEM2D: sigpipe's word on what it finds, its settings under it.
+  // The profile modeled by SPECFEM2D: sigpipe's word on what it finds, its settings under it.
   await tab(page, "SPECFEM2D");
   await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*\. A CPU build\. Built without MPI: a core a run\.$/)).toBeVisible();
   for (const title of ["The mesh", "The domain's edges", "Attenuation", "Source mechanism", "Other Par_file entries"]) {
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
-  // An elastic line (the ground's Q emptied): no Qκ, said why; given again, Qκ and the solids.
+  // An elastic profile (the ground's Q emptied): no Qκ, said why; given again, Qκ and the solids.
   await expect(page.getByText("Elastic. Set Q in the Ground tab to attenuate.")).toBeVisible();
   await expect(page.getByLabel("Qκ")).toHaveCount(0);
   await tab(page, "Ground");
@@ -923,7 +923,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   // Each shot meshed as a section (plane strain), the one geometry PAC runs: no choice of it.
   await expect(page.getByText("Each shot meshed", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /axisymmetric/ })).toHaveCount(0);
-  // The panel keeps the Line panel's scroll.
+  // The panel keeps the Profile panel's scroll.
   await hoverInView(page, page.locator(".field-label").filter({ hasText: /^Absorbed by$/ }));
   await expect(page.getByRole("tooltip")).toHaveText("What absorbs waves at the edges");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
@@ -950,7 +950,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.locator(".tip-layer")).toHaveText("Waves reflect off the edges back into the records.");
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
   await tab(page, "Profile");
-  await expect(await lineFile(page)).toHaveValue(/"absorbing_boundary": "none"/);
+  await expect(await profileFile(page)).toHaveValue(/"absorbing_boundary": "none"/);
   await tab(page, "SPECFEM2D");
   // An entry the runs write, refused by its name, under the entries.
   const draft = page.locator(".par-draft");
@@ -995,7 +995,7 @@ test("a CUDA build's GPU runs without C-PML only: a sign where C-PML's edges sen
   await expect(page.locator(".tip-layer")).toContainText("Waves reflect off the edges");
 });
 
-test("SPECFEM2D not found: what sigpipe says, the line not made", async ({ page }) => {
+test("SPECFEM2D not found: what sigpipe says, the profile not modeled", async ({ page }) => {
   await page.route("**/machine", async (route) => {
     const machine = await (await route.fetch()).json();
     await route.fulfill({ json: { ...machine, specfem2d: null, specfem2d_check: "SPECFEM2D is not found: install it with sigpipe's command." } });
@@ -1062,11 +1062,11 @@ test("a selected interface, layer or shape shows its whole line, dashed where hi
 });
 
 test("a drawing named as a field profile: refused, none begun", async ({ page }) => {
-  mkdirSync(new URL("../.e2e/data/records/ge_line", import.meta.url), { recursive: true });
+  mkdirSync(new URL("../.e2e/data/records/ge_profile", import.meta.url), { recursive: true });
   await page.goto("/modeling/drawing");
-  await page.getByLabel("Name", { exact: true }).fill("ge_line");
+  await page.getByLabel("Name", { exact: true }).fill("ge_profile");
   await page.getByRole("button", { name: "Begin the drawing" }).click();
-  await expect(page.locator(".new-drawing .callout.error")).toContainText("A field profile named 'ge_line' exists in the records folder");
+  await expect(page.locator(".new-drawing .callout.error")).toContainText("A field profile named 'ge_profile' exists in the records folder");
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
@@ -1108,7 +1108,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   answer();
 
   // Its type, N and non-slipping share asked, the type's grains and pores folded under them, its
-  // values its rock physics'; the line waiting for a water table, said by the run bar alone.
+  // values its rock physics'; the profile waiting for a water table, said by the run bar alone.
   const type = layers.getByLabel("Soil type");
   await type.selectOption("clay");
   await expect(layers.getByLabel("N", { exact: true })).toHaveValue("9");
@@ -1120,7 +1120,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
   await expectNothingRefused(page);
   // Coloured as its type, sigpipe's clay, before the water table is drawn: its swatch, its fill on
-  // the section, the section's legend; the line waits for the water table.
+  // the section, the section's legend; the profile waits for the water table.
   await expect(swatch).toHaveCSS("background-color", "rgb(100, 37, 45)");
   await expect(fills).toHaveCount(1);
   await expect(fills).toHaveAttribute("fill", "#64252D");
@@ -1202,15 +1202,15 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await expect(vs).toHaveValue("400");
 });
 
-// A drawing `name` begun and saved with its line through the API: four receivers, a shot a spacing
+// A drawing `name` begun and saved with its profile through the API: four receivers, a shot a spacing
 // past each end (two runs).
 async function seeded(request: APIRequestContext, name: string) {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
-  const { drawing, line } = await begun.json();
-  line.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
-  line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
-  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  const { drawing, profile } = await begun.json();
+  profile.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
+  profile.shots = { ...profile.shots, positions_m: null, end_spacing_count: 1 };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, profile, shot: 0 } });
   expect(saved.status(), await saved.text()).toBe(204);
 }
 
@@ -1243,7 +1243,7 @@ test("a drawing's Check kept for it: another drawing checked since, its time sai
 });
 
 // A Check's results as the stand-in answers them: one check failing in shot 2, two warning, one
-// holding, its making timed on 4 cores.
+// holding, its modeling timed on 4 cores.
 const STUB_FOUND = {
   checks: [
     { name: "Ground", found: "The drawing has no gaps under the surface.", verdict: "holds", shot_indices: [] },
@@ -1261,7 +1261,7 @@ const STUB_FOUND = {
     },
     { name: "Time to model", found: "About 2.0 h on 4 cores.", verdict: "warns", shot_indices: [] },
   ],
-  making_time: {
+  modeling_time: {
     cores: 4,
     run_count: 2,
     kept_count: 0,
@@ -1271,7 +1271,7 @@ const STUB_FOUND = {
   },
 };
 
-test("the line waits while its Check runs, free again once the Check ends", async ({ page, request }) => {
+test("the profile waits while its Check runs, free again once the Check ends", async ({ page, request }) => {
   const name = "check-holds";
   await seeded(request, name);
   // A Check running until the test lets it end.
@@ -1279,23 +1279,23 @@ test("the line waits while its Check runs, free again once the Check ends", asyn
   const job = { id: "check-stub", kind: "check", target: name, stopping: false, completed: 1, total: 4, elapsed_s: 1, error: null, errors: [] };
   await page.route("**/jobs/check", (route) => route.fulfill({ json: { ...job, state: "running" } }));
   await page.route("**/jobs/check-stub", (route) =>
-    route.fulfill({ json: ended ? { ...job, state: "succeeded", completed: 4, line_check: STUB_FOUND } : { ...job, state: "running" } }),
+    route.fulfill({ json: ended ? { ...job, state: "succeeded", completed: 4, profile_check: STUB_FOUND } : { ...job, state: "running" } }),
   );
   await page.goto("/modeling/drawing");
   await opened(page, name);
-  const make = page.locator(".run-bar").getByRole("button", { name: "Model", exact: true });
-  await expect(make).toBeEnabled();
+  const modelButton = page.locator(".run-bar").getByRole("button", { name: "Model", exact: true });
+  await expect(modelButton).toBeEnabled();
   // The bar says the shots to model, nothing more.
   await expect(page.locator(".run-bar .run-bar-next > span").first()).toHaveText(/^\d+ shots? to model$/);
   await tab(page, "Checks");
   await checkButtonOf(page).click();
-  await expect(make).toBeDisabled();
+  await expect(modelButton).toBeDisabled();
   ended = true;
   await expect(checkRows(page)).toHaveCount(4);
-  await expect(make).toBeEnabled();
+  await expect(modelButton).toBeEnabled();
 });
 
-test("a Check's results in its tab: failures first with their shots, red on the section and on the tab; dimmed by an edit, current again by an undo or the page opened again; the time gone once the line is made", async ({
+test("a Check's results in its tab: failures first with their shots, red on the section and on the tab; dimmed by an edit, current again by an undo or the page opened again; the time gone once the profile is modeled", async ({
   page,
   request,
 }) => {
@@ -1350,7 +1350,7 @@ test("a Check's results in its tab: failures first with their shots, red on the 
   await tab(page, "Checks");
   await expect(rows).toHaveCount(4);
   await expect(outOfDate).toHaveCount(0);
-  // The line made: its runs kept, the time no longer holds and is gone, the page opened again too;
+  // The profile modeled: its runs kept, the time no longer holds and is gone, the page opened again too;
   // the other checks still said.
   await page.locator(".run-bar").getByRole("button", { name: "Model", exact: true }).click();
   await expect(page.getByText(/2\/2 SPECFEM2D runs modeled/)).toBeVisible({ timeout: 30_000 });
@@ -1384,7 +1384,7 @@ test("a drawing left while its Check starts: the one opened keeps its own saved 
   release();
   await answered;
   // Its answer handled (the Check kept for the drawing it asked for), the page drawn since.
-  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check@3.${names[0]}`)).toContain('"id":"');
+  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check@4.${names[0]}`)).toContain('"id":"');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -1394,7 +1394,7 @@ test("a drawing left while its Check starts: the one opened keeps its own saved 
   }
 });
 
-test("without SPECFEM2D, the Check runs the checks and says the making is not timed; a drawing refused is said why", async ({
+test("without SPECFEM2D, the Check runs the checks and says the modeling is not timed; a drawing refused is said why", async ({
   page,
   request,
 }) => {
@@ -1424,7 +1424,7 @@ test("without SPECFEM2D, the Check runs the checks and says the making is not ti
   await expect(failure).toContainText(empty);
   // Then checked, untimed: the note, no time.
   await page.unroute("**/jobs/check");
-  await stubCheck(page, name, { checks: STUB_FOUND.checks.filter((check) => check.name !== "Time to model"), making_time: null });
+  await stubCheck(page, name, { checks: STUB_FOUND.checks.filter((check) => check.name !== "Time to model"), modeling_time: null });
   await checkButton.click();
   await expect(checkRows(page)).toHaveCount(3);
   await expect(failure).toHaveCount(0);
@@ -1436,14 +1436,14 @@ test("a shot chosen, on the section or among the checks, changes only the view: 
   page,
   request,
 }) => {
-  // A drawing saved with its line (four receivers, a shot a spacing past each end), opened afresh.
+  // A drawing saved with its profile (four receivers, a shot a spacing past each end), opened afresh.
   const name = "chosen";
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
-  const { drawing, line } = await begun.json();
-  line.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
-  line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
-  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  const { drawing, profile } = await begun.json();
+  profile.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
+  profile.shots = { ...profile.shots, positions_m: null, end_spacing_count: 1 };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, profile, shot: 0 } });
   expect(saved.status(), await saved.text()).toBe(204);
   await page.goto("/modeling/drawing");
   await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
@@ -1463,7 +1463,7 @@ test("a shot chosen, on the section or among the checks, changes only the view: 
   // Chosen among the checks, by a failing check's shot: the same.
   await stubCheck(page, name, {
     checks: [{ name: "Element shapes", found: "In shot 1, 2 elements are folded.", verdict: "fails", shot_indices: [0] }],
-    making_time: null,
+    modeling_time: null,
   });
   await tab(page, "Checks");
   await checkButtonOf(page).click();
@@ -1481,7 +1481,7 @@ test("a receiver or a shot removed from its positions leaves them open; one chos
   page,
 }) => {
   await beginDrawing(page, "positions");
-  await placeLine(page, 10, 2, 6);
+  await placeProfile(page, 10, 2, 6);
   const receivers = part(page, /^Receivers, /);
   const positions = receivers.locator("details.positions");
   await expect(positions).not.toHaveAttribute("open");
@@ -1585,7 +1585,7 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   await page.getByRole("button", { name: "Snap to grid lines" }).click();
   await expect(page.locator(".section line.graticule")).not.toHaveCount(0);
   await tool(page, "Receivers");
-  // The grid's lines along the line and each receiver's middle, on the page (px).
+  // The grid's lines along the profile and each receiver's middle, on the page (px).
   const gridXs = () =>
     page
       .locator(".section line.graticule")
@@ -1594,7 +1594,7 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
       );
   const middles = () =>
     page.locator(".section .receiver").evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2));
-  // The foot of the grid's lines along the line: lower once the section is drawn taller.
+  // The foot of the grid's lines along the profile: lower once the section is drawn taller.
   const foot = () =>
     page
       .locator(".section line.graticule")
@@ -1604,7 +1604,7 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   const onALine = async (xPx: number) => Math.min(...(await gridXs()).map((lineX) => Math.abs(lineX - xPx)));
   const x = (n: number) => page.getByRole("spinbutton", { name: `Receiver ${n}: x` });
 
-  // Clicked at 43 % of the line: on the line at 40 m. A line of one receiver waits for a second,
+  // Clicked 43 % across: on the grid line at 40 m. A profile of one receiver waits for a second,
   // said by the run bar alone.
   const { x: clickX, y: surface } = await at(page, 0.43, 0);
   await page.mouse.click(clickX, surface - 9);
@@ -1697,7 +1697,7 @@ test("a drawing that cannot be opened stays chosen, says why and can be erased",
 test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {
   await beginDrawing(page, "surface");
   await expect(page.locator("canvas.picture")).toHaveCount(1);
-  await placeLine(page, 26, 2, 24);
+  await placeProfile(page, 26, 2, 24);
   await tab(page, "Ground");
 
   // No surface: the section's top, every marker on it, the grid's cells all held.
@@ -1863,7 +1863,7 @@ test("a right press takes a receiver away at once; the pointer's drag on the gro
   page,
 }) => {
   await beginDrawing(page, "right-click");
-  await placeLine(page, 44, 2, 6);
+  await placeProfile(page, 44, 2, 6);
   await tool(page, "Receivers");
   const receivers = page.locator(".section .receiver");
   const middleOf = async (index: number) => {
@@ -1891,7 +1891,7 @@ test("a right press takes a receiver away at once; the pointer's drag on the gro
 
 test("the shot's mesh and domain are asked one at a time, the latest edit next", async ({ page }) => {
   await beginDrawing(page, "one-at-a-time");
-  await placeLine(page, 26, 2, 24);
+  await placeProfile(page, 26, 2, 24);
   await tab(page, "Ground");
   // Each mesh and domain asked held until let go: the half-space's name each asked with.
   const asked: Record<"mesh" | "domain", string[]> = { mesh: [], domain: [] };
@@ -1932,22 +1932,22 @@ test("the shot's mesh and domain are asked one at a time, the latest edit next",
   }
 });
 
-test("Ctrl+S saves nothing while the drawing's line is made", async ({ page }) => {
-  await beginDrawing(page, "held-make");
-  await placeLine(page, 26, 2, 24);
-  // The line's making answered running, never ending.
-  const job = { id: "e2e-held", kind: "modeling", target: "held-make", state: "running", stopping: false };
+test("Ctrl+S saves nothing while the drawing's profile is modeled", async ({ page }) => {
+  await beginDrawing(page, "held-model");
+  await placeProfile(page, 26, 2, 24);
+  // The profile's modeling answered running, never ending.
+  const job = { id: "e2e-held", kind: "modeling", target: "held-model", state: "running", stopping: false };
   const answered = { ...job, completed: 0, total: 2, elapsed_s: null, error: null, errors: [] };
   await page.route("**/jobs/modeling", (route) => route.fulfill({ status: 202, json: answered }));
   await page.route("**/jobs/e2e-held", (route) => route.fulfill({ json: answered }));
   let saves = 0;
-  await page.route("**/modeling/drawings/held-make/save", (route) => {
+  await page.route("**/modeling/drawings/held-model/save", (route) => {
     saves += 1;
     return route.continue();
   });
   await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  const madeWith = saves;
+  const modeledWith = saves;
 
   await tab(page, "Ground");
   const vs = layersOf(page).getByRole("spinbutton", { name: "Vs", exact: true });
@@ -1957,7 +1957,7 @@ test("Ctrl+S saves nothing while the drawing's line is made", async ({ page }) =
   await page.keyboard.press("Control+s");
   await page.waitForTimeout(500);
 
-  expect(saves).toBe(madeWith);
+  expect(saves).toBe(modeledWith);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -2220,11 +2220,11 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   await source.getByLabel("Cycles").fill("6");
   await source.getByLabel("Cycles").press("Enter");
   await expect(wavelet).toContainText(/Band 25(\.0)? to 35(\.0)? Hz/);
-  const file = await lineFile(page);
+  const file = await profileFile(page);
   await expect(file).toHaveValue(/"kind": "sinusoid",\n\s+"frequency_hz": 30,\n\s+"cycle_count": 6/);
   await source.screenshot({ path: test.info().outputPath("source-sinusoid.png") });
 
-  // From a file: the line's wavelet kept until one is given; then the file kept in the drawing's
+  // From a file: the profile's wavelet kept until one is given; then the file kept in the drawing's
   // folder as wavelet.txt, its plot read there.
   await page.getByLabel("Function").selectOption("file");
   await expect(source).toContainText("Two columns: time (s) and amplitude");
@@ -2248,7 +2248,7 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   await expectNothingRefused(page);
   await source.screenshot({ path: test.info().outputPath("source-file.png") });
 
-  // Saved and opened again: the file the line names.
+  // Saved and opened again: the file the profile names.
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
@@ -2261,7 +2261,7 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   page,
 }) => {
   await beginDrawing(page, "on top");
-  await placeLine(page, 26, 2, 24);
+  await placeProfile(page, 26, 2, 24);
 
   // The first shot, a rule's (its end shot, at 24 m), dragged 60 px down and 30 px on: the shots
   // placed by hand, that one further along the surface.
@@ -2283,14 +2283,14 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   await page.mouse.move(tipX, tipY + 40, { steps: 5 });
   await page.mouse.up();
 
-  // Every mark on the surface; no depth to type, none in the line's file.
+  // Every mark on the surface; no depth to type, none in the profile's file.
   const placed = await standing(page);
   [...placed.stars, ...placed.tips].forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
   const receivers = part(page, /^Receivers, /);
   await expect(receivers.getByLabel(/: x$/).nth(4)).toHaveValue("34");
   await expect(receivers.getByLabel(/: depth$/)).toHaveCount(0);
   await expect(shots.getByLabel(/: depth$/)).toHaveCount(0);
-  const file = await lineFile(page);
+  const file = await profileFile(page);
   await expect(file).toHaveValue(/"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": null/);
   await expect(file).toHaveValue(/"positions_m": \[[^\]]*\],\n\s+"times_s": null,\n\s+"depths_m": null/);
   await expectNothingRefused(page);
@@ -2304,7 +2304,7 @@ test("the chosen shot's domain whole around the model: C-PML's layers hatched ar
   const bar = page.locator(".section .colour-bar");
   await expect(bar.locator(".tick")).toHaveText(["400"]);
   await expect(bar.locator("rect.key")).not.toHaveAttribute("fill", /^url\(/);
-  // None until the line has its receivers and a shot, which the run bar asks for: nothing wrong
+  // None until the profile has its receivers and a shot, which the run bar asks for: nothing wrong
   // said, no domain drawn.
   await expect(page.getByText("Needs two receivers and a shot")).toBeVisible();
   await page.waitForTimeout(1_000); // a domain would be asked by now
@@ -2312,7 +2312,7 @@ test("the chosen shot's domain whole around the model: C-PML's layers hatched ar
   await expect(page.locator(".domain")).toHaveCount(0);
   await expect(page.locator(".domain-mark")).toHaveCount(0); // none named in the legend
   const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
-  await placeLine(page, 26, 2, 24);
+  await placeProfile(page, 26, 2, 24);
   await answered;
   await expectNothingRefused(page);
   await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
@@ -2451,10 +2451,10 @@ test("a receiver on the model's side: the ground its run computes past that side
   const name = "edge";
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
-  const { drawing, line } = await begun.json();
-  line.receivers = { positions_m: null, count: 10, spacing_m: 1, depths_m: null };
-  line.shots = { ...line.shots, positions_m: [5, 60] };
-  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  const { drawing, profile } = await begun.json();
+  profile.receivers = { positions_m: null, count: 10, spacing_m: 1, depths_m: null };
+  profile.shots = { ...profile.shots, positions_m: [5, 60] };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, profile, shot: 0 } });
   expect(saved.status(), await saved.text()).toBe(204);
   const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
   await page.goto("/modeling/drawing");
@@ -2520,13 +2520,13 @@ test("a receiver on the model's side: the ground its run computes past that side
   await expectNothingRefused(page);
 });
 
-test("a zoom step over a long line, its mesh shown, takes the page little more than without it and less than a frame", async ({ page, request }) => {
-  // A long line: 144 receivers 2 m apart over a soft layer and a lens, saved by PAC's route, then
+test("a zoom step over a long profile, its mesh shown, takes the page little more than without it and less than a frame", async ({ page, request }) => {
+  // A long profile: 144 receivers 2 m apart over a soft layer and a lens, saved by PAC's route, then
   // opened, its first shot's mesh shown.
   const name = "long";
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
-  const { drawing, line } = await begun.json();
+  const { drawing, profile } = await begun.json();
   drawing.span_m = [0, 300];
   drawing.depth_m = 40;
   drawing.interfaces.push({ points_m: [[0, 6], [300, 9]], smooth: false });
@@ -2538,16 +2538,16 @@ test("a zoom step over a long line, its mesh shown, takes the page little more t
   });
   drawing.layers.unshift({ name: "soft", material: elastic(100, 250) });
   drawing.shapes.push({ kind: "circle", name: "lens", center_m: [150, 12], radius_m: 4, material: elastic(300, 700) });
-  line.receivers = { positions_m: Array.from({ length: 144 }, (_, i) => 6 + 2 * i), spacing_m: 2 };
-  line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
-  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  profile.receivers = { positions_m: Array.from({ length: 144 }, (_, i) => 6 + 2 * i), spacing_m: 2 };
+  profile.shots = { ...profile.shots, positions_m: null, end_spacing_count: 1 };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, profile, shot: 0 } });
   expect(saved.status(), await saved.text()).toBe(204);
   await page.goto("/modeling/drawing");
   await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
   await expect(page.locator(".section .receiver")).toHaveCount(144);
 
   // The page's work for each wheel step (Chrome's tasks on its main thread), a frame drawn after
-  // each: zoomed in about the line's middle, then out again; the mesh hidden, then shown.
+  // each: zoomed in about the profile's middle, then out again; the mesh hidden, then shown.
   const devTools = await page.context().newCDPSession(page);
   await devTools.send("Performance.enable");
   const taskDurationS = async () =>
@@ -2585,15 +2585,15 @@ test("a zoom step over a long line, its mesh shown, takes the page little more t
   if (!process.env.CI) expect(shownMs).toBeLessThan(16);
 });
 
-test("a line being made, found by a tab opened afresh with no drawing chosen: its drawing opened, the job followed", async ({
+test("a profile being modeled, found by a tab opened afresh with no drawing chosen: its drawing opened, the job followed", async ({
   page,
   context,
 }) => {
   await beginDrawing(page, "found");
-  // Its line being made, as PAC lists and follows the job, answered here: running until the test
+  // Its profile being modeled, as PAC lists and follows the job, answered here: running until the test
   // ends.
   const job = {
-    id: "e2e-make",
+    id: "e2e-model",
     kind: "modeling",
     mode: null,
     target: "found",
@@ -2608,7 +2608,7 @@ test("a line being made, found by a tab opened afresh with no drawing chosen: it
   };
   const tab = await context.newPage();
   await tab.route("**/jobs", (route) => route.fulfill({ json: [job] }));
-  await tab.route("**/jobs/e2e-make", (route) => route.fulfill({ json: job }));
+  await tab.route("**/jobs/e2e-model", (route) => route.fulfill({ json: job }));
   await tab.goto("/modeling/drawing");
   await expect(tab.getByRole("combobox", { name: "Drawing", exact: true })).toHaveValue("found");
   await expect(tab.locator(".run-bar")).toContainText("1 / 2 SPECFEM2D runs");
@@ -2717,7 +2717,7 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   }
   await page.mouse.move(1, 1);
 
-  // A receiver taken away: the line waits for a second, said by the run bar; nothing over the
+  // A receiver taken away: the profile waits for a second, said by the run bar; nothing over the
   // drawing, which keeps its size and place; its foot, uncovered, reads as before. Measured once
   // the page has taken the bar's height again (two lines at 1024 px, one at 1440: the editor 26 px
   // shorter until then).

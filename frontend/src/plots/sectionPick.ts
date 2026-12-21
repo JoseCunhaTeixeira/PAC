@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { CLICK_PX } from "./useZoom";
 
-// What the line's plots share with Visualization's selected window: a dashed line down a
+// What the profile's plots share with Visualization's selected window: a dashed line down a
 // section at its position, and a click (not a zoom's drag) on a column to select another.
 
 /** A dashed line from `top` to `bottom` at `x`, readable on any colormap. */

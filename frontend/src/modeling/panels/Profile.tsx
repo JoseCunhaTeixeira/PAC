@@ -1,4 +1,4 @@
-// The line on the drawn ground: where its receivers and shots stand (x along the line, on the
+// The profile on the drawn ground: where its receivers and shots stand (x along the profile, on the
 // surface), its records, source and noise, and its file (JSON, which YAML reads) for every other
 // setting.
 
@@ -11,7 +11,7 @@ import { samplingCaution } from "../cautions";
 import { receiverSpacingM } from "../../components/records";
 import { isWithin, refusedAt } from "../api";
 import {
-  editLine,
+  editProfile,
   editShotRule,
   moveReceiver,
   moveShot,
@@ -26,8 +26,8 @@ import type { Selection } from "../Section";
 import { Group } from "./Group";
 import { SourceGroup } from "./Source";
 import type {
-  SchemaDrawingAndLine as DrawingAndLine,
-  SchemaLineDescription as LineFile,
+  SchemaDrawingAndProfile as DrawingAndProfile,
+  SchemaProfileDescription as ProfileFile,
   SchemaMotionQuantity as MotionQuantity,
   SchemaPreview as Preview,
 } from "../../schema";
@@ -35,41 +35,41 @@ import type {
 interface Props {
   /** The drawing's name. */
   name: string;
-  drawing: DrawingAndLine;
+  drawing: DrawingAndProfile;
   preview: Preview | null;
   selection: Selection;
   /** What the server refused, each reason at its place (drawingRefusalsOf). */
   refusals: Refusal[];
   onSelect(selection: Selection): void;
-  onEdit(next: DrawingAndLine): void;
+  onEdit(next: DrawingAndProfile): void;
 }
 
-export function LinePanel({ name, drawing, preview, selection, refusals, onSelect, onEdit }: Props) {
-  const line = drawing.line;
-  const set = (changes: Partial<LineFile>) => onEdit(editLine(drawing, changes));
-  const receiverXsM = receiverPositionsM(line.receivers);
-  const shotXsM = line.shots.positions_m ?? preview?.shot_positions_m ?? [];
-  const byHand = line.shots.positions_m != null;
+export function ProfilePanel({ name, drawing, preview, selection, refusals, onSelect, onEdit }: Props) {
+  const profile = drawing.profile;
+  const set = (changes: Partial<ProfileFile>) => onEdit(editProfile(drawing, changes));
+  const receiverXsM = receiverPositionsM(profile.receivers);
+  const shotXsM = profile.shots.positions_m ?? preview?.shot_positions_m ?? [];
+  const byHand = profile.shots.positions_m != null;
   // The row's fields, set apart from the receivers until placed; they follow the receivers as
   // placed (placed one at a time, their count and their usual spacing once a row's two are),
   // empty while none is.
   const placed = {
     firstM: receiverXsM[0] ?? drawing.drawing.span_m[0],
-    spacingM: line.receivers?.spacing_m ?? receiverSpacingM(receiverXsM) ?? Number.NaN,
+    spacingM: profile.receivers?.spacing_m ?? receiverSpacingM(receiverXsM) ?? Number.NaN,
     count: receiverXsM.length >= 2 ? receiverXsM.length : Number.NaN,
   };
   const [row, setRow] = useState(placed);
-  const [rowOf, setRowOf] = useState(line.receivers);
-  if (rowOf !== line.receivers) {
-    setRowOf(line.receivers);
+  const [rowOf, setRowOf] = useState(profile.receivers);
+  if (rowOf !== profile.receivers) {
+    setRowOf(profile.receivers);
     setRow(placed);
   }
   const rowGiven = Number.isFinite(row.firstM) && row.spacingM > 0 && Number.isInteger(row.count) && row.count >= 2;
-  // What the server refuses with no field of the panel to say it (the line's own, its receivers'),
+  // What the server refuses with no field of the panel to say it (the profile's own, its receivers'),
   // atop it.
   const atop = refusedAt(
-    refusals.filter((refusal) => !saidOnAField(line, refusal)),
-    ["line"],
+    refusals.filter((refusal) => !saidOnAField(profile, refusal)),
+    ["profile"],
   );
 
   return (
@@ -168,8 +168,8 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
               min={1}
               optional="none"
               takenOnLeave
-              value={line.shots.every ?? Number.NaN}
-              error={refusedAt(refusals, ["line", "shots", "every"])[0]}
+              value={profile.shots.every ?? Number.NaN}
+              error={refusedAt(refusals, ["profile", "shots", "every"])[0]}
               onChange={(every) => onEdit(editShotRule(drawing, { every: bound(every) }))}
             />
             <NumberField
@@ -180,14 +180,14 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
               min={1}
               optional="1 to 10"
               takenOnLeave
-              value={line.shots.end_spacing_count ?? Number.NaN}
-              error={refusedAt(refusals, ["line", "shots", "end_spacing_count"])[0]}
+              value={profile.shots.end_spacing_count ?? Number.NaN}
+              error={refusedAt(refusals, ["profile", "shots", "end_spacing_count"])[0]}
               onChange={(count) => onEdit(editShotRule(drawing, { end_spacing_count: bound(count) }))}
             />
             <Toggle
               label="Between receivers"
               title="Shots half-way between receivers"
-              checked={line.shots.between}
+              checked={profile.shots.between}
               onChange={(between) => onEdit(editShotRule(drawing, { between }))}
             />
             <p className="note">Dragging one shot places all of them by hand.</p>
@@ -201,39 +201,39 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           title="Duration of each record"
           label="Length"
           unit="s"
-          min={1 / line.record.sampling_frequency_hz}
+          min={1 / profile.record.sampling_frequency_hz}
           step={0.1}
           takenOnLeave
-          value={line.record.duration_s}
-          onChange={(durationS) => set({ record: { ...line.record, duration_s: durationS } })}
+          value={profile.record.duration_s}
+          onChange={(durationS) => set({ record: { ...profile.record, duration_s: durationS } })}
         />
         <NumberField
           title="Samples per second"
           label="Sampled at"
           unit="Hz"
-          min={1 / line.record.duration_s}
+          min={1 / profile.record.duration_s}
           step={100}
           takenOnLeave
-          value={line.record.sampling_frequency_hz}
-          warning={samplingCaution(line.record.sampling_frequency_hz)}
-          onChange={(samplingFrequencyHz) => set({ record: { ...line.record, sampling_frequency_hz: samplingFrequencyHz } })}
+          value={profile.record.sampling_frequency_hz}
+          warning={samplingCaution(profile.record.sampling_frequency_hz)}
+          onChange={(samplingFrequencyHz) => set({ record: { ...profile.record, sampling_frequency_hz: samplingFrequencyHz } })}
         />
         <SegmentedField<MotionQuantity> title="What the receivers record (vertical)"
           label="The receivers record"
-          value={line.record.quantity}
+          value={profile.record.quantity}
           options={[
             { value: "displacement", label: "Displacement" },
             { value: "velocity", label: "Velocity" },
             { value: "acceleration", label: "Acceleration" },
           ]}
-          onChange={(quantity) => set({ record: { ...line.record, quantity } })}
+          onChange={(quantity) => set({ record: { ...profile.record, quantity } })}
         />
       </Group>
 
       <SourceGroup
         drawing={name}
-        source={line.source}
-        samplingFrequencyHz={line.record.sampling_frequency_hz}
+        source={profile.source}
+        samplingFrequencyHz={profile.record.sampling_frequency_hz}
         refusals={refusals}
         onChange={(source) => set({ source })}
       />
@@ -242,8 +242,8 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         <Toggle
           label="Clean records"
           title="As SPECFEM2D models them, nothing added"
-          checked={line.noise.clean}
-          onChange={(clean) => set({ noise: { ...line.noise, clean } })}
+          checked={profile.noise.clean}
+          onChange={(clean) => set({ noise: { ...profile.noise, clean } })}
         />
         <NumberField
           label="Signal to noise"
@@ -251,9 +251,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           optional="no white noise"
           takenOnLeave
           title="White noise level below the records"
-          disabled={line.noise.clean}
-          value={line.noise.snr_db ?? Number.NaN}
-          onChange={(snrDb) => set({ noise: { ...line.noise, snr_db: bound(snrDb) } })}
+          disabled={profile.noise.clean}
+          value={profile.noise.snr_db ?? Number.NaN}
+          onChange={(snrDb) => set({ noise: { ...profile.noise, snr_db: bound(snrDb) } })}
         />
         <NumberField
           title="Noise bursts in each record"
@@ -261,9 +261,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           whole
           min={0}
           takenOnLeave
-          disabled={line.noise.clean}
-          value={line.noise.burst_count}
-          onChange={(burstCount) => set({ noise: { ...line.noise, burst_count: burstCount } })}
+          disabled={profile.noise.clean}
+          value={profile.noise.burst_count}
+          onChange={(burstCount) => set({ noise: { ...profile.noise, burst_count: burstCount } })}
         />
         <NumberField
           title="Spikes in each record"
@@ -271,9 +271,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           whole
           min={0}
           takenOnLeave
-          disabled={line.noise.clean}
-          value={line.noise.spike_count}
-          onChange={(spikeCount) => set({ noise: { ...line.noise, spike_count: spikeCount } })}
+          disabled={profile.noise.clean}
+          value={profile.noise.spike_count}
+          onChange={(spikeCount) => set({ noise: { ...profile.noise, spike_count: spikeCount } })}
         />
         <NumberField
           label="Seed"
@@ -281,28 +281,28 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           min={0}
           takenOnLeave
           title="Same seed, same noise and end shots"
-          value={line.seed}
+          value={profile.seed}
           onChange={(seed) => set({ seed })}
         />
       </Group>
 
-      <LineFileText line={line} onChange={(next) => onEdit({ ...drawing, line: next })} />
+      <ProfileFileText profile={profile} onChange={(next) => onEdit({ ...drawing, profile: next })} />
     </div>
   );
 }
 
 /** Whether a field of the panel says `refusal` (each what is within its place): its shots' rule's,
  * where a rule places them; its source's (SourceGroup says all of its own). */
-function saidOnAField(line: LineFile, refusal: Refusal): boolean {
+function saidOnAField(profile: ProfileFile, refusal: Refusal): boolean {
   const rule: Place[] = [
-    ["line", "shots", "every"],
-    ["line", "shots", "end_spacing_count"],
+    ["profile", "shots", "every"],
+    ["profile", "shots", "end_spacing_count"],
   ];
-  const places: Place[] = [...(line.shots.positions_m == null ? rule : []), ["line", "source"]];
+  const places: Place[] = [...(profile.shots.positions_m == null ? rule : []), ["profile", "source"]];
   return places.some((place) => isWithin(refusal, place));
 }
 
-/** Where each receiver or shot (`what`) stands: its x along the line (m), each edited. Folded
+/** Where each receiver or shot (`what`) stands: its x along the profile (m), each edited. Folded
  * until opened by hand or by one of them chosen (on the section, or by its field); only a hand
  * folds it again, never a removal. */
 function Places(props: {
@@ -365,28 +365,28 @@ function Places(props: {
   );
 }
 
-/** The line's file, every setting, as JSON (which YAML reads): edited and applied whole, its
+/** The profile's file, every setting, as JSON (which YAML reads): edited and applied whole, its
  * ground the drawing's. */
-function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineFile): void }) {
-  const written = JSON.stringify(line, null, 2);
-  // The text typed and the line it was typed on: set aside once the line changes elsewhere.
-  const [draft, setDraft] = useState<{ text: string; of: LineFile } | null>(null);
-  const text = draft !== null && draft.of === line ? draft.text : written;
+function ProfileFileText({ profile, onChange }: { profile: ProfileFile; onChange(next: ProfileFile): void }) {
+  const written = JSON.stringify(profile, null, 2);
+  // The text typed and the profile it was typed on: set aside once the profile changes elsewhere.
+  const [draft, setDraft] = useState<{ text: string; of: ProfileFile } | null>(null);
+  const text = draft !== null && draft.of === profile ? draft.text : written;
   const [error, setError] = useState<string | null>(null);
   const apply = () => {
     try {
-      const read = JSON.parse(text) as LineFile;
+      const read = JSON.parse(text) as ProfileFile;
       if (typeof read !== "object" || read === null || Array.isArray(read))
         throw new Error("The profile file must be a JSON object of settings.");
       setError(null);
       setDraft(null);
-      onChange({ ...read, ground: line.ground });
+      onChange({ ...read, ground: profile.ground });
     } catch (failure) {
       setError(messageOf(failure));
     }
   };
   return (
-    <details className="fold line-file">
+    <details className="fold profile-file">
       <summary>The profile file, every setting</summary>
       <p className="note">This JSON sets the profile. The ground comes from the drawing.</p>
       <textarea
@@ -394,7 +394,7 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
         value={text}
         spellCheck={false}
         rows={18}
-        onChange={(event) => setDraft({ text: event.target.value, of: line })}
+        onChange={(event) => setDraft({ text: event.target.value, of: profile })}
       />
       {error && <Failed title="The profile file was not applied">{error}</Failed>}
       <button type="button" className="secondary" onClick={apply}>

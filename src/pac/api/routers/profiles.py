@@ -1,6 +1,6 @@
 """The profiles the processing pages list and read: each by its name, with its records (a field
 profile's or a synthetic one's), a profile as sigpipe reads it, a record of it as recorded (its
-gather and its spectra, sigpipe's, the record read as the line reads it: the computing pages'
+gather and its spectra, sigpipe's, the record read as its processing reads it: the computing pages'
 previews, before any run has processed it), and the windows a windowing makes of it."""
 
 from typing import Literal
@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.records.spectra import stream_spectra
-from sigpipe.applications.line.processing import muting_keeps_everything, read_record
+from sigpipe.applications.profile.processing import muting_keeps_everything, read_record
 from sigpipe.objects.acquisition.profile import Profile, Record
 from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.records.spectra import TraceSpectra
@@ -42,7 +42,7 @@ def get_profile(profile: str) -> Profile:
 def get_gather(
     profile: str, record: str, norm: Literal["trace", "global"] = "trace"
 ) -> RecordGather:
-    """The record as recorded, each trace at its receiver along the line, normalized by trace or
+    """The record as recorded, each trace at its receiver along the profile, normalized by trace or
     over the record (sigpipe's gather view)."""
     found, stream = _record(profile, record)
     return gather_of(stream, record, norm, with_source=found.source is not None)
@@ -86,10 +86,10 @@ def check_muting(profile: str, steps: Pipeline) -> bool:
 
 
 def _record(profile: str, record: str) -> tuple[Record, Stream]:
-    """Record `record` of profile `profile` (a field or synthetic profile: pac.io.profiles), read
-    as the line reads it: a 404 where the profile (any name no profile has) or the record is not
-    there, or the record does not read (its header read with the profile's, its traces of
-    unequal lengths, say), said as sigpipe says a header that does not."""
+    """Record `record` of profile `profile` (a field or synthetic profile: pac.io.profiles), read as
+    its processing reads it: a 404 where the profile (any name no profile has) or the record is not
+    there, or the record does not read (its header read with the profile's, its traces of unequal
+    lengths, say), said as sigpipe says a header that does not."""
     path, read = answered(lambda: load_profile(profile))
     found = answered(lambda: read.record(record))
     try:

@@ -1,18 +1,18 @@
-// Visualization's meshes: the made line's SPECFEM2D runs' meshes, one at a time: the run making
-// the shot picked on the line from above (the page's, every shot the run makes selected there),
+// Visualization's meshes: the modeled profile's SPECFEM2D runs' meshes, one at a time: the run modeling
+// the shot picked on the profile from above (the page's, every shot the run models selected there),
 // named for its shots, stepped from run to run (the arrows, ← and →). Each drawn from the run's own
-// mesh as the line's making kept it (sigpipe's MeshedRun), along the line, over the whole domain
+// mesh as the profile's modeling kept it (sigpipe's MeshedRun), along the profile, over the whole domain
 // the run computes, as the Drawing page draws a shot's domain: your model's frame solid, its
 // elements in it filled by their Vs in the ground's colours (as the Model tab paints Vs), those
 // past it faded, its C-PML's elements hatched or, under Stacey's condition, the edges it absorbs on
 // marked, its outer edge dashed, each named in the legend (DomainLegend); its elements' edges, its
-// top, the shots it makes ★ (its source ringed) and the line's receivers ▽; why the mesh goes
-// past your model said in an info box under it. A run of a ground the same all along makes several shots
+// top, the shots it models ★ (its source ringed) and the profile's receivers ▽; why the mesh goes
+// past your model said in an info box under it. A run of a ground the same all along models several shots
 // at one depth from one side of its source (every one, or under free edges a shot and its mirror):
-// laid at the first shot, every shot it makes on it, said so. The box's tools pan and zoom as the
-// Model tab's; the pointer reads the place and the element's Vs. A line made before PAC kept its
-// runs' meshes says so: made again, it holds them. The run's files (its mesh, a picture, Gmsh's)
-// lie in the line's folder.
+// laid at the first shot, every shot it models on it, said so. The box's tools pan and zoom as the
+// Model tab's; the pointer reads the place and the element's Vs. A profile modeled before PAC kept its
+// runs' meshes says so: modeled again, it holds them. The run's files (its mesh, a picture, Gmsh's)
+// lie in the profile's folder.
 
 import { useMemo } from "react";
 import { MeshIcon } from "../../kit/icons";
@@ -21,7 +21,7 @@ import { num } from "../../kit/numbers";
 import { reading } from "../../kit/tips";
 import { useJson, useShownUnit } from "../../kit/useJson";
 import { COLOR_MAPS } from "../../plots/colormaps";
-import { lineUrls } from "../api";
+import { profileUrls } from "../api";
 import { shearVelocityColor } from "../colors";
 import { DomainLegend } from "../DomainLegend";
 import { edgeChains, elementFinder, elementsPastFrame, elementsPath, filledPaths, linePaths, meshOutlineM, runTitle } from "../meshes";
@@ -31,7 +31,7 @@ import type { SchemaRunMesh as RunMesh } from "../../schema";
 import { AXES } from "../../plots/plotDraw";
 
 /** Which frame is your model, why the mesh goes past it and what its edges do; for a run of a
- * ground the same all along that makes several shots (folded), that it is drawn at the first. */
+ * ground the same all along that models several shots (folded), that it is drawn at the first. */
 function meshNote(mesh: RunMesh): string {
   const edges = {
     "c-pml": "C-PML layers absorb waves",
@@ -47,15 +47,15 @@ function meshNote(mesh: RunMesh): string {
 }
 
 export function MeshesPanel({
-  line,
+  profile,
   shots,
   shot,
   shotRuns,
   error,
   onShot,
 }: {
-  line: string;
-  /** The line's shots, by their records' file names, in their order. */
+  profile: string;
+  /** The profile's shots, by their records' file names, in their order. */
   shots: string[];
   /** The shot picked, one of them: its run's mesh is shown. */
   shot: string;
@@ -75,22 +75,22 @@ export function MeshesPanel({
   const run = shotRuns[shot] as string | undefined;
   const first = firsts.find((one) => shotRuns[one] === run) ?? shot;
   return (
-    <Card className="made-line-card">
+    <Card className="modeled-profile-card">
       <UnitHead
         icon={<MeshIcon size={17} />}
         title={run === undefined ? shot : runTitle(run)}
         arrows={<UnitSteps keys={firsts} shown={first} onSelect={onShot} named={(one) => runTitle(shotRuns[one])} />}
       />
-      {run === undefined ? <Empty title={NO_MESH(shot)} /> : <RunMeshPlot line={line} run={run} />}
+      {run === undefined ? <Empty title={NO_MESH(shot)} /> : <RunMeshPlot profile={profile} run={run} />}
     </Card>
   );
 }
 
-// The shot picked whose run's mesh the line does not hold (another's file put in its place).
+// The shot picked whose run's mesh the profile does not hold (another's file put in its place).
 const NO_MESH = (shot: string) => `The profile has no mesh for ${shot}.`;
 
-function RunMeshPlot({ line, run }: { line: string; run: string }) {
-  const mesh = useJson<RunMesh>(lineUrls.meshDrawn(line, run));
+function RunMeshPlot({ profile, run }: { profile: string; run: string }) {
+  const mesh = useJson<RunMesh>(profileUrls.meshDrawn(profile, run));
   // While the next run's mesh loads, the last one's, faded: its plot keyed by its run (its own
   // zoom).
   const drawnRun = useShownUnit(run, mesh.loading);
@@ -157,7 +157,7 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
     </g>
   );
   return (
-    <div className="made-line-plot">
+    <div className="modeled-profile-plot">
       <SectionPlot
         plot={plot}
         spanM={mesh.ground_span_m}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dataEnd, ownTrigger, recordTime } from "./records";
 import type { SchemaProfile as Profile } from "../schema";
 
-// A line of shots whose files are each [its length, the trigger it says (null: none)], s.
+// A profile of shots whose files are each [its length, the trigger it says (null: none)], s.
 const shots = (...files: [number, number | null][]): Profile => ({
   name: "shots",
   kind: "active",
@@ -29,12 +29,12 @@ describe("recordTime", () => {
 
 describe("dataEnd", () => {
   it("is where the records' data end first once moved by the trigger typed, left empty each by its file's", () => {
-    const line = shots([1, 0.3], [0.8, null]);
-    expect(dataEnd(line, 0.05)).toBeCloseTo(0.75, 9);
+    const profile = shots([1, 0.3], [0.8, null]);
+    expect(dataEnd(profile, 0.05)).toBeCloseTo(0.75, 9);
     // Left empty (null, or NaN once emptied): each record moved by its file's own trigger (none
     // said, not moved), as sigpipe's Shift moves it: the first record's data end first.
-    expect(dataEnd(line, null)).toBeCloseTo(0.7, 9);
-    expect(dataEnd(line, Number.NaN)).toBeCloseTo(0.7, 9);
+    expect(dataEnd(profile, null)).toBeCloseTo(0.7, 9);
+    expect(dataEnd(profile, Number.NaN)).toBeCloseTo(0.7, 9);
   });
 });
 

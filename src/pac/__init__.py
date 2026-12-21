@@ -1,4 +1,4 @@
-"""PAC: the app for MASW lines, its API and the jobs it runs."""
+"""PAC: the app for MASW profiles, its API and the jobs it runs."""
 
 import os
 

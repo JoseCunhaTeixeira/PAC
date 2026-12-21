@@ -86,7 +86,7 @@ describe("a run's mesh drawn", () => {
 });
 
 describe("a run's title", () => {
-  it("names the shots its run makes: one, every one, those at one depth, or some", () => {
+  it("names the shots its run models: one, every one, those at one depth, or some", () => {
     expect(runTitle("shot03")).toBe("Shot 3");
     expect(runTitle("all_shots")).toBe("Every shot");
     expect(runTitle("shots_1.5_m_down")).toBe("The shots 1.5 m down");

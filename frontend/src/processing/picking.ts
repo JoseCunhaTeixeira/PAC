@@ -29,7 +29,7 @@ export interface Lasso extends WindowAt {
 }
 
 // How near two windows' middles (m) are to be one window's, as PAC's backend matches them
-// (sigpipe's XMID_MARGIN_M, sigpipe.applications.line.folder): half a centimetre, what a folder's
+// (sigpipe's XMID_MARGIN_M, sigpipe.applications.profile.folder): half a centimetre, what a folder's
 // name rounds a middle to (xmid_8.12 holds 8.125 m), and a float's noise over it; under any
 // receiver spacing.
 export const XMID_MARGIN_M = 0.005 + 1e-9;

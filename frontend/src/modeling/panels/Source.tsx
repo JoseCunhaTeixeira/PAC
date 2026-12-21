@@ -1,4 +1,4 @@
-// The line's source: its wavelet (the function each shot sends and its parameters, or a file of
+// The profile's source: its wavelet (the function each shot sends and its parameters, or a file of
 // its samples kept in the drawing's folder), plotted as the server samples it: in time and its
 // amplitude spectrum.
 
@@ -98,7 +98,7 @@ const KINDS: {
 };
 
 /** The source of the drawing `drawing` (its name): its wavelet's kind, then its parameters or its
- * file, and its plot. A file chosen is the line's once one is given. */
+ * file, and its plot. A file chosen is the profile's once one is given. */
 export function SourceGroup({
   drawing,
   source,
@@ -119,9 +119,9 @@ export function SourceGroup({
   const nyquistHz = samplingFrequencyHz / 2;
   const pastNyquist = highestHz !== null && highestHz > nyquistHz ? `Past the records' Nyquist (${num(nyquistHz)} Hz)` : undefined;
   const values = wavelet as unknown as Record<string, number>;
-  // From a file chosen, none given yet: the line's wavelet as it is until one is.
+  // From a file chosen, none given yet: the profile's wavelet as it is until one is.
   const [fileChosen, setFileChosen] = useState(false);
-  // The name of the file given, which the line's file was kept from (held here: the part's fields
+  // The name of the file given, which the profile's file was kept from (held here: the part's fields
   // are made anew as its plots come and go).
   const [given, setGiven] = useState<string | null>(null);
   // Each kind as it begins when chosen, the server's (PAC's: its band given, as sigpipe requires).
@@ -134,8 +134,8 @@ export function SourceGroup({
   // its fields.
   const shownFields = kind === "file" ? [] : KINDS[wavelet.kind].parameters.map(([field]) => field);
   const unsaid = refusedAt(
-    refusals.filter((refusal) => !shownFields.some((field) => isWithin(refusal, ["line", "source", "wavelet", wavelet.kind, field]))),
-    ["line", "source"],
+    refusals.filter((refusal) => !shownFields.some((field) => isWithin(refusal, ["profile", "source", "wavelet", wavelet.kind, field]))),
+    ["profile", "source"],
   );
   const choose = (chosen: WaveletKind) => {
     setFileChosen(chosen === "file" && wavelet.kind !== "file");
@@ -185,7 +185,7 @@ export function SourceGroup({
             takenOnLeave
             title={meaning}
             value={values[field]}
-            error={refusedAt(refusals, ["line", "source", "wavelet", wavelet.kind, field])[0]}
+            error={refusedAt(refusals, ["profile", "source", "wavelet", wavelet.kind, field])[0]}
             warning={field === KINDS[wavelet.kind].top ? pastNyquist : undefined}
             onChange={(value) => onChange({ ...source, wavelet: { ...wavelet, [field]: value } })}
           />
@@ -197,7 +197,7 @@ export function SourceGroup({
   );
 }
 
-/** The wavelet's file: the one the line reads (its path from the drawing's folder, kept from the
+/** The wavelet's file: the one the profile reads (its path from the drawing's folder, kept from the
  * file `given`), and one given in its place, kept in the drawing's folder (the server's refusal,
  * sigpipe's, said under it). */
 function WaveletFile({

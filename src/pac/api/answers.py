@@ -22,7 +22,7 @@ type RunPath = Annotated[str, fastapi.Path(pattern=RUN_FOLDER_PATTERN)]
 def answered[T](do: Callable[[], T], refused_status: int = 404) -> T:
     """`do()`, what it refuses as the page reads it: a run another program writes (RunBusy) 409,
     no curve found in a pick (NoCurveFound) 422, any other ValueError or a file not there
-    (FileNotFoundError: no such run, window or record: 404; a drawing, a line or a file refused:
+    (FileNotFoundError: no such run, window or record: 404; a drawing, a profile or a file refused:
     422) `refused_status`, and any other OSError (a permission, a full disk: the server's failure)
     500, each its reason as the detail. A run's file from an earlier PAC (FileUnreadable) is
     answered app-wide (pac.api.main)."""

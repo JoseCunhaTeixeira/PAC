@@ -22,7 +22,7 @@ type UnitCardData = SchemaRecordCard | SchemaDispersionCard | SchemaInversionCar
 // neighbours a click away. A card's badges say its state; it shows the unit, then, folded, the
 // settings it ran with and its Checks: its measures against their limits, and its facts.
 
-/** The stage along the line in a line. */
+/** The stage along the profile in a line. */
 export function StageHead({ overview, error }: { overview: Overview | null; error: string | null }) {
   if (error) return <Failed title="The overview could not be read">{error}</Failed>;
   if (!overview) return <Loading what="Reading the overview…" height={54} />;

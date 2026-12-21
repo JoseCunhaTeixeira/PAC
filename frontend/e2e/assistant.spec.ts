@@ -3,12 +3,12 @@ import { API_URL } from "../playwright.config";
 
 // The AI agent's assistant on the backend's stored profile "shots", in active mode: PACo's own
 // sets and questions, asked for the backend's scripted model (e2e/backend.py), which starts the
-// line on "Take shots, active.", keeps the row a "Row n: …" names and notes anything else. Its
+// profile on "Take shots, active.", keeps the row a "Row n: …" names and notes anything else. Its
 // questions open on the choosing page from the chat's button; the picks' windows open in a
 // picking popup over it.
 
 const START = "Take shots, active.";
-// The longest a set or the line takes to come, on a slow runner.
+// The longest a set or the profile takes to come, on a slow runner.
 const ASKED_MS = 120_000;
 
 // The agent's model settings, its assistant's choices and its workers, as the backend holds them.
@@ -59,7 +59,7 @@ async function say(page: Page, text: string) {
   await box.press("Enter");
 }
 
-/** The chat, a line started: its first set asked, the chat's button there. */
+/** The chat, a profile started: its first set asked, the chat's button there. */
 async function started(page: Page) {
   await page.goto("/processing/agent");
   await say(page, START);
@@ -302,10 +302,10 @@ test("the box is greyed while PACo computes", async ({ page }) => {
 
 test("a stop says what it kept above the question asked again, its row still chosen", async ({ page }) => {
   await started(page);
-  // The answer to come stopped as it computes (the stand-in's line computes too fast to stop):
+  // The answer to come stopped as it computes (the stand-in's profile computes too fast to stop):
   // its message taken, then said stopped, as PAC says a stop of PACo's job.
   const said =
-    "Stopped. The next step of profile shots's line stopped: run 1 keeps the 3 windows that had finished; the line is as it was before, computed anew when asked again.";
+    "Stopped. The next step of profile shots stopped: run 1 keeps the 3 windows that had finished; the profile is as it was before, computed anew when asked again.";
   let message: string | null = null;
   await page.route("**/agent/sessions/*/messages", (route) => {
     message = (route.request().postDataJSON() as { text: string }).text;
@@ -341,7 +341,7 @@ test("the chat keeps your place while an answer comes", async ({ page }) => {
   await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
   const log = page.getByRole("log");
   const latest = page.getByRole("button", { name: "Latest", exact: true });
-  // A line started, then read from above while its set is made.
+  // A profile started, then read from above while its set is made.
   await say(page, START);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(async () => {
@@ -364,7 +364,7 @@ test("the chat keeps your place while an answer comes", async ({ page }) => {
 });
 
 test("a set imaged with a lower segment selection says so, and a failed window why, on hover", async ({ page }) => {
-  // The set's question as PACo writes one where the line's selection kept no segment: its own
+  // The set's question as PACo writes one where the profile's selection kept no segment: its own
   // selection, and a window that failed in the first row.
   const why = "Segment selection kept no segment.";
   await page.route(`${API_URL}/agent/questions/**`, async (route) => {
@@ -601,9 +601,9 @@ test("at the picks a remark is sent alone, nothing inverted", async ({ page }) =
   await expect(picksButton(page)).toHaveCount(1);
 });
 
-test("the button reads Compute on the set that computes the line", async ({ page }) => {
+test("the button reads Compute on the set that computes the profile", async ({ page }) => {
   const words = await firstRowsKept(page);
-  // Each set asks the next step, the last computes the line.
+  // Each set asks the next step, the last computes the profile.
   expect(words.length).toBeGreaterThan(1);
   expect(words).toEqual([...Array<string>(words.length - 1).fill("Send"), "Compute"]);
 });
@@ -619,12 +619,12 @@ test("the answer bar's button lines up with its box", async ({ page }) => {
 test("the picks show every window, mark some left out, and invert", async ({ page }) => {
   await atThePicks(page);
   const dialog = choosing(page);
-  // The line's picked pseudo-section, then every window along the line.
+  // The profile's picked pseudo-section, then every window along the profile.
   await expect(dialog.locator(".question-section")).toBeVisible();
   const detail = await dialog.locator(".question-windows-count").textContent();
   const windowCount = Number(/(\d+) windows/.exec(detail ?? "")?.[1]);
   await expect(dialog.locator(".question-window")).toHaveCount(windowCount);
-  // Each picture served: the windows' pictures of the line's run, as a set's.
+  // Each picture served: the windows' pictures of the profile's run, as a set's.
   for (const image of await dialog.locator(".question-picture image").all())
     expect((await page.request.get((await image.getAttribute("href"))!)).status()).toBe(200);
   const pictures = windowPictures(dialog);
@@ -860,12 +860,12 @@ test("a wrong reach holds Auto-pick back in the picking popup, as on the picking
   await expect(autoPick).toBeEnabled();
 });
 
-test("the picking popup changes nothing while a job works on the line's run, and is free again once it stops", async ({
+test("the picking popup changes nothing while a job works on the profile's run, and is free again once it stops", async ({
   page,
   request,
 }) => {
   await atThePicks(page);
-  // The line's run, the profile's newest; an inversion of its first window long enough to be
+  // The profile's run, the profile's newest; an inversion of its first window long enough to be
   // watched (a million iterations a chain), stopped once seen.
   const profiles: { profile: string; runs: { folder: string }[] }[] = await (await request.get(`${API_URL}/runs`)).json();
   const run = profiles.find((one) => one.profile === "shots")!.runs[0].folder;
@@ -931,7 +931,7 @@ test("escape in the picking popup closes it alone, the left-out marks kept", asy
 });
 
 test("a step's set opens read-only from the run's history, the row kept marked", async ({ page }) => {
-  // A line PACo computed, each set's first row kept: its run the newest, its history its steps.
+  // A profile PACo computed, each set's first row kept: its run the newest, its history its steps.
   const answered = await firstRowsKept(page);
   await page.goto("/processing/visualization");
   await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption("shots");
@@ -939,7 +939,7 @@ test("a step's set opens read-only from the run's history, the row kept marked",
   await expect(page.locator("summary", { hasText: "Why these settings" })).toHaveCount(0);
   await page.locator("summary", { hasText: /^History$/ }).click();
   // A row a moment: when, where, who and what. Each set answered the user's, its set to see; a
-  // step of one row kept by PACo (the line's 12 receivers offer one window length), and the line
+  // step of one row kept by PACo (the profile's 12 receivers offer one window length), and the profile
   // it computed, PACo's, no set to see.
   const history = page.locator("table.viz-history");
   await expect(history.locator("thead th")).toHaveText(["When", "Where", "Who", "What"]);

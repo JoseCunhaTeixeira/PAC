@@ -1,4 +1,4 @@
-"""What PAC's chat reads of PACo's assistant: a line's questions and their sets' pictures, files
+"""What PAC's chat reads of PACo's assistant: a profile's questions and their sets' pictures, files
 of its sessions' folders in the processing folder (<profile>/assistant/<session>/, as PACo writes
 them), and nothing else of the processing folder."""
 
@@ -24,7 +24,7 @@ def picture_path(file: str) -> Path:
 
 
 def _session_file(file: str, folder: str, suffix: str) -> Path:
-    """File `file` of the processing folder: a file (`suffix`) in `folder` of a line's session's
+    """File `file` of the processing folder: a file (`suffix`) in `folder` of a profile's session's
     folder, at any depth (a picks' picture: pictures/<run id>/<window>.png). ValueError for any
     other (one leading out of the processing folder too), FileNotFoundError for one not there."""
     root = PROCESSING_DIR.resolve()

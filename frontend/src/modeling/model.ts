@@ -1,7 +1,7 @@
 // The drawing and what the server answers, as PAC's modeling routes send and take them
 // (pac.api.routers.modeling), each field named as the server names it, its unit in it: x along
-// the line and depth down from the section's top, in metres (a made line's receivers and shots
-// their depth below the surface where each stands, as sigpipe made them; a drawing's on it).
+// the profile and depth down from the section's top, in metres (a modeled profile's receivers and shots
+// their depth below the surface where each stands, as sigpipe placed them; a drawing's on it).
 
 import { POSITION_MARGIN_M } from "../kit/numbers";
 import { capitalized, type Readout } from "../kit/tips";
@@ -56,8 +56,8 @@ export type InterfaceAt = { kind: InterfaceName } | { kind: "interface"; index: 
 
 export type WaveletKind = Wavelet["kind"];
 
-/** A receiver's x along the line (m), each: those placed, or a row from 0 at the spacing; none
- * where the line has none yet (null). */
+/** A receiver's x along the profile (m), each: those placed, or a row from 0 at the spacing; none
+ * where the profile has none yet (null). */
 export function receiverPositionsM(receivers: Receivers | null): number[] {
   if (receivers === null) return [];
   return receivers.positions_m ?? Array.from({ length: receivers.count ?? 0 }, (_, i) => i * (receivers.spacing_m ?? 0));
@@ -91,7 +91,7 @@ export const standingDepthM = (surfaceM: number[][] | null, xM: number, depthM: 
   surfaceDepthM(surfaceM, xM) + depthM;
 
 /** An interface as drawn (`interfaceM`, x increasing: a layer's base, the surface; null: none, the
- * section's top) from `fromM` to `toM` (m along the line, either way): its depth at both and its
+ * section's top) from `fromM` to `toM` (m along the profile, either way): its depth at both and its
  * points between. */
 export function interfaceFromM(interfaceM: number[][] | null, fromM: number, toM: number): number[][] {
   const [lowM, highM] = [Math.min(fromM, toM), Math.max(fromM, toM)];
@@ -150,7 +150,7 @@ export function drawnDomain(domain: ShotDomain, surfaceM: number[][] | null, edg
   };
 }
 
-/** A section's box on show: `xM` along the line, `depthM` below its top (m). */
+/** A section's box on show: `xM` along the profile, `depthM` below its top (m). */
 export interface ShownM {
   xM: [number, number];
   depthM: [number, number];
@@ -192,17 +192,17 @@ export function domainMarksShown(
 }
 
 /** Where a shot's run computes the ground past the model (pastModelM), out to where its absorbing
- * layers begin: beside the model, a stretch along the line each side it reaches past (`sidesM`, m,
+ * layers begin: beside the model, a stretch along the profile each side it reaches past (`sidesM`, m,
  * the left one first), from the surface to the model's bottom; under the model's bottom, a stretch
  * down (`belowM`, m below the section's top; null: none) across the run's width (`acrossM`, m along
- * the line). */
+ * the profile). */
 export interface PastModelM {
   sidesM: [number, number][];
   belowM: [number, number] | null;
   acrossM: [number, number];
 }
 
-/** Where the run of `domain` computes the ground past the model (`spanM`, m along the line, and
+/** Where the run of `domain` computes the ground past the model (`spanM`, m along the profile, and
  * `depthM` deep), from where its absorbing layers begin (its outline, under Stacey's condition or
  * free edges) to the model (PastModelM); nothing past a side or the bottom it stops at, within
  * POSITION_MARGIN_M. The ground there is the model's, carried as sigpipe's drawing carries it: past
@@ -230,7 +230,7 @@ export interface ColumnPart {
   bottomM: number;
 }
 
-/** The parts of `drawing`'s column at `xM` (m along the line) as the section fills them
+/** The parts of `drawing`'s column at `xM` (m along the profile) as the section fills them
  * (PartFills), in the order they are painted: each of its layers from its top (layerTopsM, under
  * the surface `surfaceM` and the interfaces `drawnInterfacesM`, each as drawn; a background has
  * none) to the model's bottom, the deeper over; then each shape (`drawnShapesM`, its outline as

@@ -67,8 +67,8 @@ jobs:
           if "grand_est_15-50hz_193-415mps" not in bundled:
               sys.exit("The image holds no Grand Est Silex model.")
           EOF
-      # Its SPECFEM2D built with Open MPI and sigpipe's fix, as the machine says, and a line's one
-      # shot made in it on two cores under attenuation with C-PML (the fix's case), its run split
+      # Its SPECFEM2D built with Open MPI and sigpipe's fix, as the machine says, and a profile's one
+      # shot modeled in it on two cores under attenuation with C-PML (the fix's case), its run split
       # over two processes (timed first: its trial runs it so, the layout it says).
       - name: Check the backend's SPECFEM2D
         run: |
@@ -81,16 +81,16 @@ jobs:
           if specfem2d["cpml_attenuation_fix"] is not True:
               sys.exit(f"The image's SPECFEM2D is built without sigpipe's fix: {specfem2d}")
           EOF
-          docker cp .github/smoke/line.yaml pac:/tmp/line.yaml
-          # A split run made on one process (stopped at its start twice) fails the check.
+          docker cp .github/smoke/profile.yaml pac:/tmp/profile.yaml
+          # A split run modeled on one process (stopped at its start twice) fails the check.
           docker exec pac .venv/bin/python -W "error:SPECFEM2D stopped at its start" -c '
           from pathlib import Path
-          from sigpipe.applications.line.modeling import check_line, model_line, read_description
-          description = read_description(Path("/tmp/line.yaml"))
-          timed = check_line(description, 2).making_time
-          assert timed is not None and [made.processes for made in timed.rounds] == [(2,)], timed
-          line = model_line(description, 2)
-          print(len(line.records), "shot made on 2 cores, its run split over 2 processes")
+          from sigpipe.applications.profile.modeling import check_profile, model_profile, read_description
+          description = read_description(Path("/tmp/profile.yaml"))
+          timed = check_profile(description, 2).modeling_time
+          assert timed is not None and [one.processes for one in timed.rounds] == [(2,)], timed
+          profile = model_profile(description, 2)
+          print(len(profile.records), "shot modeled on 2 cores, its run split over 2 processes")
           ' || { docker logs pac; exit 1; }
       - uses: docker/metadata-action@v5
         id: frontend-tags

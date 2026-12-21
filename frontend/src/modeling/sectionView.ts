@@ -1,5 +1,5 @@
-// A section's view, as the Drawing page edits it and Modeling's Visualization shows a made line
-// (SectionPlot draws it): the plot's margins, the world (m along the line and down) fitted to the
+// A section's view, as the Drawing page edits it and Modeling's Visualization shows a modeled profile
+// (SectionPlot draws it): the plot's margins, the world (m along the profile and down) fitted to the
 // plot or at true scale, zoomed with the wheel about the cursor or to a box, panned by a drag, and
 // where a point of the world is on the plot.
 
@@ -38,7 +38,7 @@ export const EMPTY_GROUND = `url(#${EMPTY_GROUND_ID})`;
 // band and its legend's piece with it).
 export const C_PML_ID = "modeling-c-pml";
 
-/** What the plot shows: the world (m along the line and down) at its top left, and its scale
+/** What the plot shows: the world (m along the profile and down) at its top left, and its scale
  * (px a metre) across and down. */
 export interface View {
   x0M: number;
@@ -47,7 +47,7 @@ export interface View {
   zPxPerM: number;
 }
 
-/** What the first view takes in along the line (m): the model's span (`spanM`), widened to hold
+/** What the first view takes in along the profile (m): the model's span (`spanM`), widened to hold
  * every receiver and shot (`xsM`, m) with a fiftieth of the span to spare. */
 export function takenSpanM(spanM: readonly [number, number], xsM: readonly number[]): [number, number] {
   const padM = TAKEN_PAD_FRACTION * (spanM[1] - spanM[0]);
@@ -55,8 +55,8 @@ export function takenSpanM(spanM: readonly [number, number], xsM: readonly numbe
 }
 
 /** The most a view may take in, zoomed out or panned: the section taken in (`takenM` along the
- * line, `depthM` down; m) and the chosen shot's whole domain (null: none known; its sides m along
- * the line and its bottom's elevation, m), its absorbing layers around the model, with a fiftieth
+ * profile, `depthM` down; m) and the chosen shot's whole domain (null: none known; its sides m along
+ * the profile and its bottom's elevation, m), its absorbing layers around the model, with a fiftieth
  * of its width to spare past its sides and of its depth under its bottom, in the first view's
  * shape (as wide for its depth as `takenM` for `depthM`): as deep as it then holds across, or
  * deeper for the domain's bottom, widened about its middle. */
@@ -74,7 +74,7 @@ export function widestM(
   return { spanM: [middleM - halfM, middleM + halfM], depthM: deepM };
 }
 
-/** A frame (`spanM` along the line, `depthM` down from the section's top; m) with a fiftieth of
+/** A frame (`spanM` along the profile, `depthM` down from the section's top; m) with a fiftieth of
  * its width to spare past its sides and of its depth under its bottom: its edges clear of the
  * plot's. */
 export function paddedFrameM(spanM: readonly [number, number], depthM: number): { spanM: [number, number]; depthM: number } {
@@ -82,7 +82,7 @@ export function paddedFrameM(spanM: readonly [number, number], depthM: number): 
   return { spanM: [spanM[0] - padM, spanM[1] + padM], depthM: depthM * (1 + TAKEN_PAD_FRACTION) };
 }
 
-/** The view filling the plot with the section (`spanM` along the line, `depthM` down), or at
+/** The view filling the plot with the section (`spanM` along the profile, `depthM` down), or at
  * true scale (as much across as down) as large as it fits. */
 function fit(spanM: readonly [number, number], depthM: number, width: number, height: number, trueScale: boolean): View {
   const [startM, endM] = spanM;
@@ -94,7 +94,7 @@ function fit(spanM: readonly [number, number], depthM: number, width: number, he
     : { x0M: startM, z0M: 0, xPxPerM, zPxPerM };
 }
 
-/** `view` held to the section (`spanM` along the line, `depthM` deep) as Processing's plots hold
+/** `view` held to the section (`spanM` along the profile, `depthM` deep) as Processing's plots hold
  * theirs (useZoom's clampView): zoomed out no further than the `whole` (the fitted view), its
  * scales kept in their ratio, and panned no further than the section's edges along an axis it
  * does not show whole (`plotPx`: the plot's width and height). */
@@ -131,7 +131,7 @@ function showsWhole(view: View, whole: View): boolean {
  * resized): the whole section fitted to the new frame (`whole`, `plotPx`) where `view` showed it
  * whole in the old one (`before`); else `view` as it was, its scale and its top left kept, held to
  * the widest it may take in (clampedView: `widest` fitted to the new frame, over `spanM` along the
- * line and `depthM` down). */
+ * profile and `depthM` down). */
 export function reframedView(
   view: View,
   before: View,
@@ -174,7 +174,7 @@ export function boxedView(
 export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
 
 /** The section's grid in `view`, on a plot `plotWidthPx` by `plotHeightPx`: its axes' ticks (every
- * plot's, axisTicks'), along the line (`positions`) and down from the section's top (`depths`);
+ * plot's, axisTicks'), along the profile (`positions`) and down from the section's top (`depths`);
  * `stepsM` their steps (m) across and down, where snapping puts what is placed on the Drawing
  * page's section, its lines drawn there (null on a plot with no room for them). */
 export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: number) {
@@ -184,8 +184,8 @@ export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: numbe
   return { positions, depths, stepsM };
 }
 
-/** A section's plot: its frame (measured), its view of the section `spanM` along the line and
- * `depthM` deep (along the line, `takenM` where given: takenSpanM's), fitted at first, when the
+/** A section's plot: its frame (measured), its view of the section `spanM` along the profile and
+ * `depthM` deep (along the profile, `takenM` where given: takenSpanM's), fitted at first, when the
  * section or the scale changes and when `fitted` (a count of the asks) changes, and kept zoomed
  * when the frame's size changes (reframedView); zoomed out and panned as far as the widest it may
  * take in (`widest` where given: widestM's, a shot's whole domain around the model), else the
@@ -352,7 +352,7 @@ export function plotted(pointsM: number[][], view: View): string {
     .join(" ");
 }
 
-/** Where the pointer is on the section, as its plot reads it: its position along the line and its
+/** Where the pointer is on the section, as its plot reads it: its position along the profile and its
  * elevation, by the axes' names. */
 export function placeReadout(pointM: Point): Readout {
   return [reading(AXES.position, metresNumber(pointM[0])), reading(AXES.elevation, metresNumber(-pointM[1]))];

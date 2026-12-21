@@ -11,7 +11,7 @@ const DENSEST_COMMON_ROCK_KG_PER_M3 = 5_000;
 const MOST_EQUAL_SPHERE_CONTACTS = 12;
 /** Under this Q, waves fade within two wavelengths (to e^(−2π/Q), under 5 %). */
 const FADING_QUALITY_FACTOR = 2;
-/** From this Q on, as good as elastic over a line's wavelengths, and slower to run. */
+/** From this Q on, as good as elastic over a profile's wavelengths, and slower to run. */
 const ELASTIC_QUALITY_FACTOR = 10_000;
 /** Above this sampling (Hz), a run steps at the samples' pace: long, and its records big. */
 const MOST_SAMPLING_FREQUENCY_HZ = 20_000;
@@ -37,7 +37,7 @@ export function coordinationNumberCaution(coordinationNumber: number): string | 
     : undefined;
 }
 
-/** The line's Q (null: elastic). */
+/** The profile's Q (null: elastic). */
 export function qualityFactorCaution(qualityFactor: number | null): string | undefined {
   if (qualityFactor === null || !Number.isFinite(qualityFactor)) return undefined;
   if (qualityFactor < FADING_QUALITY_FACTOR) return `Below ${FADING_QUALITY_FACTOR}, waves fade within two wavelengths`;

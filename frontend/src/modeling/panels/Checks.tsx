@@ -1,16 +1,16 @@
-// The Checks tab: the Check (sigpipe's check_line, PAC's check job) run on the cores chosen, and
+// The Checks tab: the Check (sigpipe's check_profile, PAC's check job) run on the cores chosen, and
 // what it found: each check, those that fail first, then those that warn, then the others, with
 // what to change and the shots it fails in (a click chooses the shot, its mesh shown); the
-// making's time and how its runs share the cores. Kept after an edit, dimmed as out of date, until
+// modeling's time and how its runs share the cores. Kept after an edit, dimmed as out of date, until
 // the next Check.
 
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon } from "../../kit/icons";
 import { Callout, Card, Failed } from "../../kit/kit";
 import { plural } from "../../kit/numbers";
 import { adviceOf, sortedChecks } from "../checks";
-import { checkingText, timeDetails } from "../making";
+import { checkingText, timeDetails } from "../modelingTime";
 import type { CheckFailure } from "../useCheck";
-import type { SchemaCheck as Check, SchemaJob as Job, SchemaLineCheck as LineCheck } from "../../schema";
+import type { SchemaCheck as Check, SchemaJob as Job, SchemaProfileCheck as ProfileCheck } from "../../schema";
 
 // The most shots a check names as buttons, the others told by their count (the section draws them
 // all red).
@@ -18,10 +18,10 @@ const SHOT_BUTTON_COUNT = 12;
 
 interface Props {
   /** What the last Check found (null: none, or not yet). */
-  found: LineCheck | null;
+  found: ProfileCheck | null;
   /** Whether it is the drawing's and the cores' as they stand (false: out of date). */
   current: boolean;
-  /** The line's shots, said over what a current Check found. */
+  /** The profile's shots, said over what a current Check found. */
   shotCount: number | undefined;
   /** The Check's job while it runs or once ended (null: none followed). */
   job: Job | null;
@@ -29,9 +29,9 @@ interface Props {
   checking: boolean;
   /** Why the last Check failed (null: it did not). */
   failure: CheckFailure | null;
-  /** Whether the Check cannot run now (a making running, values to fix, a line not placed). */
+  /** Whether the Check cannot run now (a modeling running, values to fix, a profile not placed). */
   disabled: boolean;
-  /** Whether SPECFEM2D is found: the making timed. */
+  /** Whether SPECFEM2D is found: the modeling timed. */
   timed: boolean;
   /** Whether a run can be split over cores (Open MPI found). */
   mpi: boolean;
@@ -93,7 +93,7 @@ export function ChecksPanel({ found, current, shotCount, job, checking, failure,
                 <CheckRow
                   key={check.name}
                   check={check}
-                  details={check.name === "Time to model" && found.making_time ? timeDetails(found.making_time, mpi) : null}
+                  details={check.name === "Time to model" && found.modeling_time ? timeDetails(found.modeling_time, mpi) : null}
                   onShot={onShot}
                 />
               ))}

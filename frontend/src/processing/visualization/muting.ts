@@ -1,4 +1,4 @@
-import type { MuteOverlay } from "../../plots/LineGather";
+import type { MuteOverlay } from "../../plots/ProfileGather";
 import type { SchemaRecordMuting as RecordMuting } from "../../schema";
 
 // A run's record's mute, as its card says it ran, over the record's gather.

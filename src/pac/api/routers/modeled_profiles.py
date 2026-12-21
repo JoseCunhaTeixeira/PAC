@@ -1,54 +1,55 @@
-"""The Modeling app's Visualization page: the lines made of the drawings (a drawing's records,
-made by its job into its RECORDS_FOLDER, sigpipe's write_line's folder: the synthetic profiles of
-GET /profiles), each shown from its own files alone (sigpipe's read_line_files and
-described_ground), never from its drawing as it is edited since; and a shot's waves, its run's
-kept at the line's making.
+"""The Modeling app's Visualization page: the profiles modeled from the drawings (a drawing's
+records, modeled by its job into its RECORDS_FOLDER, sigpipe's write_modeled_profile's folder: the
+synthetic profiles of GET /profiles), each shown from its own files alone (sigpipe's
+read_profile_files and described_ground), never from its drawing as it is edited since; and a shot's
+waves, its run's kept at the profile's modeling.
 
-Its routes, `{drawing}` the drawing whose line was made and `{record}` a shot's record's file
+Its routes, `{drawing}` the drawing whose profile was modeled and `{record}` a shot's record's file
 name (as GET /profiles/{profile}/records/{record}/gather takes it):
 
-- GET /modeling/lines/{drawing}/model: the line's model (LineModel): its drawing, its soils as
-  sigpipe names and colours them, the grid it paints pictured (its shear and compressional
+- GET /modeling/profiles/{drawing}/model: the profile's model (ProfileModel): its drawing, its soils
+  as sigpipe names and colours them, the grid it paints pictured (its shear and compressional
   velocities and densities), its interfaces as drawn, its receivers' and shots' positions and
-  depths; a ground not drawn (a line made by code) by its frame, its grid there and its boundaries;
-- GET /modeling/lines/{drawing}/meshes: the SPECFEM2D run making each of its shots, by the
-  shot's record's name, in the shots' order: the run by its files' name (write_line's: shot<n>,
-  all_shots, shots_<depth>_m_down, shots<n>_<m>...; a run each Gmsh's file of its mesh), its
-  shots read back from it (sigpipe's run_shot_indices), a file named as none of its runs no
+  depths; a ground not drawn (a profile modeled by code) by its frame, its grid there and its
+  boundaries;
+- GET /modeling/profiles/{drawing}/meshes: the SPECFEM2D run modeling each of its shots, by the
+  shot's record's name, in the shots' order: the run by its files' name (write_modeled_profile's:
+  shot<n>, all_shots, shots_<depth>_m_down, shots<n>_<m>...; a run each Gmsh's file of its mesh),
+  its shots read back from it (sigpipe's run_shot_indices), a file named as none of its runs no
   shot's;
-- GET /modeling/lines/{drawing}/meshes/{run}/drawn: a run's mesh as Visualization draws it
-  (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5), on its line:
-  its shots and receivers where the line places them, its ground's frame the Model tab's; its
-  files served none, the line's folder holding them (Gmsh's, <run>.msh, beside it);
-- GET /modeling/lines/{drawing}/wavefields: the shots whose waves are kept, by their records'
+- GET /modeling/profiles/{drawing}/meshes/{run}/drawn: a run's mesh as Visualization draws it
+  (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5), on its profile:
+  its shots and receivers where the profile places them, its ground's frame the Model tab's; its
+  files served none, the profile's folder holding them (Gmsh's, <run>.msh, beside it);
+- GET /modeling/profiles/{drawing}/wavefields: the shots whose waves are kept, by their records'
   names, in the shots' order;
-- GET /modeling/lines/{drawing}/wavefields/{record}: the shot's waves without their frames
-  (WavefieldAxes): its run's view (views' run_waves_view, kept at the making) placed at the shot
-  (sigpipe's shot_waves: its position along the line, its time in its record);
-- GET /modeling/lines/{drawing}/wavefields/{record}/frames/{frame}: one of their frames, from 0
+- GET /modeling/profiles/{drawing}/wavefields/{record}: the shot's waves without their frames
+  (WavefieldAxes): its run's view (views' run_waves_view, kept at the modeling) placed at the shot
+  (sigpipe's shot_waves: its position along the profile, its time in its record);
+- GET /modeling/profiles/{drawing}/wavefields/{record}/frames/{frame}: one of their frames, from 0
   (WavefieldFrame): the whole view is too much for one answer;
-- DELETE /modeling/lines/{drawing}: the line erased (pac.io.erasing's erase_line): its records and
-  its shots' waves, its drawing kept to make it again, its runs kept in the processing folder; its
-  folder too where it holds nothing else (a line made without a drawing): 204; 409 while a job
-  queued or running works on it (works_on_drawing).
+- DELETE /modeling/profiles/{drawing}: the profile erased (pac.io.erasing's erase_profile): its
+  records and its shots' waves, its drawing kept to model it again, its runs kept in the processing
+  folder; its folder too where it holds nothing else (a profile modeled without a drawing): 204; 409
+  while a job queued or running works on it (works_on_drawing).
 
-A line made before PAC kept its runs' waves gets a shot's by a job, POST /jobs/wavefield
-(pac.api.routers.jobs): the shot's run made again alone (pac.runners.modeling.run_wavefield),
-queued behind PAC's other jobs, its waves those of every shot it makes.
+A profile modeled before PAC kept its runs' waves gets a shot's by a job, POST /jobs/wavefield
+(pac.api.routers.jobs): the shot's run modeled again alone (pac.runners.modeling.run_wavefield),
+queued behind PAC's other jobs, its waves those of every shot it models.
 
-A line, a shot, a run, a run's mesh or a shot's waves (a line made before PAC kept them: made
-again, it holds them), or a frame that is not there: 404; a name that is not one of its folder's
-own: 422. Every file a request names is read inside its line's drawing's folder; a line's files
-that do not read: 422, the reason its detail."""
+A profile, a shot, a run, a run's mesh or a shot's waves (a profile modeled before PAC kept them:
+modeled again, it holds them), or a frame that is not there: 404; a name that is not one of its
+folder's own: 422. Every file a request names is read inside its profile's drawing's folder; a
+profile's files that do not read: 422, the reason its detail."""
 
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from sigpipe.algorithms.forward.waveform.fullwave.wavefields import shot_waves
-from sigpipe.applications.line.modeling import (
+from sigpipe.applications.profile.modeling import (
     MESH_FOLDER,
-    DrawnLine,
-    LineDescription,
+    DrawnProfile,
+    ProfileDescription,
     described_ground,
     receiver_depths_m,
     receiver_positions_m,
@@ -63,15 +64,15 @@ from pac.api.answers import PathName, RunPath, answered
 from pac.api.checks import (
     check_no_job,
     check_no_paco_job,
-    made_line,
-    made_line_folder,
+    modeled_profile,
+    modeled_profile_folder,
     shot_of,
     works_on_drawing,
 )
 from pac.io.drawings import DRAWING_FILE, kept_waves, run_waves_file
-from pac.io.erasing import erase_line
+from pac.io.erasing import erase_profile
 from pac.io.paths import MODELING_DIR
-from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
+from pac.models.modeling import ProfileModel, RunMesh, WavefieldAxes, WavefieldFrame
 from pac.views import (
     drawn_soils,
     ground_frame,
@@ -85,43 +86,43 @@ from pac.views import (
 
 router = APIRouter(tags=["modeling"])
 
-# What each run's mesh is kept as (write_line): the mesh itself (sigpipe's MeshedRun) and Gmsh's
-# file of it.
+# What each run's mesh is kept as (write_modeled_profile): the mesh itself (sigpipe's MeshedRun) and
+# Gmsh's file of it.
 _MESH_SUFFIX = ".hdf5"
 _GMSH_SUFFIX = ".msh"
 
 
-@router.get("/modeling/lines/{drawing}/model")
-def line_model(drawing: PathName) -> LineModel:
-    description, drawn = made_line(drawing)
+@router.get("/modeling/profiles/{drawing}/model")
+def profile_model(drawing: PathName) -> ProfileModel:
+    description, drawn = modeled_profile(drawing)
     return answered(lambda: _model(description, drawn), refused_status=422)
 
 
-@router.delete("/modeling/lines/{drawing}", status_code=204)
-def delete_line(drawing: PathName) -> None:
-    folder = made_line_folder(drawing).parent
+@router.delete("/modeling/profiles/{drawing}", status_code=204)
+def delete_profile(drawing: PathName) -> None:
+    folder = modeled_profile_folder(drawing).parent
     check_no_job(f"Profile {drawing}", lambda job: works_on_drawing(job, drawing))
     check_no_paco_job(f"Profile {drawing}", drawing)
-    answered(lambda: erase_line(folder))
+    answered(lambda: erase_profile(folder))
 
 
-@router.get("/modeling/lines/{drawing}/meshes")
-def line_meshes(drawing: PathName) -> dict[str, str]:
-    description, drawn = made_line(drawing)
-    folder = made_line_folder(drawing) / MESH_FOLDER
+@router.get("/modeling/profiles/{drawing}/meshes")
+def profile_meshes(drawing: PathName) -> dict[str, str]:
+    description, drawn = modeled_profile(drawing)
+    folder = modeled_profile_folder(drawing) / MESH_FOLDER
     files = folder.iterdir() if folder.is_dir() else ()
     runs = {path.stem for path in files if path.suffix == _GMSH_SUFFIX and _held(path, drawing)}
     shots = {shot: run for run in runs for shot in _run_shots(run, description)}
     return {one.record: shots[index] for index, one in enumerate(drawn.shots) if index in shots}
 
 
-@router.get("/modeling/lines/{drawing}/meshes/{run}/drawn")
-def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
-    folder = made_line_folder(drawing) / MESH_FOLDER
+@router.get("/modeling/profiles/{drawing}/meshes/{run}/drawn")
+def profile_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
+    folder = modeled_profile_folder(drawing) / MESH_FOLDER
     path = folder / f"{run}{_MESH_SUFFIX}"
     if not _held(path, drawing):
         if _held(folder / f"{run}{_GMSH_SUFFIX}", drawing):
-            # Made again from its drawing; one without (a library's) only by its script.
+            # Modeled again from its drawing; one without (a library's) only by its script.
             again = (
                 "Model it again to see its meshes."
                 if (MODELING_DIR / drawing / DRAWING_FILE).is_file()
@@ -132,13 +133,13 @@ def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
                 detail=f"Profile {drawing} was modeled before PAC kept meshes. {again}",
             )
         raise HTTPException(status_code=404, detail=f"No run {run!r} of profile {drawing!r}")
-    description, drawn = made_line(drawing)
+    description, drawn = modeled_profile(drawing)
     return answered(lambda: _mesh(MeshedRun.load(path), description, drawn), refused_status=422)
 
 
-def _mesh(run: MeshedRun, description: LineDescription, drawn: DrawnLine) -> RunMesh:
-    """`run`'s mesh on the line `description` describes, which drew `drawn` (views'
-    run_mesh_view): its shots and receivers where the line places them, its ground's frame the
+def _mesh(run: MeshedRun, description: ProfileDescription, drawn: DrawnProfile) -> RunMesh:
+    """`run`'s mesh on the profile `description` describes, which drew `drawn` (views'
+    run_mesh_view): its shots and receivers where the profile places them, its ground's frame the
     Model tab's (ground_frame). ValueError for a ground the frame refuses."""
     receivers = description.receivers
     positions_m = receiver_positions_m(receivers)
@@ -147,9 +148,9 @@ def _mesh(run: MeshedRun, description: LineDescription, drawn: DrawnLine) -> Run
     return run_mesh_view(run, shots_m, positions_m, receiver_depths_m(receivers), frame)
 
 
-@router.get("/modeling/lines/{drawing}/wavefields")
+@router.get("/modeling/profiles/{drawing}/wavefields")
 def shots_with_waves(drawing: PathName) -> list[str]:
-    _, drawn = made_line(drawing)
+    _, drawn = modeled_profile(drawing)
     folder = MODELING_DIR / drawing
     runs = _kept_waves(drawing)
     return [
@@ -159,7 +160,7 @@ def shots_with_waves(drawing: PathName) -> list[str]:
     ]
 
 
-@router.get("/modeling/lines/{drawing}/wavefields/{record}")
+@router.get("/modeling/profiles/{drawing}/wavefields/{record}")
 def shot_waves_axes(drawing: PathName, record: PathName) -> WavefieldAxes:
     view = _view(drawing, record)
     return WavefieldAxes(
@@ -170,7 +171,7 @@ def shot_waves_axes(drawing: PathName, record: PathName) -> WavefieldAxes:
     )
 
 
-@router.get("/modeling/lines/{drawing}/wavefields/{record}/frames/{frame}")
+@router.get("/modeling/profiles/{drawing}/wavefields/{record}/frames/{frame}")
 def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> WavefieldFrame:
     view = _view(drawing, record)
     count = view.times_s.size
@@ -189,9 +190,10 @@ def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> Wavefie
     )
 
 
-def _run_shots(run: RunPath, description: LineDescription) -> tuple[int, ...]:
-    """The shots (from 0) the run named `run` of the line `description` describes makes (sigpipe's
-    run_shot_indices); none where no run of it is named so (a file another put in its folder)."""
+def _run_shots(run: RunPath, description: ProfileDescription) -> tuple[int, ...]:
+    """The shots (from 0) the run named `run` of the profile `description` describes models
+    (sigpipe's run_shot_indices); none where no run of it is named so (a file another put in its
+    folder)."""
     try:
         return run_shot_indices(run, description)
     except ValueError:
@@ -204,18 +206,18 @@ def _held(path: Path, drawing: str) -> bool:
 
 
 def _kept_waves(drawing: str) -> dict[str, str]:
-    """The waves the line made in drawing `drawing`'s folder keeps (drawings' kept_waves); 422
+    """The waves the profile modeled in drawing `drawing`'s folder keeps (drawings' kept_waves); 422
     where their list does not read, the reason its detail."""
     return answered(lambda: kept_waves(MODELING_DIR / drawing), refused_status=422)
 
 
 def _view(drawing: str, record: str) -> Wavefield:
-    """The waves of shot `record` (its record's file name) of the line made in drawing `drawing`'s
-    folder: its run's view, read from its file at each request (2 ms at the view's caps), placed
-    at the shot (sigpipe's shot_waves: at its position along the line, at its time in its record
-    less the wavelet's lead), its frames those its record holds (within_record); 404 where the
-    line drew no such shot, or keeps no waves of it."""
-    description, drawn = made_line(drawing)
+    """The waves of shot `record` (its record's file name) of the profile modeled in drawing
+    `drawing`'s folder: its run's view, read from its file at each request (2 ms at the view's
+    caps), placed at the shot (sigpipe's shot_waves: at its position along the profile, at its time
+    in its record less the wavelet's lead), its frames those its record holds (within_record); 404
+    where the profile drew no such shot, or keeps no waves of it."""
+    description, drawn = modeled_profile(drawing)
     shot = drawn.shots[shot_of(drawn, record)]
     folder = MODELING_DIR / drawing
     run = _kept_waves(drawing).get(record)
@@ -238,8 +240,8 @@ def _view(drawing: str, record: str) -> Wavefield:
     )
 
 
-def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
-    """The model of the line `description` describes, which drew `drawn`: its ground as sigpipe
+def _model(description: ProfileDescription, drawn: DrawnProfile) -> ProfileModel:
+    """The model of the profile `description` describes, which drew `drawn`: its ground as sigpipe
     reads it (described_ground): a drawing as it paints it, the soil of each layer and shape that
     is one, as sigpipe names it, layers first, and their legend as it colours it; a ground not
     drawn over its frame (views' ground_frame, shown_grid and ground_interfaces). ValueError for a
@@ -260,7 +262,7 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     shear_velocity_picture, compressional_velocity_picture, density_picture = ground_pictures(
         grid, cell_m
     )
-    return LineModel(
+    return ProfileModel(
         **interfaces.model_dump(),
         span_m=span_m,
         depth_m=depth_m,

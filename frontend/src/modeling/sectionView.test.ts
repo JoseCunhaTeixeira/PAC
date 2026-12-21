@@ -13,7 +13,7 @@ import {
   paddedFrameM,
 } from "./sectionView";
 
-// A section 100 m along the line and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
+// A section 100 m along the profile and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
 const SPAN_M = [0, 100] as const;
 const DEPTH_M = 40;
 const PLOT_PX = [1_000, 400] as const;
@@ -53,14 +53,14 @@ describe("a section's view, as its frame's size changes", () => {
   });
 
   it("keeps a view zoomed out past the whole section, onto the widest (a shot's domain around it)", () => {
-    // The widest: from -50 to 150 m along the line and 80 m down, 5 px a metre in the grown plot.
+    // The widest: from -50 to 150 m along the profile and 80 m down, 5 px a metre in the grown plot.
     const widest = { x0M: -50, z0M: 0, xPxPerM: 5, zPxPerM: 5 };
     expect(reframedView(widest, WHOLE, GROWN_WHOLE, widest, [-50, 150], 80, GROWN_PX)).toEqual(widest);
   });
 });
 
 describe("a zoom's box", () => {
-  // The plot's point `xM` along the line and `depthM` down, in the whole view (px of the svg).
+  // The plot's point `xM` along the profile and `depthM` down, in the whole view (px of the svg).
   const at = (xM: number, depthM: number) => [MARGIN_LEFT_PX + 10 * xM, MARGIN_TOP_PX + 10 * depthM] as const;
 
   it("fills the plot, either corner first", () => {
@@ -84,7 +84,7 @@ describe("a zoom's box", () => {
 
 describe("the first view", () => {
   it("takes in every receiver and shot: the model's span, widened past any of them a fiftieth of it", () => {
-    // The model 0 to 100 m: the end shots half a spacing past a line from 0 to 46 m.
+    // The model 0 to 100 m: the end shots half a spacing past a profile from 0 to 46 m.
     expect(takenSpanM([0, 100], [-0.5, 0, 46, 46.5])).toEqual([-2.5, 100]);
     expect(takenSpanM([0, 100], [-30, 150])).toEqual([-32, 152]);
     // All well inside it, or none placed: the model's span.
@@ -120,7 +120,7 @@ describe("the widest view", () => {
 });
 
 describe("the place under the pointer, read", () => {
-  it("is a position along the line and an elevation, each named with its unit", () => {
+  it("is a position along the profile and an elevation, each named with its unit", () => {
     expect(placeReadout([12.5, 3.25])).toEqual(["Position 12.5 m", "Elevation -3.25 m"]);
     // To the millimetre, as every plot reads a place.
     expect(placeReadout([9.4334, 63.0912])).toEqual(["Position 9.433 m", "Elevation -63.091 m"]);

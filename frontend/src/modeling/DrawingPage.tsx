@@ -1,7 +1,7 @@
-// The Modeling app's Drawing page: a synthetic line drawn, then made. The modeling folder's
+// The Modeling app's Drawing page: a synthetic profile drawn, then modeled. The modeling folder's
 // drawings, one open (or a new one begun, or one erased once asked on the page; saved from the
-// page's head): its tools, its section, the model's frame and its panels (the ground, the line,
-// SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's records,
+// page's head): its tools, its section, the model's frame and its panels (the ground, the profile,
+// SPECFEM2D and the checks), the run bar modeling its profile (a PAC job) and the modeled profile's records,
 // a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab
 // as PAC's pages keep their settings; the server samples its interfaces and paints its grid after each
 // edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last;
@@ -71,8 +71,8 @@ import {
 import { drawingView, drawingViews, type Shown } from "./shown";
 import { hasSoil, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
-import { LinePanel } from "./panels/Line";
-import { MakingPanel } from "./panels/Making";
+import { ProfilePanel } from "./panels/Profile";
+import { SpecfemPanel } from "./panels/Specfem";
 import { ChecksPanel } from "./panels/Checks";
 import { checkedRequest, checksMark, failingShots } from "./checks";
 import { useCheck } from "./useCheck";
@@ -80,7 +80,7 @@ import { ModelFields } from "./panels/Model";
 import { Section, type Selection, type Tool } from "./Section";
 import "./modeling.css";
 import type {
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
   SchemaMeshLines as MeshLines,
@@ -121,11 +121,11 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
 /** The view's tools, bare on the rail as on every plot. */
 const VIEW_TOOLS: Tool[] = ["select", "zoom"];
 
-type Tab = "ground" | "line" | "making" | "checks";
+type Tab = "ground" | "profile" | "specfem2d" | "checks";
 const TABS: [Tab, string][] = [
   ["ground", "Ground"],
-  ["line", "Profile"],
-  ["making", "SPECFEM2D"],
+  ["profile", "Profile"],
+  ["specfem2d", "SPECFEM2D"],
   ["checks", "Checks"],
 ];
 
@@ -134,17 +134,17 @@ const TABS: [Tab, string][] = [
 const DOMAIN_WAIT_S = 0.25;
 const MESH_WAIT_S = 0.5;
 // What the page keeps for the tab: where it was (its address: the drawing open), the edit made to
-// it, the cores its line is made on (none chosen: the machine's default).
+// it, the cores its profile is modeled on (none chosen: the machine's default).
 const PLACE_KEY = "pac.modeling.drawing.place";
-const EDIT_KEY = "pac.modeling.edit@2";
+const EDIT_KEY = "pac.modeling.edit@3";
 const CORES_KEY = "pac.modeling.cores";
 
 /** A drawing open: its name, its history (its present the drawing as edited) and the drawing as
  * saved. */
 interface Opened {
   name: string;
-  history: History<DrawingAndLine>;
-  saved: DrawingAndLine;
+  history: History<DrawingAndProfile>;
+  saved: DrawingAndProfile;
 }
 
 export default function DrawingPage() {
@@ -163,7 +163,7 @@ export default function DrawingPage() {
   const [listed, setListed] = useState<DrawingsAndStarts | null>(null);
   // What could not be done (the drawings listed, one opened), and why.
   const [error, setError] = useState<{ title: string; reason: string } | null>(null);
-  // The drawing frozen while its line is made.
+  // The drawing frozen while its profile is modeled.
   const [running, setRunning] = useState(false);
   const open = opened && opened.name === name ? opened : null;
 
@@ -194,7 +194,7 @@ export default function DrawingPage() {
   }, [name, opened?.name, setName]);
 
   const dirty = open !== null && unsaved(open.history.present, open.saved);
-  // The drawing open saved as edited, from the page's head or Ctrl+S; not while its line is made.
+  // The drawing open saved as edited, from the page's head or Ctrl+S; not while its profile is modeled.
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!open || !dirty || saving || running) return;
@@ -241,18 +241,18 @@ export default function DrawingPage() {
   };
   const choose = (next: string) => (dirty ? setLeaving(next) : go(next));
   // A drawing begun: listed, and opened unless another was chosen meanwhile (`open` false).
-  const begun = (drawing: string, made: DrawingAndLine, open: boolean) => {
+  const begun = (drawing: string, made: DrawingAndProfile, open: boolean) => {
     setListed((now) => now && { ...now, drawings: [...now.drawings, drawing].sort() });
     if (!open) return;
     setOpened({ name: drawing, history: begin(made), saved: made });
     setName(drawing);
   };
   const change = useCallback(
-    (update: (history: History<DrawingAndLine>) => History<DrawingAndLine>) =>
+    (update: (history: History<DrawingAndProfile>) => History<DrawingAndProfile>) =>
       setOpened((now) => now && { ...now, history: update(now.history) }),
     [],
   );
-  // A line being made found back by the run bar, a drawing open or not: its drawing shown.
+  // A profile being modeled found back by the run bar, a drawing open or not: its drawing shown.
   const showFound = (drawing: string) => {
     if (drawing !== name) setName(drawing);
   };
@@ -363,8 +363,8 @@ export default function DrawingPage() {
         ) : unopened === name ? null : (
           <Loading what={`Opening ${name}…`} height={480} />
         )}
-        {/* No drawing open (none chosen, or one opening): the run bar alone, so that a line being
-            made is found, its drawing opened. */}
+        {/* No drawing open (none chosen, or one opening): the run bar alone, so that a profile being
+            modeled is found, its drawing opened. */}
         {!open && <RunPanel kind="modeling" config={null} target={null} missing={["a drawing"]} onFound={(job) => showFound(job.target)} />}
       </div>
     </Page>
@@ -395,7 +395,7 @@ function NewDrawing({
   onBegun,
 }: {
   listed: DrawingsAndStarts | null;
-  onBegun(name: string, drawing: DrawingAndLine, open: boolean): void;
+  onBegun(name: string, drawing: DrawingAndProfile, open: boolean): void;
 }) {
   const [name, setName] = useState("");
   const [start, setStart] = useState("");
@@ -487,18 +487,18 @@ function NewDrawing({
 
 interface EditorProps {
   name: string;
-  history: History<DrawingAndLine>;
-  saved: DrawingAndLine;
+  history: History<DrawingAndProfile>;
+  saved: DrawingAndProfile;
   /** Whether the drawing is being saved (from the page's head). */
   saving: boolean;
-  onHistory(update: (history: History<DrawingAndLine>) => History<DrawingAndLine>): void;
+  onHistory(update: (history: History<DrawingAndProfile>) => History<DrawingAndProfile>): void;
   /** The drawing saved as edited (Ctrl+S). */
   onSave(): void;
-  /** What was sent saved of drawing `name` (a line's making, or its Check, saves it first). */
-  onSaved(name: string, drawing: DrawingAndLine): void;
-  /** Whether the drawing's line is being made. */
+  /** What was sent saved of drawing `name` (a profile's modeling, or its Check, saves it first). */
+  onSaved(name: string, drawing: DrawingAndProfile): void;
+  /** Whether the drawing's profile is being modeled. */
   onRunning(running: boolean): void;
-  /** A line being made found back on the page: its drawing's name, to show it. */
+  /** A profile being modeled found back on the page: its drawing's name, to show it. */
   onFound(drawing: string): void;
   /** The view asked (the address's; null: none). */
   shownAsked: string | null;
@@ -520,36 +520,36 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [machine, setMachine] = useState<Machine | null>(null);
   // Each soil type's properties, which the Ground panel shows.
   const [soils, setSoils] = useState<SoilChoice[] | null>(null);
-  // The Check: every shot's runs meshed and checked, the line's making timed on the cores chosen (a
+  // The Check: every shot's runs meshed and checked, the profile's modeling timed on the cores chosen (a
   // PAC job); from its click until its job is accepted, asked.
   const checked = useCheck(name);
   const [asking, setAsking] = useState(false);
-  // Whether the drawing's line is being made (the run bar's job).
-  const [making, setMaking] = useState(false);
+  // Whether the drawing's profile is being modeled (the run bar's job).
+  const [modeling, setModeling] = useState(false);
   // The chosen shot's mesh, while shown: SPECFEM2D's, the server's answer for the drawing it was
   // asked for (its lines, or why none).
   const [meshShown, setMeshShown] = useState(false);
-  const [meshAnswer, setMeshAnswer] = useState<{ of: DrawingAndLine; mesh: MeshLines | null; refusal: string | null } | null>(
+  const [meshAnswer, setMeshAnswer] = useState<{ of: DrawingAndProfile; mesh: MeshLines | null; refusal: string | null } | null>(
     null,
   );
   // The cores SPECFEM2D's runs take (WorkersField: the cores PAC may use at most): the ones chosen,
   // else the machine's default.
   const [chosenCores, setCores] = useStoredState<number | null>(CORES_KEY, null);
   const cores = chosenCores ?? machine?.default_workers ?? 1;
-  // What a making or a Check asks: the drawing as edited, on the cores chosen.
+  // What a modeling or a Check asks: the drawing as edited, on the cores chosen.
   const request = useMemo(() => ({ name, ...drawing, workers: cores }), [name, drawing, cores]);
   // What a Check of it answers (whichever shot is chosen).
   const checkAsked = useMemo(() => checkedRequest(request), [request]);
-  // The line made again: its records read afresh.
-  const [made, setMade] = useState(0);
-  // The drawing's line, read where one is made (listed as a synthetic profile): none asked else.
-  const profiles = useJson<ListedProfile[]>(`${API}/profiles`, made);
-  const lineMade = (profiles.data ?? []).some((profile) => profile.name === name && profile.record_kind === "synthetic");
-  const madeLine = useJson<Profile>(lineMade ? `${API}/profiles/${encodeURIComponent(name)}` : null, made);
-  // Where a made line goes next, once made now or before.
-  const madeLinks = (
+  // The profile modeled again: its records read afresh.
+  const [modeledCount, setModeledCount] = useState(0);
+  // The drawing's profile, read where one is modeled (listed as a synthetic profile): none asked else.
+  const profiles = useJson<ListedProfile[]>(`${API}/profiles`, modeledCount);
+  const profileModeled = (profiles.data ?? []).some((profile) => profile.name === name && profile.record_kind === "synthetic");
+  const modeledProfile = useJson<Profile>(profileModeled ? `${API}/profiles/${encodeURIComponent(name)}` : null, modeledCount);
+  // Where a modeled profile goes next, once modeled now or before.
+  const modeledLinks = (
     <span className="run-next">
-      <Link to={`/modeling/visualization?line=${encodeURIComponent(name)}`}>
+      <Link to={`/modeling/visualization?profile=${encodeURIComponent(name)}`}>
         Open in Visualization <ArrowRightIcon size={13} />
       </Link>
       <Link to={`/processing/active?profile=${encodeURIComponent(name)}`}>
@@ -569,24 +569,24 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const notOffered = (id: Tool) =>
     id === "water_table" ? "Needs a soil layer or shape" : "A background replaces the layers";
   if (!offered(tool)) setTool("select");
-  // The line's shots as sigpipe places them (the preview's; none known until it answers), and
-  // whether the line has the two receivers and the shot its shots' domains wait for.
+  // The profile's shots as sigpipe places them (the preview's; none known until it answers), and
+  // whether the profile has the two receivers and the shot its shots' domains wait for.
   const shotCount = preview?.shot_positions_m.length;
-  const placed = receiverPositionsM(drawing.line.receivers).length >= 2 && !!shotCount;
+  const placed = receiverPositionsM(drawing.profile.receivers).length >= 2 && !!shotCount;
 
   // The drawing as edited, kept for the tab with the drawing as saved: the page left and come back
   // to finds its edit.
   useEffect(() => writeStored(EDIT_KEY, { name, drawing, from: saved } satisfies KeptEdit), [name, drawing, saved]);
 
   const edit = useCallback(
-    (next: DrawingAndLine, step: "new" | "same" = "new") => {
+    (next: DrawingAndProfile, step: "new" | "same" = "new") => {
       onHistory((now) => (step === "new" ? record(now, next) : amend(now, next)));
     },
     [onHistory],
   );
 
   // Undo and redo let go of the selection: what it named may be gone.
-  const travel = (to: History<DrawingAndLine>) => {
+  const travel = (to: History<DrawingAndProfile>) => {
     onHistory(() => to);
     setSelection(null);
   };
@@ -610,7 +610,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     ),
   );
 
-  // The chosen shot's domain, asked a moment after the last edit once the line is placed, one at a
+  // The chosen shot's domain, asked a moment after the last edit once the profile is placed, one at a
   // time; the one before shown until it answers, none where the drawing is refused (said why).
   useAskedInTurn(
     placed ? drawing : null,
@@ -649,9 +649,9 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     </span>
   ) : null;
 
-  // SPECFEM2D not on this machine: the line not made, nor its making timed.
+  // SPECFEM2D not on this machine: the profile not modeled, nor its modeling timed.
   const noSpecfem2d = machine?.specfem2d === null;
-  // Check: the server saves the drawing, then checks every shot's runs and times the making.
+  // Check: the server saves the drawing, then checks every shot's runs and times the modeling.
   const check = async () => {
     setAsking(true);
     const started = await checked.start(request);
@@ -667,7 +667,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const failing = useMemo(() => failingShots(currentChecks ?? []), [currentChecks]);
   const wrongCount = useWrongCount();
 
-  const shotXsM = drawing.line.shots.positions_m ?? preview?.shot_positions_m ?? [];
+  const shotXsM = drawing.profile.shots.positions_m ?? preview?.shot_positions_m ?? [];
   // What is selected removed: a point of its, or the whole (a layer goes with its interface).
   const remove = () => {
     if (selection === null || selection.kind === "layer") return;
@@ -727,9 +727,9 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   }, [dirty]);
 
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
-  // What the line waits for before it is made: SPECFEM2D, and what its checks wait for too (two
+  // What the profile waits for before it is modeled: SPECFEM2D, and what its checks wait for too (two
   // receivers, a shot, the soils' water table).
-  const twoReceivers = receiverPositionsM(drawing.line.receivers).length >= 2;
+  const twoReceivers = receiverPositionsM(drawing.profile.receivers).length >= 2;
   const waterTableMissing = soilDrawn && drawing.drawing.water_table == null;
   const checksWait = [
     ...(twoReceivers ? [] : ["two receivers"]),
@@ -738,7 +738,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   ];
   const missing = [...(noSpecfem2d ? ["SPECFEM2D"] : []), ...checksWait];
   // What the server refuses as the drawing stands, each said where its field stands (above the
-  // tabs, or in its tab) and counted on the run bar; not what the line waits for (the soils' water
+  // tabs, or in its tab) and counted on the run bar; not what the profile waits for (the soils' water
   // table, its two receivers). The cells left with no ground: the last picture's, while the drawing
   // is pictured.
   const refused = standingRefusals({
@@ -748,9 +748,9 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     twoReceivers,
   });
   const refusedIn = (where: ReturnType<typeof shownIn>) => refused.filter((refusal) => shownIn(refusal.place) === where);
-  // The Check waits as Make the line does: for a making to end, for the values to fix, for what
-  // the line needs (but SPECFEM2D: untimed, it checks).
-  const checkWaits = making || wrongCount + refused.length > 0 || unfilled(request) || checksWait.length > 0;
+  // The Check waits as Model does: for a modeling to end, for the values to fix, for what
+  // the profile needs (but SPECFEM2D: untimed, it checks).
+  const checkWaits = modeling || wrongCount + refused.length > 0 || unfilled(request) || checksWait.length > 0;
 
   return (
     <>
@@ -869,7 +869,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 fitted={fitted}
                 onSelect={(next) => {
                   setSelection(next);
-                  if (next?.kind === "receiver" || next?.kind === "shot") setTab("line");
+                  if (next?.kind === "receiver" || next?.kind === "shot") setTab("profile");
                   else if (next) setTab("ground");
                 }}
                 onEdit={edit}
@@ -917,19 +917,19 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 onTool={setTool}
               />
             )}
-            {tab === "line" && (
-              <LinePanel
+            {tab === "profile" && (
+              <ProfilePanel
                 name={name}
                 drawing={drawing}
                 preview={preview}
                 selection={selection}
-                refusals={refusedIn("line")}
+                refusals={refusedIn("profile")}
                 onSelect={setSelection}
                 onEdit={edit}
               />
             )}
-            {tab === "making" && (
-              <MakingPanel drawing={drawing} machine={machine} refusals={refusedIn("making")} onEdit={edit} />
+            {tab === "specfem2d" && (
+              <SpecfemPanel drawing={drawing} machine={machine} refusals={refusedIn("specfem2d")} onEdit={edit} />
             )}
             {tab === "checks" && (
               <ChecksPanel
@@ -973,16 +973,16 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           stop: "The previous profile stays as it was",
           stopped: "the previous profile is kept",
         }}
-        // What was sent is saved: the server saves the drawing before it makes its line.
+        // What was sent is saved: the server saves the drawing before it models its profile.
         onStarted={() => onSaved(name, drawing)}
         onRunning={(on) => {
-          setMaking(on);
+          setModeling(on);
           onRunning(on);
         }}
         onFound={(job) => onFound(job.target)}
-        // A making ended: its runs kept, the Check's time no longer holds.
+        // A modeling ended: its runs kept, the Check's time no longer holds.
         onDone={(job) => {
-          if (job.state === "succeeded") setMade((count) => count + 1);
+          if (job.state === "succeeded") setModeledCount((count) => count + 1);
           checked.drop();
         }}
         summary={
@@ -1004,24 +1004,24 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             />
           </>
         }
-        after={() => madeLinks}
+        after={() => modeledLinks}
         made={
-          madeLine.data && (
+          modeledProfile.data && (
             <>
               <span className="run-ok">
                 <CheckIcon size={15} />
                 Profile modeled
               </span>
-              {madeLinks}
+              {modeledLinks}
             </>
           )
         }
       />
 
-      {madeLine.data && (
-        <section className="made-line" aria-label="The modeled profile's records">
+      {modeledProfile.data && (
+        <section className="modeled-profile" aria-label="The modeled profile's records">
           <h2>The modeled profile</h2>
-          <RecordsOnly key={made} profile={name} file={recordShown} onFile={setRecordShown} kind="shot" />
+          <RecordsOnly key={modeledCount} profile={name} file={recordShown} onFile={setRecordShown} kind="shot" />
         </section>
       )}
     </>

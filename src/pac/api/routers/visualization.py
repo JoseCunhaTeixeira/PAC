@@ -1,4 +1,4 @@
-"""What the Visualization page reads of a run: each stage's units along the line (its overview)
+"""What the Visualization page reads of a run: each stage's units along the profile (its overview)
 and a unit's card (a record's, a window's for each stage: the dispersion's, the seismic and the
 petrophysical inversions'), a window's shots, a record's gather and spectra, a window's stacked
 correlations (each stack a gather), their fk selection and spectra, a window's chains and the
@@ -51,7 +51,7 @@ def get_record_card(run: RunPath, record: str) -> RecordCard:
 def get_record_gather(
     run: RunPath, record: str, norm: Literal["trace", "global"] = "trace"
 ) -> RecordGather:
-    """The record as the windows used it, each trace at its receiver along the line."""
+    """The record as the windows used it, each trace at its receiver along the profile."""
     return answered(lambda: records.record_gather(run, record, norm))
 
 
@@ -77,7 +77,7 @@ def get_window_gathers(
 ) -> list[RecordGather]:
     """The stacked correlations a passive or passive-active window's image was made of, a stack
     each geometry (two where the window's traces lie at other distances from their sources on its
-    two sides), each trace at its receiver along the line, each stack on its virtual source; none
+    two sides), each trace at its receiver along the profile, each stack on its virtual source; none
     in an active window."""
     return answered(lambda: dispersion.window_gathers(run, xmid_m, norm))
 

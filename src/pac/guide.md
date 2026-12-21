@@ -1,8 +1,8 @@
 # PAC's guide
 
 PAC is a web app for MASW: it turns seismic records into dispersion images, picked curves and Vs
-models, and makes synthetic lines. This guide has one section per page of its menu (the Processing
-and Modeling apps) and one on your data. Each section says what the page is for, its steps in order,
+models; it also models synthetic profiles. This guide has one section per page of its menu (the
+Processing and Modeling apps) and one on your data. Each section says what the page is for, its steps in order,
 and where the results go.
 
 ## Your data
@@ -11,7 +11,7 @@ Where to put your own seismic records so that PAC lists them as profiles, and wh
 it computes.
 
 1. Make one folder per profile in `data/records/` (in your PAC folder), for example
-   `data/records/my_line/`. No restart is needed: the profile then shows in the **Profile** list of
+   `data/records/my_profile/`. No restart is needed: the profile then shows in the **Profile** list of
    the Active, Passive and Passive-active pages.
 2. Put the records directly in it, one file per record, in any format ObsPy can read (for example
    SEG-2 `.dat`). Every file that is not `.yaml` or `.json` is a record (hidden files are skipped).
@@ -36,7 +36,7 @@ two test profiles to try, `test_active_profile` and `test_passive_profile`.
 Results: PAC writes `data/processing/<profile>/<run>/`, one folder per run (each time you compute a
 profile, named by its date and time in UTC, for example `20260926-101557-75d0`; the pages say your
 local time), with one `xmid_<position>` folder per window. Dispersion picking, Seismic inversion, Petrophysical inversion and Processing's
-Visualization list the runs, the most recent first. Synthetic lines made in the Modeling app are
+Visualization list the runs, the most recent first. Synthetic profiles modeled in the Modeling app are
 kept in `data/modeling/` and listed with your profiles, tagged "synthetic" (a name that a profile of
 yours and a drawing's records both hold is refused until one is renamed). A PAC folder from before
 keeps `data/input` and `data/output`: move what they hold into `data/records` and `data/processing`
@@ -44,11 +44,11 @@ once, as the README's section "Moving to PAC's new folder names (once)" says.
 
 ## Active
 
-Computes a dispersion image for each MASW window along an active line, stacking the shots that fall
+Computes a dispersion image for each MASW window along an active profile, stacking the shots that fall
 in the window. Menu: Processing app, Compute group.
 
-1. Choose the line in **Profile**. The **Acquisition** card sums up its records, receivers, line
-   length, duration and sampling; **Every record** lists each file with its shot's place. The line
+1. Choose the profile in **Profile**. The **Acquisition** card sums up its records, receivers, profile
+   length, duration and sampling; **Every record** lists each file with its shot's place. The profile
    needs `source_positions.yaml`: without it the page says "No shot positions".
 2. In **MASW windows**, set **Length** (receivers per window; its length in metres shows under the
    field) and **Step** (receivers from one window to the next). **Nearest shot** and
@@ -83,7 +83,7 @@ Computes a dispersion image for each MASW window from ambient noise: each record
 segments, which are cleaned, correlated and stacked into virtual shots, then imaged. No shot
 positions are needed. Menu: Processing app, Compute group.
 
-1. Choose the line in **Profile**. The **Acquisition** card sums up its records, receivers, line
+1. Choose the profile in **Profile**. The **Acquisition** card sums up its records, receivers, profile
    length, duration and sampling.
 2. In **MASW windows**, set **Length** (receivers per window; its length in metres shows under the
    field) and **Step** (receivers from one window to the next). The plot counts the receivers and
@@ -95,7 +95,7 @@ positions are needed. Menu: Processing app, Compute group.
    its rows:
    - **Slicing**: **Segment** (s) is the length of each noise segment; **Step** (s) the time between
      segment starts (empty: end to end).
-   - **Segment selection** keeps the segments whose energy travels along the line: **Threshold**
+   - **Segment selection** keeps the segments whose energy travels along the profile: **Threshold**
      (minimum fraction of one-way f-k energy, 0 to 1), **Slowest** and **Fastest** (m/s; empty: open on
      that side).
    - **Spectral whitening** flattens each segment's spectrum: **Off**, **One-bit** or
@@ -116,11 +116,11 @@ list it, the newest run first.
 
 ## Passive-active
 
-Treats the shots of an active line as noise: each shot is correlated with the nearest receiver, a
+Treats the shots of an active profile as noise: each shot is correlated with the nearest receiver, a
 window's correlations are stacked, and the result is imaged. It needs shot positions, as Active
 does. Menu: Processing app, Compute group.
 
-1. Choose the line in **Profile**: one with `source_positions.yaml` (without it the page says "No
+1. Choose the profile in **Profile**: one with `source_positions.yaml` (without it the page says "No
    shot positions").
 2. In **MASW windows**, set **Length** (receivers per window; its length in metres shows under the
    field), **Step** (receivers from one window to the next), **Nearest shot** and **Farthest shot**
@@ -157,7 +157,7 @@ inversions. Menu: Processing app, Analyze group.
 1. Choose **Profile** and **Run** (the newest run opens first; a run with no windows says "This run
    has no window."). While the run is being computed, or a job inverts or measures it, the page
    says so and nothing is picked or deleted; it is free again when that ends.
-2. The **Windows** card shows the run's windows along the line, each coloured by how its curve was
+2. The **Windows** card shows the run's windows along the profile, each coloured by how its curve was
    picked: automatically, by hand, or not (the legend names the colours), with a badge "N/M picked". Click a window,
    or press ← and →, to open its image.
 3. To pick a curve by hand, work through the three steps under the image (its card's head holds four
@@ -166,12 +166,12 @@ inversions. Menu: Processing app, Analyze group.
    field after **Its mode rayleigh_** (0 is rayleigh_0, the fundamental mode; the field opens on the
    window's next free mode). Then click **Pick**. **Clear lasso** drops the loop.
 4. Or click **Auto-pick rayleigh_0**: it picks the window's fundamental mode as PACo picks a
-   line, replaces the window's rayleigh_0 and keeps your other curves. The field **λ ≤** beside it
+   profile, replaces the window's rayleigh_0 and keeps your other curves. The field **λ ≤** beside it
    is the longest wavelength it keeps, in window lengths (empty: any). If it finds none, it says so:
    lasso the mode instead.
 5. **Picked curves** lists the window's curves, each with its number of points and **Automatic** or
    **By hand**; the bin beside a curve deletes it.
-6. **Pseudo-sections** shows each mode's picks along the line (**Vertical axis**: **Frequency** or
+6. **Pseudo-sections** shows each mode's picks along the profile (**Vertical axis**: **Frequency** or
    **Wavelength**). Click a column to open its window.
 
 Results: each pick is saved in its window's folder of the run,
@@ -222,7 +222,7 @@ trained network). Menu: Processing app, Analyze group.
    being computed, or another job works on it, **Invert** waits for its end.
 2. In **Curves to invert**, choose the windows on the rail: click a window, or press and drag across
    several; **All** and **None** set them all. The counter reads "N of M windows".
-3. In **Silex model**, choose the model in the list ("Each model is trained for one site"); a line
+3. In **Silex model**, choose the model in the list ("Each model is trained for one site"); a profile
    under it says what it was trained on. Until you choose one, PAC takes the model that covers the
    most of the run's windows, marked "covers the most windows". For your site's own model, click
    **Import a model** and choose a zip of its folder (`network.keras`, `card.json`,
@@ -237,25 +237,25 @@ Results: each window's soil column is saved in its folder of the run,
 
 ## Processing's Visualization
 
-Reviews one run: its settings, its windows along the line coloured by their checks,
+Reviews one run: its settings, its windows along the profile coloured by their checks,
 and, for the window or record you select, its image, picks, Vs model and soils. Menu: Processing
 app, Review group (the page is named **Visualization**).
 
 1. Choose **Profile** and **Run** (the newest run opens first; from the menu, the run and window
    last looked at on Dispersion picking or the inversion pages). **Records only** shows a
-   profile's records with no run. A run the AI agent's line computed, then dropped for another,
+   profile's records with no run. A run the AI agent computed, then dropped for another,
    says **replaced**.
 2. The run card gives the profile, who made the run (**PACo**, or **User** on PAC's pages; none
    for a run made by code), its processing mode, when the run began and, if it did not complete,
    how it ended. Its settings are tiles, each with every value it ran with (a filter's kind and
    order, a stack's n or ν). **History** says when, where, who and what was done:
-   PACo's steps (or the line computed), then your changes on PAC's pages, the same change to
+   PACo's steps (or the profile computed), then your changes on PAC's pages, the same change to
    windows in a row one line; **See the set** opens a step's set as it was asked, the row kept
    marked. Where the card says units lack their report or products are not saved, **Measure**
    makes them. While the run is being computed, or a job works on it, the card says so: no
-   **Measure** until it ends, and the line's sections show then.
+   **Measure** until it ends, and the profile's sections show then.
 3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
-   each with how many units are done. The line from above shows the shots, receivers and windows
+   each with how many units are done. The profile from above shows the shots, receivers and windows
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select
    it, or step with ← and →. The selected window marks its receivers and the shots it stacks.
 4. The selected unit's card has the folds **Settings** (the values it ran with, and why where the
@@ -274,7 +274,7 @@ app, Review group (the page is named **Visualization**).
      f-k selection; **Pseudo-sections** (**Vertical axis**: **Frequency** or **Wavelength**).
    - **Seismic inversion**: the Vs profile and the curve fit (**Along**: **Frequency** or
      **Wavelength**), the folds **Model and sampling** and **Chains and marginals**, then along the
-     line the **Vs, uncertainty and interface sections** (**Depth informed**, **Lateral smoothing**)
+     profile the **Vs, uncertainty and interface sections** (**Depth informed**, **Lateral smoothing**)
      and the **Picked and modeled pseudo-sections**. **Model this section** begins a Modeling
      drawing over it: its **Name**, the **Section** **Raw** or **Smoothed** and one **Density**
      (kg/m³: the inversion does not tell it); the run's receivers and shots placed, the Drawing page
@@ -292,7 +292,7 @@ erases a run on request.
 ## AI agent
 
 Chat with PACo, PAC's assistant. It takes a profile through its processing with you, step by step:
-at each step you choose among dispersion images, then you check the picks, and it inverts the line
+at each step you choose among dispersion images, then you check the picks, and it inverts the profile
 into a Vs section. It also lists profiles and runs, follows or stops a run, inverts a run's curves
 into soils, and answers questions on MASW and on how to use PAC. Menu: Processing app, Automate
 group.
@@ -323,13 +323,13 @@ you changed), holds:
 - **Workers**: the windows PACo computes at once, a core each. By default PACo's rule: the cores
   less one, no more than half the memory holds at 1 GB each. At most the cores PAC may use; a sign by
   the name cautions when the memory may run short.
-- What each step's set tries: the windows a set shows along the line (a line holding fewer shows
+- What each step's set tries: the windows a set shows along the profile (a profile holding fewer shows
   each once), the window lengths, shots, mutes, segments and thresholds.
 - The images' frequencies and phase velocities: by default 0 to 100 Hz and 1 to 1000 m/s, the
-  frequencies still cut to each line's usable band.
+  frequencies still cut to each profile's usable band.
 
 Change a value; **Defaults**, or the arrow by a changed value's name, gives PACo's back. A change
-applies to every line, from what PACo runs next; a line whose chat asked its own windows per set
+applies to every profile, from what PACo runs next; a profile whose chat asked its own windows per set
 keeps them. What the sets try and the images' ranges are in `data/settings/assistant_choices.yaml`.
 
 ### Talk to it
@@ -349,36 +349,36 @@ keeps them. What the sets try and the images' ranges are in `data/settings/assis
 
 1. Ask, for example, "Process active_profile_1 in active mode", with any setting of yours (a window
    length in metres, a mute). PACo says what the cleaning left out and why, then asks the first
-   step; a line left unfinished goes on where it stood, and PACo says so. A step with a single
+   step; a profile left unfinished goes on where it stood, and PACo says so. A step with a single
    choice is kept without asking.
 2. Under its answer, click **Choose**. The page shows a row per choice of the step (window length,
-   shots used, mute, stacking...), each row's dispersion images at places along the line, left to
+   shots used, mute, stacking...), each row's dispersion images at places along the profile, left to
    right. **S**, **M** and **L** set their size. A grey hatched box: the row has no window at that
-   place (past the line's end, or no shot in its range). Before Segment selection, a set where the
-   line's threshold keeps no segment in some window is imaged with the step's next lower
+   place (past the profile's end, or no shot in its range). Before Segment selection, a set where the
+   profile's threshold keeps no segment in some window is imaged with the step's next lower
    threshold, or none, and says so. A failed window's frame is hatched red and says why on hover.
    A picture whose window sits off its column (an even window length) names its own middle. A row
    that would change what the cleaning leaves out (a mute, say) says so under its name.
-3. Click the clearest row, then **Send** (**Compute** on the step that computes the line): it holds
-   for the whole line, and PACo asks the next step. To ask anything else (an earlier step again,
+3. Click the clearest row, then **Send** (**Compute** on the step that computes the profile): it holds
+   for the whole profile, and PACo asks the next step. To ask anything else (an earlier step again,
    other values, more places, a record the cleaning left out to keep), type it in **Remark** and
    click **Send**: a remark goes alone, in place of a row. A step kept, at the top, puts its way
-   back in **Remark**. Values that do not fit the line are
+   back in **Remark**. Values that do not fit the profile are
    refused, with what fits. A setting you give (a window length in metres, a mute) is yours: its
    step is kept without asking, and the page lists it. Ask that step again to choose it from the
    images.
-4. After the last step, PACo computes and picks the line, then checks each curve: it picks a window
+4. After the last step, PACo computes and picks the profile, then checks each curve: it picks a window
    again where a check asks, marks what it finds and refuses what it cannot trust (the air wave,
    too few points, no curve, a ridge standing out nowhere). Click **Check the picks**. The page
-   shows the picks along the line, then every window's image with its curve, its marks on hover. A
+   shows the picks along the profile, then every window's image with its curve, its marks on hover. A
    refused window starts left out. Click a window to leave it out, or to take it back; **All**
    and **None** take every window in, or leave every one out. Windows you left out by typing are
    marked already. **Pick by hand** opens it in a picking popup: lasso a
    ridge and pick it, or Auto-pick; ← → for the next windows. A curve you pick is yours, not
    judged. In **Remark**, you can also have a stretch picked again below a frequency ("pick 20 to
    40 m again below 30 Hz") or left out.
-5. Click **Invert**. PACo inverts the line alone, choosing each window's settings, and checks each
-   model: it inverts again where a check asks, and leaves a model it cannot trust out of the line's
+5. Click **Invert**. PACo inverts the profile alone, choosing each window's settings, and checks each
+   model: it inverts again where a check asks, and leaves a model it cannot trust out of the profile's
    Vs section (inverted again by hand, it comes back). The session ends there: **See the models**,
    under the answer, opens the run in Processing's Visualization (**See the sections** after a
    petrophysical inversion). Each window's reasons are on its inversion card there, and the run card
@@ -399,7 +399,7 @@ When PAC is handed to other people, each should use an API key of their own: who
 read its settings file, `data/settings/assistant.env`, where the key is kept.
 
 Results: the runs PACo makes are ordinary runs in `data/processing/`, shown in Processing's
-Visualization. A line's steps, with their images, are in `data/processing/<profile>/assistant/`.
+Visualization. A profile's steps, with their images, are in `data/processing/<profile>/assistant/`.
 The settings are in `data/settings/assistant.env`; the conversations' transcripts are in
 `data/settings/conversations`.
 
@@ -470,21 +470,21 @@ Modeling app, Review group (the page is named **Visualization**).
 2. The top card shows the profile from above, its shots and receivers, under the tabs **Model**,
    **Meshes**, **Shots** and **Waves**; the view fills the card under it. Click a shot's star to
    pick it; on **Model**, that opens its record in **Shots**.
-3. **Model**: the ground as made. **Shown**: **Vs**, **Vp**, **Density** (when the line holds it) or
+3. **Model**: the ground as modeled. **Shown**: **Vs**, **Vp**, **Density** (when the profile holds it) or
    **Soils**.
-4. **Meshes**: the mesh of the SPECFEM2D run that made the picked shot, with every shot of that run
-   selected on the line; the arrows, or ← and →, step from run to run. Your model's frame is solid;
+4. **Meshes**: the mesh of the SPECFEM2D run that modeled the picked shot, with every shot of that run
+   selected on the profile; the arrows, or ← and →, step from run to run. Your model's frame is solid;
    the mesh goes past it to leave room for the longest waves, and its absorbing layers or edges are
    marked and named in the legend.
 5. **Shots**: the picked shot's record, its traces (**Normalization**: **By trace** or **Global**)
    and their spectrum; the arrows, or ← and →, step along the shots.
 6. **Waves**: the picked shot's wave field over the section, frame by frame, with its record beside
    it. Play or pause, drag **Time**, and choose the **Speed** and the **Component** (**Vertical** or
-   **Horizontal**). For a shot with no waves (a line made before PAC kept them), the bar offers
+   **Horizontal**). For a shot with no waves (a profile modeled before PAC kept them), the bar offers
    **Rerun this shot**: it runs that shot again for its waves and leaves the records as they are.
-7. To erase the line shown, click the bin ("Erase the line shown"), then **Erase the line** (or
+7. To erase the profile shown, click the bin ("Erase the profile shown"), then **Erase the profile** (or
    **Keep it**).
 
-Results: this page reads the line made on the Drawing page, in `data/modeling/<drawing>/`. Erasing a
-line removes its records and waves; its drawing stays on the Drawing page, and its runs in
+Results: this page reads the profile modeled on the Drawing page, in `data/modeling/<drawing>/`. Erasing a
+profile removes its records and waves; its drawing stays on the Drawing page, and its runs in
 Processing.

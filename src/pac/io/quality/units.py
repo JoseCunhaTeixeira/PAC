@@ -1,13 +1,13 @@
 """What a run's units ran with: a record's trigger and mute, a window's shots, segments, segment
 selection, frequencies and phase velocities, each as the run's steps for that unit hold it
-(sigpipe's steps_of and steps_of_window: its own, else the line's), and how the line's other units
-spread where some hold their own ("other shots: slowest 95-130 m/s")."""
+(sigpipe's steps_of and steps_of_window: its own, else the profile's), and how the profile's other
+units spread where some hold their own ("other shots: slowest 95-130 m/s")."""
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from sigpipe.applications.line.manifest import RunManifest, WindowOutcome
-from sigpipe.applications.line.processing import trigger_shift
+from sigpipe.applications.profile.manifest import RunManifest, WindowOutcome
+from sigpipe.applications.profile.processing import trigger_shift
 
 from pac.io.quality.files import run_manifest, shot_distances
 from pac.io.quality.runs import same_reach, same_step
@@ -25,11 +25,11 @@ from pac.io.quality.view import span
 from pac.models.visualization import Setting
 from pac.presets import preset
 
-# A part of the line's other units, in words: what it is (PART_WORDS), its values, and how a range
-# of them is said.
+# A part of the profile's other units, in words: what it is (PART_WORDS), its values, and how a
+# range of them is said.
 type Part = tuple[str, Sequence[float], Callable[[float, float], str]]
 # The dispersion image's parts a window's card says apart: its frequencies, its phase velocities
-# (the line's velocity grid).
+# (the profile's velocity grid).
 FREQUENCY_FIELDS = ("min_frequency_hz", "max_frequency_hz")
 VELOCITY_FIELDS = ("min_velocity_m_per_s", "max_velocity_m_per_s", "velocity_count")
 SHOT_RANGE = ("windowing.min_distance_m", "windowing.max_distance_m")
@@ -39,7 +39,7 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
     """The settings unit `unit` of run `folder` ran with: a record's (by its file's name) trigger
     and mute; a window's (by its folder, xmid_<x>) shots, segments and their selection, and its
     image's frequencies and phase velocities. Each as the run's steps for that unit hold it, and
-    how the line's other units spread where some hold their own; a stage neither the unit's steps
+    how the profile's other units spread where some hold their own; a stage neither the unit's steps
     nor the preset hold is not said (a passive record's: none)."""
     manifest = run_manifest(folder)
     processing = manifest.processing
@@ -47,14 +47,14 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
     files = {one.name: one for one in manifest.profile.records}
     if unit in files:
         kind, units = "shot", [one.name for one in manifest.records]
-        steps_of, line_steps, preset_steps = (
+        steps_of, profile_steps, preset_steps = (
             processing.steps_of,
             processing.records,
             default.records,
         )
     else:
         kind, units = "window", [one.folder for one in manifest.windows]
-        steps_of, line_steps = processing.steps_of_window, processing.windows
+        steps_of, profile_steps = processing.steps_of_window, processing.windows
         preset_steps = default.windows
 
     def stage(
@@ -73,7 +73,7 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
         if step is None and stage_step((preset_steps,), stage_key) is None:
             return None
         value, *details = (words or STAGES[stage_key][2])(step.model_dump()) if step else ["none"]
-        general = stage_step((line_steps,), stage_key)
+        general = stage_step((profile_steps,), stage_key)
         steps = {name: stage_step((steps_of(name),), stage_key) for name in units}
         ranged: tuple[str, ...] = ()
         if not all(same_step(one, general, fields or None) for one in steps.values()):
@@ -136,8 +136,8 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
 
 def _shots(manifest: RunManifest, folder: str) -> Setting | None:
     """The shots window `folder` stacks, by their distance from its middle (files.shot_distances:
-    its own range, else the line's), and the other windows' where some hold their own: one range
-    where they share it, else how their ends spread; None on a line without shots, or for a
+    its own range, else the profile's), and the other windows' where some hold their own: one range
+    where they share it, else how their ends spread; None on a profile without shots, or for a
     window the run does not list."""
     window = next((one for one in manifest.windows if one.folder == folder), None)
     if manifest.profile.kind != "active" or window is None:
@@ -177,7 +177,7 @@ def _in(unit: str) -> Callable[[float, float], str]:
 
 
 def _others(kind: str, *parts: Part) -> tuple[str, ...]:
-    """How the line's other units (a `kind`: shot, window) range, each part with its values
+    """How the profile's other units (a `kind`: shot, window) range, each part with its values
     (none: not said), after its words where the setting has several: "other shots: slowest
     95-130 m/s"; none without values."""
     said = [

@@ -87,7 +87,7 @@ export function turnsOf(events: ChatEvent[]): Turn[] {
 }
 
 /** The question the assistant waits on: the last one asked, unless a later answer inverted its
- * line (the inversion ends it). An answer that asks nothing, fails or is stopped leaves it
+ * profile (the inversion ends it). An answer that asks nothing, fails or is stopped leaves it
  * waiting. */
 export function waitingOf(turns: Turn[]): string | null {
   let waiting: string | null = null;

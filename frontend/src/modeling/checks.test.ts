@@ -41,7 +41,7 @@ describe("a Check's checks", () => {
   });
 
   test("the request a Check answers: the same whichever shot is chosen, not with other cores or another drawing", () => {
-    const asked = { name: "room", drawing: { depth_m: 20 }, line: { seed: 3 }, shot: 0, workers: 4 };
+    const asked = { name: "room", drawing: { depth_m: 20 }, profile: { seed: 3 }, shot: 0, workers: 4 };
     expect(checkedRequest({ ...asked, shot: 5 })).toBe(checkedRequest(asked));
     expect(checkedRequest({ ...asked, workers: 8 })).not.toBe(checkedRequest(asked));
     expect(checkedRequest({ ...asked, drawing: { depth_m: 25 } })).not.toBe(checkedRequest(asked));

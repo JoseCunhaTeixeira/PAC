@@ -75,7 +75,7 @@ import {
 import type {
   SchemaAnyShape as Shape,
   SchemaDrawing as Drawing,
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
   SchemaShotDomain as ShotDomain,
@@ -99,7 +99,7 @@ export type Selection =
   | null;
 
 interface Props {
-  drawing: DrawingAndLine;
+  drawing: DrawingAndProfile;
   /** The soil types, by sigpipe's names (null: not answered yet). */
   soils: readonly SoilChoice[] | null;
   /** The server's answer for the drawing in a view (its latest; null: none yet). */
@@ -122,7 +122,7 @@ interface Props {
   selection: Selection;
   fitted: number;
   onSelect(selection: Selection): void;
-  onEdit(next: DrawingAndLine, step: "new" | "same"): void;
+  onEdit(next: DrawingAndProfile, step: "new" | "same"): void;
   onTool(tool: Tool): void;
 }
 
@@ -136,9 +136,9 @@ type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
   | { kind: "box"; fromPx: Point; toPx: Point }
   | { kind: "interfacePoint"; at: InterfaceAt; point: number; fromM: Point; moved: boolean }
-  | { kind: "interface"; at: InterfaceAt; fromM: Point; start: DrawingAndLine; moved: boolean }
+  | { kind: "interface"; at: InterfaceAt; fromM: Point; start: DrawingAndProfile; moved: boolean }
   | { kind: "outlinePoint"; index: number; point: number; fromM: Point; moved: boolean }
-  | { kind: "shape"; index: number; fromM: Point; start: DrawingAndLine; moved: boolean }
+  | { kind: "shape"; index: number; fromM: Point; start: DrawingAndProfile; moved: boolean }
   | { kind: "reshape"; index: number; fromM: Point; moved: boolean }
   | { kind: "receiver" | "shot"; index: number; fromM: Point; fromXM: number; moved: boolean }
   | { kind: "drawn"; tool: "circle" | "ellipse" | "rectangle"; fromM: Point; toM: Point };
@@ -203,8 +203,8 @@ export function Section(props: Props) {
   const { drawing, preview, domain, mesh, tool, snap, selection } = props;
   const drawn = drawing.drawing;
   // The receivers and the shots, on the surface (PAC places them nowhere else): where each stands
-  // along the line, and its depth below the section's top there.
-  const { receivers, shots } = drawing.line;
+  // along the profile, and its depth below the section's top there.
+  const { receivers, shots } = drawing.profile;
   const receiverXsM = useMemo(() => receiverPositionsM(receivers), [receivers]);
   const shotXsM = useMemo(() => shots.positions_m ?? preview?.shot_positions_m ?? [], [shots, preview]);
   // The first view takes in every receiver and shot; zoomed out, the chosen shot's whole domain
@@ -267,7 +267,7 @@ export function Section(props: Props) {
     });
     return { index: found, farPx: leastPx };
   };
-  // Where receiver or shot `index` stands along the line (m).
+  // Where receiver or shot `index` stands along the profile (m).
   const xOf = (kind: "receiver" | "shot", index: number) => (kind === "receiver" ? receiverXsM : shotXsM)[index];
   const handleAt = (px: number, py: number) =>
     shownHandles.find(({ atM }) => Math.hypot(sx(atM[0]) - px, sz(atM[1]) - py) <= NEAR_PX);
@@ -302,7 +302,7 @@ export function Section(props: Props) {
   const sameInterface = (a: InterfaceAt | null, b: InterfaceAt) =>
     a !== null && a.kind === b.kind && (a.kind !== "interface" || (b.kind === "interface" && a.index === b.index));
 
-  const edit = (next: DrawingAndLine, step: "new" | "same") => props.onEdit(next, step);
+  const edit = (next: DrawingAndProfile, step: "new" | "same") => props.onEdit(next, step);
   // Snapped, what is placed lands on the grid's lines the section draws (finer zoomed in).
   const gridM = snap ? plot.grid.stepsM : null;
   const place = (pointM: Point) => snapped(pointM, drawn, gridM);
@@ -425,7 +425,7 @@ export function Section(props: Props) {
         const next = kind === "receiver" ? addReceiver(drawing, xM) : addShot(drawing, xM, shotXsM);
         edit(next, "new");
         const placedXsM =
-          kind === "receiver" ? receiverPositionsM(next.line.receivers) : (next.line.shots.positions_m ?? []);
+          kind === "receiver" ? receiverPositionsM(next.profile.receivers) : (next.profile.shots.positions_m ?? []);
         props.onSelect({ kind, index: placedXsM.findIndex((placedM) => samePosition(placedM, xM)) });
       }
       return;
@@ -543,7 +543,7 @@ export function Section(props: Props) {
     if (!drag.moved && !far) return;
     const now = drawing;
     const byM = place([atM[0] - drag.fromM[0], atM[1] - drag.fromM[1]]);
-    let next: DrawingAndLine;
+    let next: DrawingAndProfile;
     switch (drag.kind) {
       case "interfacePoint":
         next = moveInterfacePoint(now, drag.at, drag.point, place(atM));
@@ -598,7 +598,7 @@ export function Section(props: Props) {
 
   // The domain as the view draws it, kept while the view and the server's answers stay; where its
   // run computes the ground past the model.
-  const edges = drawing.line.specfem2d.absorbing_boundary;
+  const edges = drawing.profile.specfem2d.absorbing_boundary;
   const pastM = useMemo(() => domain && pastModelM(domain, drawn.span_m, drawn.depth_m), [domain, drawn.span_m, drawn.depth_m]);
   const drawnShotDomain = useMemo(() => {
     const shotDomain = domain && drawnDomain(domain, surfaceM, edges);

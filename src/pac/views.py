@@ -10,16 +10,16 @@ computes, sigpipe computing the rest. The Modeling app's:
 - The interfaces of a drawing as a page draws them (section_interfaces): those between its layers
   and its shapes' outlines as drawn and what one sees of them, its surface, its water table; its
   soils as a page names and colours them (drawn_soils).
-- The frame a line's ground is shown in (ground_frame: a drawing's own; a ground not drawn's over
-  its line, down past its deepest change); a ground not drawn (a line made by code: a column, a
-  changing ground, a grid's or a section's file) on a grid there (shown_grid: sigpipe's
+- The frame a profile's ground is shown in (ground_frame: a drawing's own; a ground not drawn's over
+  its profile, down past its deepest change); a ground not drawn (a profile modeled by code: a
+  column, a changing ground, a grid's or a section's file) on a grid there (shown_grid: sigpipe's
   ground_grid, VIEW_POSITION_COUNT columns and VIEW_ELEVATION_COUNT rows) and its boundaries as
   interfaces (ground_interfaces: sigpipe's boundaries).
-- Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
-  (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
+- Where each of a profile's shots' runs meshes the ground (shot_domains), from its run's layout
+  (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the profile at the
   shot: cheap enough to ask as the ground is drawn.
-- A shot's mesh as lines along the line (mesh_lines): its elements' edges, each once, those only
-  its C-PML's elements hold apart; a made line's run's mesh as Visualization draws it
+- A shot's mesh as lines along the profile (mesh_lines): its elements' edges, each once, those only
+  its C-PML's elements hold apart; a modeled profile's run's mesh as Visualization draws it
   (run_mesh_view): its lines, each element's Vs, its absorbing layers or edges, its source and
   stations. Both draw an axisymmetric run's side with its mirror across the shot (_drawn_mesh),
   as the run spins it.
@@ -40,7 +40,7 @@ Processing's:
 
 - A gather as a person sees it (gather_view): resampled to at most GATHER_SAMPLES samples a
   trace, scaled to its largest value.
-- A shear velocity profile thinned to the points a view draws (thinned_profile)."""
+- A shear velocity column thinned to the points a view draws (thinned_column)."""
 
 import itertools
 import math
@@ -60,7 +60,7 @@ from sigpipe.algorithms.grounds.drawing.picture import cell_owners, owners
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.applications.line.modeling import Recording
+from sigpipe.applications.profile.modeling import Recording
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.mesh import Mesh, MeshedRun, MeshLayout, RunPlan, center_values
 from sigpipe.objects.forward.modeling import AbsorbingBoundary, Specfem2D
@@ -86,7 +86,7 @@ from pac.models.modeling import (
     WaterTablePiece,
     WaveletPlot,
 )
-from pac.models.visualization import ThinnedProfile
+from pac.models.visualization import ThinnedColumn
 
 # A plot's points in time and in frequency.
 PLOT_POINT_COUNT = 600
@@ -105,11 +105,11 @@ VIEW_CLIP_PERCENTILE = 99.0
 # The samples a trace keeps in a gather's view: what it shows, far faster.
 GATHER_SAMPLES = 1_200
 # The most points of a profile a view draws.
-PROFILE_POINT_COUNT = 400
+COLUMN_POINT_COUNT = 400
 # The columns and elevations a ground not drawn is shown on (a drawing's is its own grid).
 VIEW_POSITION_COUNT = 600
 VIEW_ELEVATION_COUNT = 200
-# ...past its line's ends by this fraction of their distance (the end shots whole), and down to
+# ...past its profile's ends by this fraction of their distance (the end shots whole), and down to
 # this many times its deepest change's depth: as deep again past it as half that depth.
 FRAME_MARGIN_FRACTION = 0.05
 DEEPEST_CHANGE_DEPTH_RATIO = 1.5
@@ -155,18 +155,17 @@ def run_waves_view(
     max_point_count: int = VIEW_POINT_COUNT,
     max_frame_count: int = VIEW_FRAME_COUNT,
 ) -> Wavefield:
-    """A run's waves (`run_waves`: along the line from its shot, at their times from its start:
+    """A run's waves (`run_waves`: along the profile from its shot, at their times from its start:
     sigpipe's run_wavefield) as a display plays those of its shots (at `shot_positions_m`, m along
-    the line; sigpipe's shot_waves places each) in the frame they are shown in (`span_m` along the
-    line, `depth_m` down from elevation 0: ground_frame's): its grid points over what any of its
-    shots shows of the frame (from the frame's start less the farthest shot's position to its end
-    less the nearest's), each edge's nearest one past it kept (its cell straddles the edge:
+    the profile; sigpipe's shot_waves places each) in the frame they are shown in (`span_m` along
+    the profile, `depth_m` down from elevation 0: ground_frame's): its grid points over what any of
+    its shots shows of the frame (from the frame's start less the farthest shot's position to its
+    end less the nearest's), each edge's nearest one past it kept (its cell straddles the edge:
     _covering), thinned as one shot's over the frame would be to at most `max_point_count` (every
     k-th row and column, the same k along and down: its spacing kept equal), and `max_frame_count`
     frames (every j-th, from the first), its amplitudes divided by the VIEW_CLIP_PERCENTILE-th
-    percentile of either motion's size over what it shows (1 then, its louder points beyond it;
-    none where it is still), NaN above the surface kept. ValueError for a count under 1, or no
-    shot."""
+    percentile of either motion's size over what it shows (1 then, its louder points beyond it; none
+    where it is still), NaN above the surface kept. ValueError for a count under 1, or no shot."""
     if max_point_count < 1 or max_frame_count < 1:
         raise ValueError(
             "max_point_count and max_frame_count must be at least 1. Got "
@@ -308,7 +307,7 @@ def _pictured(
     values: np.ndarray, start_m: float, cell_m: tuple[float, float]
 ) -> tuple[GridPicture, np.ndarray, tuple[float | None, float | None]]:
     """`values` (positions, elevations: one property of a grid whose first column stands at
-    `start_m` (m along the line), its cells `cell_m` (m) across and down from elevation 0) as a
+    `start_m` (m along the profile), its cells `cell_m` (m) across and down from elevation 0) as a
     display paints them, a pixel a cell: where they lie (GridPicture), the values a row a depth
     from the surface down (NaN where a cell holds none), and their least and greatest (None: no
     cell holds one; the least twice where they differ within PICTURE_MARGIN_FRACTION, a float's
@@ -411,13 +410,13 @@ def _water_table_pieces(drawing: Drawing) -> tuple[WaterTablePiece, ...]:
 def ground_frame(
     ground: ModeledGround, positions_m: Sequence[float]
 ) -> tuple[tuple[float, float], float]:
-    """The frame a line's ground is shown in, its span along the line and its depth (m) down from
-    elevation 0: a drawing's own; a ground not drawn's from the first to the last of
-    `positions_m` (m: its line's receivers and shots) and of the span the ground changes within,
-    FRAME_MARGIN_FRACTION of their distance past each, down to DEEPEST_CHANGE_DEPTH_RATIO times
-    the depth of its deepest change (sigpipe's boundaries'), or to half the frame's length where
-    it changes nowhere under elevation 0. ValueError for a ground whose surface rises above
-    elevation 0, where every section PAC draws begins."""
+    """The frame a profile's ground is shown in, its span along the profile and its depth (m) down
+    from elevation 0: a drawing's own; a ground not drawn's from the first to the last of
+    `positions_m` (m: its profile's receivers and shots) and of the span the ground changes within,
+    FRAME_MARGIN_FRACTION of their distance past each, down to DEEPEST_CHANGE_DEPTH_RATIO times the
+    depth of its deepest change (sigpipe's boundaries'), or to half the frame's length where it
+    changes nowhere under elevation 0. ValueError for a ground whose surface rises above elevation
+    0, where every section PAC draws begins."""
     if isinstance(ground, DrawnGround):
         return ground.drawing.span_m, ground.drawing.depth_m
     ends_m = [*positions_m, *(ground.span_m or ())]
@@ -438,7 +437,7 @@ def ground_frame(
 def shown_grid(
     ground: ModeledGround, span_m: tuple[float, float], depth_m: float
 ) -> tuple[VelocityGrid, tuple[float, float]]:
-    """A ground not drawn on the grid it is shown on in its frame (`span_m` along the line,
+    """A ground not drawn on the grid it is shown on in its frame (`span_m` along the profile,
     `depth_m` down from elevation 0: ground_frame's), as sigpipe grids a ground (ground_grid):
     VIEW_POSITION_COUNT columns from the span's start to its end, VIEW_ELEVATION_COUNT rows; and
     its cells' size (m: across and down)."""
@@ -451,7 +450,7 @@ def shown_grid(
 def ground_interfaces(
     ground: ModeledGround, span_m: tuple[float, float], depth_m: float
 ) -> SectionInterfaces:
-    """A ground not drawn's boundaries over its frame (`span_m` along the line, `depth_m` down
+    """A ground not drawn's boundaries over its frame (`span_m` along the profile, `depth_m` down
     from elevation 0: ground_frame's), as a page draws them (SectionInterfaces, sigpipe's
     boundaries): each of its interfaces one piece, in depth (_in_depth), then each of
     its vertical lines (a fault's, a channel's sides) one down to the frame's bottom; its surface;
@@ -490,11 +489,11 @@ def _in_depth(piece: Boundary) -> np.ndarray:
 
 
 def _drawn_mesh(mesh: Mesh) -> Mesh:
-    """`mesh` as drawn along its line: an axisymmetric run's side (r from 0) with its mirror across
-    the axis, as the run spins it about its shot (a section: x either way, no axis); a section's
-    as it is. The mirror's nodes, elements (corners turned back counterclockwise, xi reversed:
-    their values along it), layers and absorbing edges (a right edge its left) after the side's;
-    its top from the mirror's end to the side's."""
+    """`mesh` as drawn along its profile: an axisymmetric run's side (r from 0) with its mirror
+    across the axis, as the run spins it about its shot (a section: x either way, no axis); a
+    section's as it is. The mirror's nodes, elements (corners turned back counterclockwise, xi
+    reversed: their values along it), layers and absorbing edges (a right edge its left) after the
+    side's; its top from the mirror's end to the side's."""
     if not mesh.axisymmetric:
         return mesh
     node_count, element_count = len(mesh.node_positions_m), len(mesh.element_nodes)
@@ -527,7 +526,7 @@ def mesh_lines(
     absorbing_boundary: AbsorbingBoundary,
 ) -> MeshLines:
     """`mesh` (a shot's run's, its r or x from the shot, its edges absorbing as
-    `absorbing_boundary`) as lines along the line (_drawn_mesh: an axisymmetric run's either side
+    `absorbing_boundary`) as lines along the profile (_drawn_mesh: an axisymmetric run's either side
     of its shot), its shot at `shot_position_m` (m along it): its nodes (x, depth, to the
     millimetre: _placed) and its elements' edges, each once, an edge absorbing where every element
     holding it lies in the C-PML (the mesh's pml_regions, under C-PML), plain where any other
@@ -555,14 +554,14 @@ def run_mesh_view(
     receiver_depths_m: Sequence[float],
     frame: tuple[tuple[float, float], float],
 ) -> RunMesh:
-    """`run`'s mesh as Visualization draws it (RunMesh) on its line, whose shots stand at
+    """`run`'s mesh as Visualization draws it (RunMesh) on its profile, whose shots stand at
     `shot_positions_m` and receivers at `receiver_positions_m` (m along it) and
     `receiver_depths_m` (m below its surface there), its ground shown in `frame` (ground_frame's):
-    laid at its shot, a folded run (in its own frame, the same at each shot it makes) at the first
-    it makes, an axisymmetric run's either side of it (_drawn_mesh). Its lines (mesh_lines), each
+    laid at its shot, a folded run (in its own frame, the same at each shot it models) at the first
+    it models, an axisymmetric run's either side of it (_drawn_mesh). Its lines (mesh_lines), each
     element's Vs at its center GLL point, its absorbing layers' elements (C-PML) or its absorbing
-    edges (Stacey's: the mesh's absorbing_edges' nodes), its top, the shots it makes at its
-    source's elevation, the line's receivers where it places its stations (sigpipe's run_places),
+    edges (Stacey's: the mesh's absorbing_edges' nodes), its top, the shots it models at its
+    source's elevation, the profile's receivers where it places its stations (sigpipe's run_places),
     each placed as its nodes (_placed), and the frame they span."""
     mesh = _drawn_mesh(run.mesh)
     shots_m = np.asarray(shot_positions_m, dtype=float)[list(run.shot_indices)]
@@ -570,7 +569,7 @@ def run_mesh_view(
     lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
     positions_m = lines.positions_m
     sources_m = np.column_stack((shots_m - laid_m, np.full(len(shots_m), run.source_position_m[1])))
-    _, stations_m = run_places(  # the source's place aside: the line's receivers on its mesh
+    _, stations_m = run_places(  # the source's place aside: the profile's receivers on its mesh
         mesh,
         0.0,
         np.asarray(receiver_positions_m, dtype=float) - laid_m,
@@ -599,7 +598,7 @@ def run_mesh_view(
 
 
 def _placed(points_m: np.ndarray, shot_position_m: float) -> np.ndarray:
-    """`points_m` (n, 2: r or x from a shot, and z, m) along the line, the shot at
+    """`points_m` (n, 2: r or x from a shot, and z, m) along the profile, the shot at
     `shot_position_m` (m along it), and down: x, depth (its z negated), to the millimetre."""
     placed_m = np.column_stack((shot_position_m + points_m[:, 0], 0.0 - points_m[:, 1]))
     return np.round(placed_m, 3)
@@ -614,9 +613,9 @@ def shot_domains(
     wavelet: Wavelet,
     settings: Specfem2D,
 ) -> list[ShotDomain]:
-    """The domain of each shot synthesize_shots makes of the same arguments, in their order: where
-    its run's mesh lies (the module says how), each run laid out once. ValueError for an
-    axisymmetric geometry on a ground that changes along the line, and the layout's."""
+    """The domain of each shot synthesize_shots models from the same arguments, in their order:
+    where its run's mesh lies (the module says how), each run laid out once. ValueError for an
+    axisymmetric geometry on a ground that changes along the profile, and the layout's."""
     plans, run_rows = shot_runs(
         ground,
         source_positions_m,
@@ -635,8 +634,8 @@ def shot_domains(
 def _domain(
     plan: RunPlan, layout: MeshLayout, shot_position_m: float, settings: Specfem2D
 ) -> ShotDomain:
-    """The domain of the shot at `shot_position_m` (m along the line) that the run `plan`, laid
-    out as `layout`, makes."""
+    """The domain of the shot at `shot_position_m` (m along the profile) that the run `plan`, laid
+    out as `layout`, models."""
     left_m, left_pml_m = (
         (-layout.right_m, -layout.right_pml_m)
         if plan.folded
@@ -661,7 +660,7 @@ def _domain(
 
 
 def half_space_top(bounds: Boundaries) -> np.ndarray:
-    """The top of the ground's half-space over the span of `bounds` (n, 2: x along the line,
+    """The top of the ground's half-space over the span of `bounds` (n, 2: x along the profile,
     increasing, and elevation; m): at each x the deepest of its open boundaries there (a closed one
     encloses a body), the surface where none lies there; a step's two ends at one x (a fault's, a
     section's columns'). Where the ground changes below every boundary its mesh follows (a grid's
@@ -707,8 +706,8 @@ def half_space_top(bounds: Boundaries) -> np.ndarray:
 
 
 def _limits(line_m: np.ndarray, positions_m: np.ndarray, *, right: bool) -> np.ndarray:
-    """The elevations (m) of the line through `line_m` (n, 2, x never decreasing) just after each
-    of `positions_m` (m along the line), or just before: where the line steps there, the step's
+    """The elevations (m) of the line through `line_m` (n, 2, x never decreasing) just after each of
+    `positions_m` (m along the profile), or just before: where the profile steps there, the step's
     last end, or its first."""
     x_m, z_m = line_m[:, 0], line_m[:, 1]
     at = (
@@ -745,11 +744,11 @@ def gather_view(stream: Stream, max_sample_count: int, per_trace: bool) -> Strea
     )
 
 
-def thinned_profile(
+def thinned_column(
     model: VelocityModel,
     spread: ShearVelocitySpread,
-    max_point_count: int = PROFILE_POINT_COUNT,
-) -> ThinnedProfile:
+    max_point_count: int = COLUMN_POINT_COUNT,
+) -> ThinnedColumn:
     """Column `model` and the kept models' `spread` of it as a view draws them: of each, one point
     in n, n the least that keeps at most `max_point_count` of them, and the last point too (the
     half-space's top, the deepest depth)."""
@@ -757,7 +756,7 @@ def thinned_profile(
         raise ValueError(f"max_point_count must be at least 1. Got {max_point_count}.")
     layers = _thinned(model.layer_count, max_point_count)
     depths = _thinned(spread.depths_m.size, max_point_count)
-    return ThinnedProfile(
+    return ThinnedColumn(
         top_depths_m=model.top_depths_m[layers],
         shear_velocities_m_per_s=model.shear_velocities_m_per_s[layers],
         spread_depths_m=spread.depths_m[depths],

@@ -1,9 +1,9 @@
 // The Drawing page's Check: one PAC job (POST /jobs/check) that meshes every shot's run, checks it
-// and, with SPECFEM2D, times the line's making on the cores chosen; started, followed until it
+// and, with SPECFEM2D, times the profile's modeling on the cores chosen; started, followed until it
 // ends, found again on the page come back, stopped. What it found is kept for the tab with the
 // request it answered (checkedRequest: whichever shot is chosen), the page showing it current while
-// the drawing and cores are those, out of date else. A making of the drawing ended since lets its
-// time go (its runs kept, the line takes less to make again), not its other checks.
+// the drawing and cores are those, out of date else. A modeling of the drawing ended since lets its
+// time go (its runs kept, the profile takes less to model again), not its other checks.
 
 import { useEffect, useState } from "react";
 import { API, fetchJson, messageOf, sent as body } from "../api";
@@ -11,19 +11,19 @@ import { followJob, jobUrl, live } from "../components/jobs";
 import { readStored, writeStored } from "../kit/stored";
 import { namedIn, said } from "./api";
 import { checkedRequest } from "./checks";
-import type { SchemaDrawingAndLine as DrawingAndLine, SchemaJob as Job, SchemaLineCheck as LineCheck } from "../schema";
+import type { SchemaDrawingAndProfile as DrawingAndProfile, SchemaJob as Job, SchemaProfileCheck as ProfileCheck } from "../schema";
 
 // How often a Check running is asked how far it went.
 const FOLLOW_EVERY_MS = 1_000;
 // Where this tab keeps the last Check of drawing `target`: found again with it.
-const checkKey = (target: string) => `pac.modeling.check@3.${target}`;
+const checkKey = (target: string) => `pac.modeling.check@4.${target}`;
 
 /** A Check as this tab keeps it: the request it answered (checkedRequest), its job (null until
  * accepted) and what it found (null until it succeeds). */
 interface Kept {
   sent: string;
   id: string | null;
-  found: LineCheck | null;
+  found: ProfileCheck | null;
 }
 
 /** Why a Check failed: what could not be done (`title`) and the server's reason. */
@@ -32,16 +32,16 @@ export interface CheckFailure {
   reason: string;
 }
 
-/** What a Check found, without its time: a making ended since, its runs kept. */
-const untimed = (found: LineCheck): LineCheck => ({
+/** What a Check found, without its time: a modeling ended since, its runs kept. */
+const untimed = (found: ProfileCheck): ProfileCheck => ({
   checks: found.checks.filter((check) => check.name !== "Time to model"),
-  making_time: null,
+  modeling_time: null,
 });
 
 /** The Check of drawing `target`: its job (another tab's too, running), the request it answered
  * (`sent`; null before one), what it found (null until it succeeds) and why it failed (refused,
  * lost, or its job failed). `start` posts a Check of `request` (the job accepted, or null), `stop`
- * stops it, `drop` lets its time go (a making ended). */
+ * stops it, `drop` lets its time go (a modeling ended). */
 export function useCheck(target: string) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<CheckFailure | null>(null);
@@ -51,8 +51,8 @@ export function useCheck(target: string) {
   const ended = (done: Job) => {
     setJob(done);
     const last = readStored<Kept>(checkKey(target));
-    if (done.state !== "succeeded" || !done.line_check || last?.id !== done.id) return;
-    const next = { ...last, found: done.line_check };
+    if (done.state !== "succeeded" || !done.profile_check || last?.id !== done.id) return;
+    const next = { ...last, found: done.profile_check };
     writeStored(checkKey(target), next);
     setKept(next);
   };
@@ -76,7 +76,7 @@ export function useCheck(target: string) {
   }, [followed]);
 
   // Back on the page (its editor made anew for each drawing): another tab's Check of the drawing
-  // not ended, else the last Check this tab made of it, its time gone where a making of the drawing
+  // not ended, else the last Check this tab made of it, its time gone where a modeling of the drawing
   // has ended since (the jobs listed in the order they were asked).
   useEffect(() => {
     let cancelled = false;
@@ -96,9 +96,9 @@ export function useCheck(target: string) {
         return;
       }
       const ran = jobs[at];
-      const made = jobs.slice(at + 1).some((one) => one.kind === "modeling" && one.target === target && !live(one));
-      const found = last.found ?? (ran.state === "succeeded" ? (ran.line_check ?? null) : null);
-      const next = { ...last, found: found && made ? untimed(found) : found };
+      const modeled = jobs.slice(at + 1).some((one) => one.kind === "modeling" && one.target === target && !live(one));
+      const found = last.found ?? (ran.state === "succeeded" ? (ran.profile_check ?? null) : null);
+      const next = { ...last, found: found && modeled ? untimed(found) : found };
       writeStored(checkKey(target), next);
       setKept(next);
       setJob(ran);
@@ -108,7 +108,7 @@ export function useCheck(target: string) {
     };
   }, [target]);
 
-  function start(request: DrawingAndLine & { name: string; workers: number }): Promise<Job | null> {
+  function start(request: DrawingAndProfile & { name: string; workers: number }): Promise<Job | null> {
     const keep = (next: Kept) => {
       writeStored(checkKey(target), next);
       setKept(next);

@@ -1,15 +1,15 @@
 // The Modeling app's routes (pac.api.routers.modeling): the Drawing page's, each a promise of
 // its answer, a refusal PAC's Refused, and what a refusal says, where in the drawing; a drawing's
-// line made by a PAC job (RunPanel starts it, a modeling job). Visualization's, where a made
-// line's files are read (lineUrls); a shot's run made again for its waves by a PAC job (a wavefield
-// job), for a line made before PAC kept them.
+// profile modeled by a PAC job (RunPanel starts it, a modeling job). Visualization's, where a
+// modeled profile's files are read (profileUrls); a shot's run modeled again for its waves by a PAC job (a wavefield
+// job), for a profile modeled before PAC kept them.
 
 import { API, DRAWINGS, fetchJson, type Place, type Refusal, refusalsOf, sent } from "../api";
 import type { Shown } from "./shown";
 import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaEditedDrawing as EditedDrawing,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
@@ -22,29 +22,29 @@ import type {
 
 const at = (drawing: string) => `${DRAWINGS}/${encodeURIComponent(drawing)}`;
 
-const lineAt = (line: string) => `${API}/modeling/lines/${encodeURIComponent(line)}`;
+const profileAt = (profile: string) => `${API}/modeling/profiles/${encodeURIComponent(profile)}`;
 
-/** A made line's routes: its model, its runs' meshes (each drawn from its run's mesh), the shots
+/** A modeled profile's routes: its model, its runs' meshes (each drawn from its run's mesh), the shots
  * whose waves it keeps, a shot's waves and each of their frames (`shot` a record's file name, as
  * the gather route takes it). */
-export const lineUrls = {
-  model: (line: string) => `${lineAt(line)}/model`,
-  meshes: (line: string) => `${lineAt(line)}/meshes`,
-  meshDrawn: (line: string, run: string) => `${lineAt(line)}/meshes/${encodeURIComponent(run)}/drawn`,
-  withWaves: (line: string) => `${lineAt(line)}/wavefields`,
-  waves: (line: string, shot: string) => `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}`,
-  frame: (line: string, shot: string, frame: number) =>
-    `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}/frames/${frame}`,
+export const profileUrls = {
+  model: (profile: string) => `${profileAt(profile)}/model`,
+  meshes: (profile: string) => `${profileAt(profile)}/meshes`,
+  meshDrawn: (profile: string, run: string) => `${profileAt(profile)}/meshes/${encodeURIComponent(run)}/drawn`,
+  withWaves: (profile: string) => `${profileAt(profile)}/wavefields`,
+  waves: (profile: string, shot: string) => `${profileAt(profile)}/wavefields/${encodeURIComponent(shot)}`,
+  frame: (profile: string, shot: string, frame: number) =>
+    `${profileAt(profile)}/wavefields/${encodeURIComponent(shot)}/frames/${frame}`,
 };
 
 export const api = {
   drawings: () => fetchJson<DrawingsAndStarts>(DRAWINGS),
-  open: (drawing: string) => fetchJson<DrawingAndLine>(at(drawing)),
-  /** The drawing erased with what it made (its line's records, its shots' waves); its runs kept. */
+  open: (drawing: string) => fetchJson<DrawingAndProfile>(at(drawing)),
+  /** The drawing erased with what it modeled (its profile's records, its shots' waves); its runs kept. */
   erase: (drawing: string) => fetchJson<void>(at(drawing), { method: "DELETE" }),
-  /** The made line erased (its records, its shots' waves), its drawing kept; a line without one
+  /** The modeled profile erased (its records, its shots' waves), its drawing kept; a profile without one
    * with its whole folder. Its runs kept. */
-  eraseLine: (line: string) => fetchJson<void>(lineAt(line), { method: "DELETE" }),
+  eraseProfile: (profile: string) => fetchJson<void>(profileAt(profile), { method: "DELETE" }),
   // The view `shown`'s picture of the drawing.
   preview: (drawing: string, edited: EditedDrawing, shown: Shown) =>
     fetchJson<Preview>(`${at(drawing)}/preview?shown=${shown}`, sent(edited)),
@@ -74,7 +74,7 @@ export interface Named {
 }
 
 /** The names `drawing`'s refusals' places read. */
-export const namedIn = (drawing: DrawingAndLine): Named => ({ layers: drawing.drawing.layers, shapes: drawing.drawing.shapes });
+export const namedIn = (drawing: DrawingAndProfile): Named => ({ layers: drawing.drawing.layers, shapes: drawing.drawing.shapes });
 
 /** `path` within a layer or a shape from `at` on (its fields, past its kind): a material's
  * reasons past its kind, at the field or, its own, at "material". */
@@ -160,10 +160,10 @@ export function isWithin(refusal: Refusal, place: Place): boolean {
   return place.every((part, i) => refusal.place[i] === part);
 }
 
-/** What the server refuses of a drawing and its line as it stands, each reason once at a place:
+/** What the server refuses of a drawing and its profile as it stands, each reason once at a place:
  * the preview's (the ground's own, at no place, at the drawing); the chosen shot's domain's that
  * the preview does not say (its own at SPECFEM2D's settings); the cells left with no ground
- * (`empty`, the preview's), at the drawing. Not the receivers' while the line waits for its two
+ * (`empty`, the preview's), at the drawing. Not the receivers' while the profile waits for its two
  * (`twoReceivers` false): the run bar says it needs them. */
 export function standingRefusals({
   preview,
@@ -181,17 +181,17 @@ export function standingRefusals({
   const said = new Set(previewed.map((refusal) => refusal.reason));
   return [
     ...previewed,
-    ...domain.filter((refusal) => !said.has(refusal.reason)).map(placed(["line", "specfem2d"])),
+    ...domain.filter((refusal) => !said.has(refusal.reason)).map(placed(["profile", "specfem2d"])),
     ...(empty ? [{ place: ["drawing"], reason: empty }] : []),
-  ].filter((refusal) => twoReceivers || !isWithin(refusal, ["line", "receivers"]));
+  ].filter((refusal) => twoReceivers || !isWithin(refusal, ["profile", "receivers"]));
 }
 
 /** Where the Drawing page says a refusal at `place`: the model's fields' above the tabs, the
- * others in the tab of their field (the ground's, its quality factor's too; the line's;
+ * others in the tab of their field (the ground's, its quality factor's too; the profile's;
  * SPECFEM2D's settings'). */
-export function shownIn(place: Place): "model" | "ground" | "line" | "making" {
+export function shownIn(place: Place): "model" | "ground" | "profile" | "specfem2d" {
   const [whole, part] = place;
   if (whole === "drawing") return (MODEL_FIELDS as readonly unknown[]).includes(part) ? "model" : "ground";
-  if (whole !== "line" || part === "quality_factor") return "ground";
-  return part === "specfem2d" ? "making" : "line";
+  if (whole !== "profile" || part === "quality_factor") return "ground";
+  return part === "specfem2d" ? "specfem2d" : "profile";
 }

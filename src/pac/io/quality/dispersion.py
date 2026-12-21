@@ -1,12 +1,12 @@
 """The quality of a run's dispersion images and picks, as sigpipe measured them (each unit's report,
 beside it): each window's image (sigpipe.algorithms.measures.image: the coherent band, peaks on the
-grid's edges, competing ridges; on a passive or passive-active line its stacked correlations and
+grid's edges, competing ridges; on a passive or passive-active profile its stacked correlations and
 their fk selection with it) and its picked mode 0 (sigpipe.algorithms.measures.curve), against their
 limits (a mode 0 picked by hand, as it is: the user's, not judged); each picked curve's points
 and band, and who picked each: automatically, or a person by hand in PAC; and what the window was
 made with (units.unit_settings). A run PACo checked: each curve as PACo's check of it stands
 (finishing's standing_checks: refused unless the user took it back, the user's once changed since).
-Shown along the line at each window's middle: the dispersion strip of Visualization; and the
+Shown along the profile at each window's middle: the dispersion strip of Visualization; and the
 selected window's card, what its image and curves hold, their badges and its settings."""
 
 from collections import Counter
@@ -16,14 +16,14 @@ from typing import Any, cast
 
 from paco.assistant.finishing import standing_checks
 from paco.assistant.record import AssistantRun, WindowCheck
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     IMAGE_FILE,
     load_selection,
     spectra_files,
     window_stacks,
     xmid_of,
 )
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves
+from sigpipe.applications.profile.picking import CURVES_FILE, load_curves
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, mode_name
 from sigpipe.objects.measures.report import (
     CurveReport,
@@ -72,7 +72,7 @@ from pac.models.visualization import (
     WindowReports,
 )
 
-# A mode's label the images leave open: the next best labelling of the line costs less than this
+# A mode's label the images leave open: the next best labelling of the profile costs less than this
 # more (about one point's disagreement with a neighbour).
 OPEN_MARGIN = 1.0
 # A label's margin, and one the images leave open, on their rows' hover.
@@ -342,7 +342,7 @@ def _curve_facts(curve: DispersionCurve, picked_by: Origin) -> list[Fact]:
 def _latest_labels(
     window: Path, automatic: Sequence[DispersionCurve]
 ) -> dict[str, Mapping[str, Any]]:
-    """What the window's latest labelling of the line's modes (PAC's Auto-pick) said of each of
+    """What the window's latest labelling of the profile's modes (PAC's Auto-pick) said of each of
     its `automatic` curves' modes, by the mode's name (as the labelling records it): its band, its
     margin."""
     found = [
@@ -359,7 +359,7 @@ def _latest_labels(
 
 
 def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Fact]:
-    """The line's labels of the window's automatic curves, under each mode's name: its band and
+    """The profile's labels of the window's automatic curves, under each mode's name: its band and
     margin (how much worse the next best labelling is), a label the images leave open said so. A
     band a record holds no end of is said not recorded, none made up."""
     facts: list[Fact] = []

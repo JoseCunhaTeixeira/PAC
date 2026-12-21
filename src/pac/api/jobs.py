@@ -1,5 +1,5 @@
 """The jobs PAC runs in the background, one at a time, the others queued behind it: a computing, a
-measuring, an inversion, a petrophysical inversion, a line's modeling or its check, or a shot's
+measuring, an inversion, a petrophysical inversion, a profile's modeling or its check, or a shot's
 waves, each started, followed and stopped by the pages (JobManager), the ended ones kept a
 while."""
 
@@ -10,9 +10,9 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 
-from sigpipe.applications.line.folder import XMID_MARGIN_M
-from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.folder import XMID_MARGIN_M
+from sigpipe.applications.profile.manifest import RunManifest
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.running.tasks import Stopped
 
 from pac.models.inversion import InversionRunConfig
@@ -86,7 +86,7 @@ class JobManager:
         return self._launch(self._new_job("measuring", folder), lambda: run_measuring(folder))
 
     def submit_modeling(self, drawing: str, workers: int) -> Job:
-        """Make the records of drawing `drawing` into its folder, `workers` SPECFEM2D runs at
+        """Model the records of drawing `drawing` into its folder, `workers` SPECFEM2D runs at
         once: its progress the runs done of their total; stopped, nothing kept."""
         job = self._new_job("modeling", drawing)
         stop = self._stops[job.id]
@@ -97,27 +97,27 @@ class JobManager:
     def submit_check(
         self, drawing: str, workers: int, saved: tuple[bytes, bytes], timed: bool
     ) -> Job:
-        """Check drawing `drawing`'s line on `workers` cores, as `saved` (its saved_bytes when
-        asked: run_check), its making timed where `timed`: its progress its runs meshed, then its
-        trials; its LineCheck set on it before it ends; stopped, nothing kept."""
+        """Check drawing `drawing`'s profile on `workers` cores, as `saved` (its saved_bytes when
+        asked: run_check), its modeling timed where `timed`: its progress its runs meshed, then its
+        trials; its ProfileCheck set on it before it ends; stopped, nothing kept."""
         job = self._new_job("check", drawing)
         stop = self._stops[job.id]
 
         def work() -> list[WindowError]:
-            line = run_check(drawing, workers, saved, timed, self._progress(job.id), stop)
-            self._changed(job.id, line_check=line)
+            checked = run_check(drawing, workers, saved, timed, self._progress(job.id), stop)
+            self._changed(job.id, profile_check=checked)
             return []
 
         return self._launch(job, work)
 
-    def submit_wavefield(self, line: str, shot: str) -> Job:
-        """Make the run of shot `shot` (its record's file name) of the line made in drawing `line`
-        again for its waves (a line made before PAC kept them): one SPECFEM2D run, its waves kept
-        with the line for every shot it makes; no progress told (sigpipe tells none); stopped,
-        nothing kept."""
-        job = self._new_job("wavefield", f"{line}/{shot}")
+    def submit_wavefield(self, profile: str, shot: str) -> Job:
+        """Model the run of shot `shot` (its record's file name) of the profile modeled in drawing
+        `profile` again for its waves (a profile modeled before PAC kept them): one SPECFEM2D run,
+        its waves kept with the profile for every shot it models; no progress told (sigpipe tells
+        none); stopped, nothing kept."""
+        job = self._new_job("wavefield", f"{profile}/{shot}")
         stop = self._stops[job.id]
-        return self._launch(job, lambda: run_wavefield(line, shot, stop))
+        return self._launch(job, lambda: run_wavefield(profile, shot, stop))
 
     def stop(self, job_id: str) -> Job | None:
         """Ask job `job_id` to stop: at once, what had finished kept; one queued never runs. None

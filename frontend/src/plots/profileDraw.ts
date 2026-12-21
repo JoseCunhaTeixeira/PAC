@@ -3,10 +3,10 @@ import { receiverSpacingM } from "../components/records";
 import { axisTicks } from "./useZoom";
 import type { SchemaStatus as Status } from "../schema";
 
-// What every plot of a line from above shares, so that the computing pages' geometry and
-// Visualization's line look alike: the lanes, the line's extent (a window as wide on both), the
+// What every plot of a profile from above shares, so that the computing pages' geometry and
+// Visualization's profile look alike: the lanes, the profile's extent (a window as wide on both), the
 // symbols' sizes and shapes (a star a shot, an inverted triangle a receiver), the position axis
-// under them, and for a line that is not flat, its elevation.
+// under them, and for a profile that is not flat, its elevation.
 
 export const LANE = {
   left: 84, // the lanes' labels
@@ -25,8 +25,8 @@ export const LANE_BOTTOM = LANE.windowY + LANE.windowH;
 // The least room between the position axis's name and a value after it: closer, they read as one.
 const AXIS_NAME_GAP_PX = 6;
 
-/** The line's extent along x: `xs` (its receivers, shots and windows), a margin around. */
-export function lineSpan(positionsM: readonly number[]): [number, number] {
+/** The profile's extent along x: `xs` (its receivers, shots and windows), a margin around. */
+export function profileSpan(positionsM: readonly number[]): [number, number] {
   if (positionsM.length === 0) return [0, 1];
   const minPositionM = Math.min(...positionsM);
   const maxPositionM = Math.max(...positionsM);
@@ -152,13 +152,13 @@ function tightestGap(positionsM: readonly number[]): number {
   return gapM;
 }
 
-/** A cell's length along the line, in metres: a receiver's spacing, whatever the windows' step (the
+/** A cell's length along the profile, in metres: a receiver's spacing, whatever the windows' step (the
  * tightest gap between windows at most, so that none overlap; that gap without receivers). */
 export function cellMetres(xmidsM: readonly number[], receiverPositionsM: readonly number[]): number {
   return Math.min(tightestGap(xmidsM), receiverSpacingM(receiverPositionsM) ?? Infinity);
 }
 
-/** The cells' width on screen: their length along the line, less the rails' gap, never wider than
+/** The cells' width on screen: their length along the profile, less the rails' gap, never wider than
  * `CELL.maxW`: small cells whatever the step, a larger one leaving larger gaps between them. */
 export function cellWidth(xmidsM: readonly number[], receiverPositionsM: readonly number[], spanM: number, plotW: number): number {
   const cellLengthM = cellMetres(xmidsM, receiverPositionsM);
@@ -179,7 +179,7 @@ export function roundedRect(
   ctx.roundRect(x, y, widthPx, heightPx, Math.max(0, Math.min(radiusPx, widthPx / 2, heightPx / 2)));
 }
 
-/** Symbols sized to their spacing on screen, so that a line of many keeps them apart. */
+/** Symbols sized to their spacing on screen, so that a profile of many keeps them apart. */
 export function symbolSizes(
   shotPositionsM: number[],
   receiverPositionsM: number[],
@@ -242,7 +242,7 @@ export function drawLaneLabels(ctx: CanvasRenderingContext2D, color: string, sho
  * distances with their values, the first with its unit, and "Position" left of them as the lanes'
  * labels are written; each value centred on its tick, moved only as far as keeps it clear of that
  * name and within the canvas; no baseline. */
-export function drawLineAxis(
+export function drawProfileAxis(
   ctx: CanvasRenderingContext2D,
   viewM: readonly [number, number],
   plotW: number,
@@ -289,7 +289,7 @@ export function drawLineAxis(
  * written. */
 export const ELEVATION = { gap: 14, after: LANE.axisGap, h: 80, top: 18, bottom: 18 } as const;
 
-/** The ground along the line, and the elevations its lane spans. */
+/** The ground along the profile, and the elevations its lane spans. */
 export interface Relief {
   ground: [number, number][]; // (x, z), in x order
   elevationRangeM: [number, number]; // the ground's, widened to a metre at least

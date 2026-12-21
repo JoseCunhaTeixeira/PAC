@@ -33,7 +33,7 @@ from sigpipe.pipelines.steps.records import (
 from pac.io.quality.view import number, sentences, span
 
 # Each part of a setting, by its name (the chat's and the assistant's record's, <holder>.<field>),
-# in the words of PAC's pages: a card says with them which part the line's other units spread
+# in the words of PAC's pages: a card says with them which part the profile's other units spread
 # over, and which of a setting's reasons is for which part.
 PART_WORDS: dict[str, str] = {
     "windowing.min_distance_m": "nearest shot",

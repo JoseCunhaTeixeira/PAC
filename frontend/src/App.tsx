@@ -56,8 +56,8 @@ interface NavGroup {
 
 // Each app's pages, under the switch (components/apps.ts). Processing's: the AI agent who can do
 // it all (its settings in a popup, from its page), then the workflow's order: records to images,
-// images to curves and models, what came out. Modeling's: a synthetic line drawn and made, then
-// what was made.
+// images to curves and models, what came out. Modeling's: a synthetic profile drawn and modeled,
+// then what was modeled.
 const NAV: Record<AppName, NavGroup[]> = {
   processing: [
     {

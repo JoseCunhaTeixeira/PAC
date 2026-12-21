@@ -1,5 +1,5 @@
 """Visualization's API on a synthetic run (tests/synthetic.py): what a run's files give, stage
-by stage (the run's card and its line, the shots each window stacks, records, images and picks,
+by stage (the run's card and its profile, the shots each window stacks, records, images and picks,
 seismic and petrophysical inversions), each unit by its measures against sigpipe's limits."""
 
 import ast
@@ -29,11 +29,11 @@ from paco.assistant.record import (
 )
 from paco.assistant.session import SESSIONS_FOLDER
 from paco.assistant.session import save as save_session
-from paco.assistant.session import start as start_line
+from paco.assistant.session import start as start_session
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
-from sigpipe.algorithms.grounds.sections.velocity import line_section, velocity_grid
+from sigpipe.algorithms.grounds.sections.velocity import profile_section, velocity_grid
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import range_gaps
 from sigpipe.algorithms.inversion.dispersion.seismic import transdimensional
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import chain_series, inversion_chains
@@ -41,19 +41,19 @@ from sigpipe.algorithms.measures.curve import measure_curve
 from sigpipe.algorithms.measures.image import coherent_columns, measure_image
 from sigpipe.algorithms.measures.model import measure_inversion, measure_model
 from sigpipe.algorithms.measures.pick import measure_pick
-from sigpipe.algorithms.measures.signal import line_reach, measure_signal, selection_measures
+from sigpipe.algorithms.measures.signal import measure_signal, profile_reach, selection_measures
 from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.records.spectra import stream_spectra
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     IMAGE_FILE,
     STREAM_FILE,
-    LineProduct,
+    ProfileProduct,
     Stage,
     computing,
     load_image,
 )
-from sigpipe.applications.line.inversion import (
+from sigpipe.applications.profile.inversion import (
     CHAINS_FILE,
     RESULT_FILE,
     InversionSection,
@@ -62,34 +62,39 @@ from sigpipe.applications.line.inversion import (
     inversion_section,
     load_result,
 )
-from sigpipe.applications.line.manifest import (
+from sigpipe.applications.profile.manifest import (
     MANIFEST_FILE,
     InversionOutcome,
     PetroOutcome,
     RunManifest,
 )
-from sigpipe.applications.line.petro import (
+from sigpipe.applications.profile.petro import (
     PetroComparison,
     petro_comparison,
     petro_models,
     petro_sections,
 )
-from sigpipe.applications.line.petro import comparison_grids as petro_comparison_grids
-from sigpipe.applications.line.picking import (
+from sigpipe.applications.profile.petro import comparison_grids as petro_comparison_grids
+from sigpipe.applications.profile.picking import (
     CURVES_FILE,
     PseudoSections,
     load_curves,
     pseudo_sections,
     save_curves,
 )
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
-from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
+from sigpipe.applications.profile.products import (
+    PRODUCTS,
+    load_product,
+    save_profile_products,
+    unsaved,
+)
 from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.dispersion.picking import Box
 from sigpipe.objects.grounds.petro_model import PetroGrid
-from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
+from sigpipe.objects.grounds.sections import ProfileSection, RockPhysicsGrid
 from sigpipe.objects.grounds.velocity_model import VelocityGrid
 from sigpipe.objects.inversion.chains import (
     DEPTH_SERIES_PREFIX,
@@ -154,9 +159,9 @@ from pac.io.quality.view import (
 from pac.models.inversion import InversionRunConfig
 from pac.models.jobs import WindowError
 from pac.models.petro_inversion import PetroInversionRunConfig
-from pac.models.visualization import ThinnedProfile
+from pac.models.visualization import ThinnedColumn
 from pac.runners.inversion import run_inversion, run_petro_inversion
-from pac.views import thinned_profile
+from pac.views import thinned_column
 
 from .assistant_runs import (
     CURVE_REFUSAL,
@@ -187,11 +192,11 @@ PRIOR = {
     ],
 }
 SAMPLING = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
-# What a view answers where only the run's Measure saves what it reads: a line's product not saved
-# since its windows changed, a window's chains or a record's spectra saved before they were.
+# What a view answers where only the run's Measure saves what it reads: a profile's product not
+# saved since its windows changed, a window's chains or a record's spectra saved before they were.
 NOT_SAVED = {"detail": "Not saved yet. Measure the run to save it.", "needs_measuring": True}
-# The line's views, each read from one of the line's products.
-LINE_ROUTES = (
+# The profile's views, each read from one of the profile's products.
+PROFILE_ROUTES = (
     "/dispersion/{folder}/pseudo_sections/0",
     "/inversion/{folder}/velocity_section",
     "/inversion/{folder}/velocity_section?lateral_smoothing=true",
@@ -202,11 +207,11 @@ LINE_ROUTES = (
     "/petro_inversion/{folder}/shear_velocity_section?lateral_smoothing=true",
     "/petro_inversion/{folder}/pseudo_section_comparison",
 )
-# sigpipe's measures and the line's builders: a view calling one computes what sigpipe saved.
+# sigpipe's measures and the profile's builders: a view calling one computes what sigpipe saved.
 COMPUTING = (
     measure_signal,
     selection_measures,
-    line_reach,
+    profile_reach,
     trace_snrs,
     measure_image,
     coherent_columns,
@@ -218,7 +223,7 @@ COMPUTING = (
     measure_soil,
     stream_spectra,
     pseudo_section,
-    line_section,
+    profile_section,
     velocity_grid,
     comparison_grids,
     petro_comparison_grids,
@@ -264,7 +269,7 @@ def _paco(card: dict[str, Any]) -> list[tuple[str, str, str]]:
 
 
 def _computing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    """sigpipe's measures and the line's builders made to raise wherever they are bound (a
+    """sigpipe's measures and the profile's builders made to raise wherever they are bound (a
     module importing one holds its own name for it): a view that computed fails."""
 
     def computed(*_: object, **__: object) -> NoReturn:
@@ -343,20 +348,20 @@ def test_the_runs_are_listed_by_profile(run: str) -> None:
     assert started == sorted(started, reverse=True)  # the newest first
 
 
-def test_a_run_the_ai_agents_line_dropped_is_listed_replaced(run: str) -> None:
+def test_a_run_the_ai_agent_dropped_is_listed_replaced(run: str) -> None:
     profile, _, run_id = run.partition("/")
-    line = start_line(profile, ProcessingMode.ACTIVE, PROCESSING_DIR)
-    save_session(line.replace(replaced_runs=(run_id,)), PROCESSING_DIR)
+    assistant = start_session(profile, ProcessingMode.ACTIVE, PROCESSING_DIR)
+    save_session(assistant.replace(replaced_runs=(run_id,)), PROCESSING_DIR)
     try:
         profiles = {one["profile"]: one for one in client.get("/runs").json()}
         entry = next(one for one in profiles[profile]["runs"] if one["folder"] == run)
         assert entry["replaced"] is True
     finally:
-        shutil.rmtree(PROCESSING_DIR / profile / SESSIONS_FOLDER / line.id)
+        shutil.rmtree(PROCESSING_DIR / profile / SESSIONS_FOLDER / assistant.id)
 
 
 def test_a_run_cards_windows_are_the_receivers_sigpipe_built_them_of(run: str) -> None:
-    # A window built on receivers no rule of the run's windowing gives (as a line of uneven
+    # A window built on receivers no rule of the run's windowing gives (as a profile of uneven
     # spacing, or a window of its own): drawn on its window.json's receivers, as sigpipe built it.
     folder = _copy(run, "receivers")
     path = PROCESSING_DIR / folder / "xmid_5.50" / "window.json"
@@ -413,7 +418,7 @@ def test_a_run_card_says_each_setting(run: str) -> None:
         "2 of 3",
         ["windows inverted"],
     )
-    # The line: every receiver, both shots, each window's first and last receivers.
+    # The profile: every receiver, both shots, each window's first and last receivers.
     assert card["receiver_positions_m"] == [float(x_m) for x_m in range(12)]
     assert card["source_positions_m"] == {"1.mseed": -2.0, "2.mseed": 13.0}
     assert [(one["xmid_m"], one["first_x_m"], one["last_x_m"]) for one in card["windows"]] == [
@@ -506,7 +511,7 @@ def test_a_shot_at_an_end_receiver_or_a_bounds_distance_to_rounding_is_said_as_s
 
 
 def test_a_farthest_shot_of_a_kilometre_or_more_is_a_bound_as_any_other() -> None:
-    # A long line's range as typed, 1_500 m: not "any distance" (as an older sigpipe's stand-in
+    # A long profile's range as typed, 1_500 m: not "any distance" (as an older sigpipe's stand-in
     # for none, 1_000 m, was read before the runs holding it were converted).
     windowing = Windowing(receiver_count=24, max_distance_m=1_500.0)
 
@@ -538,7 +543,7 @@ def test_an_old_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(
     sources = client.get(f"/visualization/{folder}/sources/2.5").json()
     card = client.get(f"/runs/{folder}").json()
 
-    # The window's own range, not the line's: the other shot beyond it.
+    # The window's own range, not the profile's: the other shot beyond it.
     shots = {one["name"]: one for one in sources["shots"]}
     assert shots["1.mseed"]["use"] == "used"
     assert shots["2.mseed"]["use"] == "far"
@@ -621,7 +626,7 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert job["state"] == "succeeded"
     card = client.get(f"/runs/{job['run']}").json()
     assert card["source_positions_m"] == {} and card["reach_m"] is None
-    # Its settings in a passive line's order: no shots; the filter off, as by default, not said;
+    # Its settings in a passive profile's order: no shots; the filter off, as by default, not said;
     # a window's images stacked, one a geometry of its stacked correlations.
     assert [one["key"] for one in card["settings"]] == [
         "windows",
@@ -743,10 +748,10 @@ def test_a_window_whose_only_curve_is_a_higher_modes_is_counted_not_picked(run: 
     assert "Curve: not picked" in cell["hover"] and "Picked: rayleigh_1" in cell["hover"]
 
 
-def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) -> None:
+def test_the_profile_modes_say_how_each_was_picked_and_its_labels_margin(run: str) -> None:
     folder = _copy(run, "modes")
     window = PROCESSING_DIR / folder / "xmid_2.50"
-    # PAC's Auto-pick of the line's modes: mode 0 and mode 1 saved, both marked automatic, its
+    # PAC's Auto-pick of the profile's modes: mode 0 and mode 1 saved, both marked automatic, its
     # history saying each mode's labels.
     image = load_image(window)
     (mode_0,) = load_curves(window)
@@ -785,7 +790,7 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     assert facts[("rayleigh_1", "Label")] == "open: relabel by hand"
     assert ("rayleigh_0", "Label") not in facts
 
-    # Mode 1 changed by hand: the user's, no label of the line's said for it.
+    # Mode 1 changed by hand: the user's, no label of the profile's said for it.
     mark_edited(window, wave_type="rayleigh", mode=mode_1.mode)
     facts = _facts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
     assert facts[("rayleigh_1", "Picked")] == "by hand"
@@ -800,7 +805,7 @@ def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run:
     window = PROCESSING_DIR / folder / "xmid_2.50"
     (mode_0,) = load_curves(window)
     mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode])
-    # A record of the line's labels that holds no lowest frequency (as an older PAC wrote it).
+    # A record of the profile's labels that holds no lowest frequency (as an older PAC wrote it).
     said: dict[str, Any] = {
         "labels": {
             "modes": {"rayleigh_0": {"max_frequency_hz": 50.0, "margin": 3.0}},
@@ -868,12 +873,12 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
         assert card[key] == measured[key], key
     assert card["figures"] == measured["figures"] and card["figures"]
     from_report = ("interface_fractions", "informed_depth_m")
-    assert {key: value for key, value in card["profile"].items() if key not in from_report} == {
-        key: value for key, value in measured["profile"].items() if key not in from_report
+    assert {key: value for key, value in card["column"].items() if key not in from_report} == {
+        key: value for key, value in measured["column"].items() if key not in from_report
     }
     # Not known without its report: none, not an empty list.
-    assert card["profile"]["interface_fractions"] is None
-    assert card["profile"]["informed_depth_m"] is None
+    assert card["column"]["interface_fractions"] is None
+    assert card["column"]["informed_depth_m"] is None
     assert (
         card["measures"]
         == card["convergence"]
@@ -904,20 +909,20 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     path.write_text(older, encoding="utf-8")
 
     card = client.get(f"/visualization/{folder}/inversion/5.5/card").json()
-    # The line's section made of the inversion as it was: not saved until the line is saved
+    # The profile's section made of the inversion as it was: not saved until the profile is saved
     # again of the older one (as a pick or the Measure job save it).
     assert client.get(f"/inversion/{folder}/velocity_section").json() == NOT_SAVED
-    save_line(PROCESSING_DIR / folder)
+    save_profile_products(PROCESSING_DIR / folder)
     section = client.get(f"/inversion/{folder}/velocity_section").json()
 
     # Visualization only reads: none of them shown, none made.
-    profile = card["profile"]
-    assert profile["interface_fractions"] == []
+    column = card["column"]
+    assert column["interface_fractions"] == []
     (curve,) = card["curves"]
     assert curve["spread_frequencies_hz"] == curve["spread_low_velocities_m_per_s"] == []
     # The depth informed is the one it measured, as in the run's own card and section.
     current = client.get(f"/visualization/{run}/inversion/5.5/card").json()
-    assert profile["informed_depth_m"] == current["profile"]["informed_depth_m"]
+    assert column["informed_depth_m"] == current["column"]["informed_depth_m"]
     informed = [one for one in card["measures"] if one["name"] == "informed_depth_m"]
     assert informed == [one for one in current["measures"] if one["name"] == "informed_depth_m"]
     assert informed
@@ -934,7 +939,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
 def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> None:
     names = client.get(f"/visualization/{run}/figures").json()
 
-    # The jobs' sections, each smoothed along the line too, then their pseudo-section
+    # The jobs' sections, each smoothed along the profile too, then their pseudo-section
     # comparisons, each by wavelength too.
     assert {
         "SeismicInversion_VelocitySection_0000.png",
@@ -943,8 +948,8 @@ def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> 
         "SeismicInversion_PseudoSectionComparison_0000_rayleigh_0_wavelength.png",
         "PetroInversion_Section_0000.png",
         "PetroInversion_Section_0000_lateralsmooth.png",
-        # The line at a glance.
-        "SeismicInversion_LineSummary_0000.png",
+        # The profile at a glance.
+        "SeismicInversion_ProfileSummary_0000.png",
     } <= set(names)
     sections = names.index("SeismicInversion_VelocitySection_0000.png")
     assert sections < names.index("SeismicInversion_PseudoSectionComparison_0000_rayleigh_0.png")
@@ -1074,19 +1079,19 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     # The acceptance among the measures, the chains' median: reported, the layers given.
     acceptance = [one for one in card["measures"] if one["name"] == "acceptance"]
     assert [(one["threshold"], one["unit"]) for one in acceptance] == [(None, "")]
-    profile = card["profile"]
+    column = card["column"]
     # The ensemble by default: each depth's median of the kept models; its fit named.
-    assert profile["model"] == "ensemble" and profile["top_depths_m"][0] == 0
+    assert column["model"] == "ensemble" and column["top_depths_m"][0] == 0
     assert any(one["of"] == "fit" for one in card["measures"])
-    assert len(profile["top_depths_m"]) == len(profile["shear_velocities_m_per_s"]) <= 401
+    assert len(column["top_depths_m"]) == len(column["shear_velocities_m_per_s"]) <= 401
     # The kept models' 10th and 90th percentiles at each depth (sigpipe's band, every 5 cm), as
     # the curve's band.
-    depths_m = profile["spread_depths_m"]
-    low_shear_velocities_m_per_s = profile["spread_low_shear_velocities_m_per_s"]
-    high_shear_velocities_m_per_s = profile["spread_high_shear_velocities_m_per_s"]
+    depths_m = column["spread_depths_m"]
+    low_shear_velocities_m_per_s = column["spread_low_shear_velocities_m_per_s"]
+    high_shear_velocities_m_per_s = column["spread_high_shear_velocities_m_per_s"]
     assert 0 < len(depths_m) == len(low_shear_velocities_m_per_s) <= 400
     assert len(high_shear_velocities_m_per_s) == len(depths_m)
-    assert depths_m[0] == 0.025 and depths_m[-1] < profile["max_depth_m"]
+    assert depths_m[0] == 0.025 and depths_m[-1] < column["max_depth_m"]
     assert all(
         low_m_per_s <= high_m_per_s
         for low_m_per_s, high_m_per_s in zip(
@@ -1094,12 +1099,12 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
         )
     )
     # Their relative uncertainty U at the same depths.
-    assert len(profile["relative_uncertainties"]) == len(depths_m)
-    assert all(one >= 0 for one in profile["relative_uncertainties"])
+    assert len(column["relative_uncertainties"]) == len(depths_m)
+    assert all(one >= 0 for one in column["relative_uncertainties"])
     # Where they place interfaces, the fraction of them per 0.5 m from the surface down.
-    assert profile["interface_depth_step_m"] == 0.5 and profile["interface_fractions"]
-    assert all(0 <= one <= 1 for one in profile["interface_fractions"])
-    assert profile["max_half_space_depth_m"] == 5.0 and profile["max_depth_m"] > 0
+    assert column["interface_depth_step_m"] == 0.5 and column["interface_fractions"]
+    assert all(0 <= one <= 1 for one in column["interface_fractions"])
+    assert column["max_half_space_depth_m"] == 5.0 and column["max_depth_m"] > 0
     (curve,) = card["curves"]
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
     assert len(curve["observed_frequencies_hz"]) == len(curve["observed_velocities_m_per_s"]) > 0
@@ -1129,7 +1134,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert vs1["step"] > 0 and vs1["step_relative"] is False  # m/s, as the layer's own
     assert list(card["figures"]) == ["marginals", "density_curves", "dispersion_image", "chains"]
     best = client.get(f"/visualization/{run}/inversion/2.5/card?model=best").json()
-    assert best["profile"]["model"] == "best"
+    assert best["column"]["model"] == "best"
     assert client.get(f"/visualization/{run}/inversion/2.5/card?model=nope").status_code == 422
     unmodeled = client.get(f"/visualization/{run}/inversion/8.5/card").json()
     assert unmodeled["inverted"] is False
@@ -1160,7 +1165,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert other.status_code == 404
 
 
-# The grounds as sigpipe names them: the sections' and the profile's answers; a window's model
+# The grounds as sigpipe names them: the sections' and the column's answers; a window's model
 # from an earlier PAC named, not a server error.
 
 
@@ -1255,9 +1260,9 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
 ) -> None:
     answer = client.get(f"/inversion/{run}/velocity_section").json()
 
-    # sigpipe's LineSection, but for what the page does not draw: each window's spread of
+    # sigpipe's ProfileSection, but for what the page does not draw: each window's spread of
     # velocities (thousands of depths a window) and the grid of their stds.
-    LineSection.model_validate(answer)
+    ProfileSection.model_validate(answer)
     assert set(answer) == {
         "grid",
         "windows",
@@ -1313,10 +1318,10 @@ def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
     assert client.get(f"/petro_inversion/vs_section/{run}").status_code == 404
 
 
-def test_the_profile_names_its_shear_velocities(run: str) -> None:
-    profile = client.get(f"/visualization/{run}/inversion/2.5/card").json()["profile"]
+def test_the_column_names_its_shear_velocities(run: str) -> None:
+    column = client.get(f"/visualization/{run}/inversion/2.5/card").json()["column"]
 
-    assert set(profile) == {
+    assert set(column) == {
         "model",
         "top_depths_m",
         "shear_velocities_m_per_s",
@@ -1332,16 +1337,16 @@ def test_the_profile_names_its_shear_velocities(run: str) -> None:
     }
 
 
-def test_the_profile_is_sigpipes_thinned_profile(run: str) -> None:
-    profile = client.get(f"/visualization/{run}/inversion/2.5/card").json()["profile"]
+def test_the_column_is_sigpipes_thinned_column(run: str) -> None:
+    column = client.get(f"/visualization/{run}/inversion/2.5/card").json()["column"]
     result = load_result(PROCESSING_DIR / run / "xmid_2.50")
     assert result is not None
 
-    thinned = thinned_profile(result.models["ensemble"], result.shear_velocity_spread)
+    thinned = thinned_column(result.models["ensemble"], result.shear_velocity_spread)
 
     # The layers and the kept models' spread, thinned as sigpipe thins them, as sigpipe's object.
-    answered = ThinnedProfile.model_validate(
-        {name: profile[name] for name in ThinnedProfile.model_fields}
+    answered = ThinnedColumn.model_validate(
+        {name: column[name] for name in ThinnedColumn.model_fields}
     )
     assert answered == thinned and answered.top_depths_m[0] == 0
 
@@ -1407,7 +1412,7 @@ def test_a_run_whose_manifest_is_from_before_is_listed_and_said_to_be_converted(
 
 
 def _computed_so_far(run: str, run_id: str, finished: int) -> tuple[str, RunManifest]:
-    """A copy of run `run`, run `run_id` of its profile, as sigpipe's line runner leaves it while
+    """A copy of run `run`, run `run_id` of its profile, as sigpipe's profile runner leaves it while
     it computes it, its first `finished` windows done (tests/growing.py): its folder, and `run`'s
     manifest, whose windows finish_window finishes."""
     folder = f"shots/{run_id}"
@@ -1418,10 +1423,10 @@ def _computed_so_far(run: str, run_id: str, finished: int) -> tuple[str, RunMani
 def test_a_run_being_computed_is_listed_its_finished_windows_read_a_pick_measure_or_inversion_waits(
     run: str, written: str | None
 ) -> None:
-    # A copy of the run as sigpipe's line runner holds it while it computes it (its lock held,
+    # A copy of the run as sigpipe's profile runner holds it while it computes it (its lock held,
     # naming the runner): as it starts, no run.json yet; its first window finished, its run.json
-    # growing with it, its end None; or one saying it completed (PACo's run_line writes it so
-    # before its picks and the line's products, the lock still held). Being computed whatever its
+    # growing with it, its end None; or one saying it completed (PACo's run_profile writes it so
+    # before its picks and the profile's products, the lock still held). Being computed whatever its
     # run.json says.
     run_id = {None: "20200101-000000-c0d0", "growing": "20200101-000000-c0d1"}.get(
         written, "20200101-000000-c0de"
@@ -1508,7 +1513,7 @@ def test_a_window_finishing_while_its_run_is_computed_is_read_once_it_finished(r
 def test_a_run_whose_process_was_killed_is_listed_ended_without_a_word_its_windows_open(
     run: str,
 ) -> None:
-    # A copy of the run as its line runner leaves it when its process is killed after its first
+    # A copy of the run as its profile runner leaves it when its process is killed after its first
     # window: run.json listing that window, its end None, no runner holding its lock; the others'
     # outputs staged, never committed.
     folder, _ = _computed_so_far(run, "20200101-000000-dead", 1)
@@ -1593,11 +1598,11 @@ def test_a_folder_of_the_older_layout_is_listed_to_be_converted_and_read_by_noth
 def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
     folder = _result_before(run, "pick-before")
 
-    # A pick elsewhere on the line: the line saved again reads every window's inversion.
+    # A pick elsewhere on the profile: the profile saved again reads every window's inversion.
     answer = client.post(f"/dispersion/{folder}/windows/8.5/picks/box", json=BOX)
 
     assert answer.status_code == 409 and EARLIER in answer.json()["detail"]
-    # The pick saved and recorded, the line not.
+    # The pick saved and recorded, the profile not.
     picked = load_curves(PROCESSING_DIR / folder / "xmid_8.50")
     assert [curve.mode for curve in picked] == [0]
     assert [change.how for change in read_changes(PROCESSING_DIR / folder / "xmid_8.50")] == ["box"]
@@ -1654,7 +1659,9 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
 def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     folder = _copy(run, "soil-no-report")
     (PROCESSING_DIR / folder / "xmid_2.50" / "PetroInversion_Report_0000.json").unlink()
-    save_line(PROCESSING_DIR / folder)  # as upgrade_runs.py saves an older run's line
+    save_profile_products(
+        PROCESSING_DIR / folder
+    )  # as upgrade_runs.py saves an older run's profile
 
     overview = client.get(f"/visualization/{folder}/petro/overview").json()
     card = client.get(f"/visualization/{folder}/petro/2.5/card").json()
@@ -1732,7 +1739,7 @@ def test_an_unknown_folder_is_not_found() -> None:
         "/visualization/nope/inversion/2.5/chains",
         "/visualization/nope/petro/overview",
         "/visualization/nope/petro/2.5/card",
-        *(route.format(folder="nope") for route in LINE_ROUTES),
+        *(route.format(folder="nope") for route in PROFILE_ROUTES),
     ):
         assert client.get(path).status_code == 404, path
     # A path out of the processing folder: no run's spelling, refused as a body's is.
@@ -1787,11 +1794,12 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     muting = Mute(min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0)
     filtering = FilterIIR(min_frequency_hz=5.0, max_frequency_hz=50.0)
     sent = processing("active", Shift(), muting, filtering, receiver_count=6, receiver_step=3)
-    filtered = manifest.replace(processing=LineProcessing.model_validate(sent))
+    filtered = manifest.replace(processing=ProfileProcessing.model_validate(sent))
 
     card = {one.key: one for one in processing_settings(filtered)}
 
-    # The active line's order: the mute, then the filter, then the dispersion image and its stack.
+    # The active profile's order: the mute, then the filter, then the dispersion image and its
+    # stack.
     assert list(card) == [
         "windows",
         "records",
@@ -1825,7 +1833,7 @@ def test_a_runs_silex_model_says_the_curves_it_leaves_out(run: str) -> None:
 def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> None:
     # The workflow's run: its first record shifted and muted by steps of its own.
     manifest = run_manifest(run)
-    sent = LineProcessing.model_validate(processing("active"))
+    sent = ProfileProcessing.model_validate(processing("active"))
     detrends, saving = sent.records.steps[:2], sent.records.steps[2:]
     muting = Mute(min_velocity_m_per_s=100.0)
     own = sent.records.replace(steps=(Shift(trigger_time_s=0.02), *detrends, muting, *saving))
@@ -1844,7 +1852,7 @@ def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> N
 def test_a_windows_own_band_is_said_window_by_window(run: str) -> None:
     # An old workflow's run: its first window imaged in a band of its own.
     manifest = run_manifest(run)
-    sent = LineProcessing.model_validate(processing("active"))
+    sent = ProfileProcessing.model_validate(processing("active"))
     imaging = sent.windows.first(DispersionPhaseShift)
     assert imaging is not None
     banded = imaging.replace(min_frequency_hz=8.0, max_frequency_hz=40.0)
@@ -1860,7 +1868,7 @@ def test_a_windows_own_band_is_said_window_by_window(run: str) -> None:
     card = {one.key: one for one in processing_settings(ran)}
 
     assert card["band"].value == "window by window"
-    # The line's velocity grid, every window's, on a line of its own.
+    # The profile's velocity grid, every window's, on a line of its own.
     assert card["band"].details == (f"1 of {len(folders)} windows with its own", f"1{DASH}1000 m/s")
 
 
@@ -2000,7 +2008,7 @@ def checked(run: str) -> str:
 
 
 def _cells(folder: str, stage: str) -> dict[float, dict[str, Any]]:
-    """Run `folder`'s cells of `stage` along the line, by their middle."""
+    """Run `folder`'s cells of `stage` along the profile, by their middle."""
     overview = client.get(f"/visualization/{folder}/{stage}/overview").json()
     return {one["x_m"]: one for one in overview["cells"]}
 
@@ -2069,7 +2077,7 @@ def test_a_refused_model_says_refused_and_left_out_of_the_section(checked: str) 
     cell = _cells(checked, "inversion")[2.5]
     card = client.get(f"/visualization/{checked}/inversion/2.5/card").json()
 
-    # Refused by PACo's check, its file as PACo saved it: why, and out of the line's section.
+    # Refused by PACo's check, its file as PACo saved it: why, and out of the profile's section.
     why = f"{MODEL_REFUSAL} Left out of the profile's section."
     assert (card["status"], card["why"]) == ("refused", why)
     assert cell["status"] == "refused" and why in cell["hover"]
@@ -2223,25 +2231,25 @@ def test_an_old_workflow_runs_window_says_its_own_shots_and_band(workflow: str) 
     other = _settings(client.get(f"/visualization/{workflow}/dispersion/5.5/card").json())
 
     assert list(card) == ["reach", "frequencies", "velocities"]
-    # Its own shot range; the other windows', the line's.
+    # Its own shot range; the other windows', the profile's.
     assert (card["reach"]["value"], card["reach"]["details"]) == (
         f"1{DASH}12 m",
         ["from its center", "other windows: any distance"],
     )
-    # Its own band; the others' as the line's.
+    # Its own band; the others' as the profile's.
     frequencies = card["frequencies"]
     assert (frequencies["label"], frequencies["value"]) == ("Frequencies", f"5{DASH}60 Hz")
     assert frequencies["details"] == [
         "other windows: lowest frequency 0 Hz, highest frequency 100 Hz"
     ]
-    # The line's velocity grid, at every window.
+    # The profile's velocity grid, at every window.
     for velocities in (card["velocities"], other["velocities"]):
         assert (velocities["label"], velocities["value"], velocities["details"]) == (
             "Phase velocities",
             f"1{DASH}1000 m/s",
             [],
         )
-    # A window with no range of its own: the line's, the other windows' spread beside.
+    # A window with no range of its own: the profile's, the other windows' spread beside.
     assert other["reach"]["details"] == [
         "from its center",
         f"other windows: nearest shot 0{DASH}1 m, farthest shot 12 m",
@@ -2251,7 +2259,7 @@ def test_an_old_workflow_runs_window_says_its_own_shots_and_band(workflow: str) 
 def test_an_old_workflow_runs_card_says_its_units_own_settings(workflow: str) -> None:
     settings = _settings(client.get(f"/runs/{workflow}").json())
 
-    # Its band window by window, the line's velocity grid on a line of its own.
+    # Its band window by window, the profile's velocity grid on a line of its own.
     assert (settings["band"]["value"], settings["band"]["details"]) == (
         "window by window",
         ["1 of 3 windows with its own", f"1{DASH}1000 m/s"],
@@ -2322,7 +2330,7 @@ def test_an_old_workflow_runs_passive_window_says_its_own_selection() -> None:
     card = _settings(client.get(f"/visualization/{folder}/dispersion/{first.xmid_m}/card").json())
     shot = client.get(f"/visualization/{folder}/records/1.mseed/card").json()
 
-    # No shots, no shot range; its segments the line's, its selection its own.
+    # No shots, no shot range; its segments the profile's, its selection its own.
     assert list(card) == ["slicing", "selection", "frequencies", "velocities"]
     assert (card["slicing"]["value"], card["slicing"]["details"]) == ("1 s", ["every 1 s"])
     assert (card["selection"]["value"], card["selection"]["details"]) == (
@@ -2335,7 +2343,7 @@ def test_an_old_workflow_runs_passive_window_says_its_own_selection() -> None:
 
 def test_a_stage_switched_off_is_said_off_as_the_page_says_it(run: str) -> None:
     manifest = run_manifest(run)
-    sent = LineProcessing.model_validate(processing("passive"))
+    sent = ProfileProcessing.model_validate(processing("passive"))
     unwhitened = manifest.replace(
         processing=sent.replace(windows=sent.windows.without(WhitenOnebit))
     )
@@ -2346,9 +2354,9 @@ def test_a_stage_switched_off_is_said_off_as_the_page_says_it(run: str) -> None:
     assert "filtering" not in card  # off in the preset and the run
 
 
-def test_a_windows_band_a_floats_noise_off_the_lines_is_the_lines(run: str) -> None:
+def test_a_windows_band_a_floats_noise_off_the_profiles_is_the_profiles(run: str) -> None:
     manifest = run_manifest(run)
-    sent = LineProcessing.model_validate(processing("active"))
+    sent = ProfileProcessing.model_validate(processing("active"))
     imaging = sent.windows.first(DispersionPhaseShift)
     assert imaging is not None
     first = manifest.windows[0].folder
@@ -2363,14 +2371,14 @@ def test_a_windows_band_a_floats_noise_off_the_lines_is_the_lines(run: str) -> N
         card = {one.key: one for one in processing_settings(ran)}
         return card["band"].value
 
-    # Its top a float's rounding off the line's (as 0.1 + 0.2 is off 0.3): the line's; a margin
-    # and more off it: its own.
+    # Its top a float's rounding off the profile's (as 0.1 + 0.2 is off 0.3): the profile's; a
+    # margin and more off it: its own.
     assert band(imaging.max_frequency_hz * (0.1 + 0.2) / 0.3) != "window by window"
     assert band(imaging.max_frequency_hz * (1 + 2 * SETTING_MARGIN_FRACTION)) == "window by window"
 
 
 def test_each_step_is_said_from_its_values() -> None:
-    active = LineProcessing.model_validate(
+    active = ProfileProcessing.model_validate(
         processing(
             "active",
             Shift(),
@@ -2391,7 +2399,7 @@ def test_each_step_is_said_from_its_values() -> None:
             },
         )
     )
-    passive = LineProcessing.model_validate(
+    passive = ProfileProcessing.model_validate(
         processing(
             "passive",
             windows={
@@ -2428,7 +2436,7 @@ def test_each_step_is_said_from_its_values() -> None:
 
 
 def test_every_stacking_is_said_by_its_name_and_the_values_it_ran_with() -> None:
-    # PACo stacks a line's images by ridge entropy too: the card names it, never "none". Two runs
+    # PACo stacks a profile's images by ridge entropy too: the card names it, never "none". Two runs
     # differing by a stack's value alone read apart, in the pages' words (Root n, Power's nu).
     said = {
         step.step: step_words(stage, (Pipeline(steps=(step,)),))
@@ -2491,7 +2499,7 @@ def test_every_view_reads_what_was_saved_and_computes_nothing(
         f"/visualization/{run}/inversion/2.5/chains",
         f"/visualization/{run}/petro/overview",
         f"/visualization/{run}/petro/2.5/card",
-        *(route.format(folder=run) for route in LINE_ROUTES),
+        *(route.format(folder=run) for route in PROFILE_ROUTES),
         f"/dispersion/{run}/modes",
         f"/dispersion/{run}/picked",
     ):
@@ -2526,7 +2534,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
         assert card["no_report"] is True, stage
     assert cards["records"]["windows"] == ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
     assert _facts(cards["dispersion"])[("rayleigh_0", "Picked")] == "by hand"
-    assert cards["inversion"]["profile"] and cards["inversion"]["curves"]
+    assert cards["inversion"]["column"] and cards["inversion"]["curves"]
     assert cards["petro"]["column"] and cards["petro"]["curves"]
 
     measuring = client.post("/jobs/measuring", json={"folder": folder}).json()
@@ -2549,10 +2557,10 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
         assert card["no_report"] is False and card["measures"], stage
 
 
-def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:
+def test_the_runs_jobs_leave_its_profile_saved(run: str) -> None:
     run_folder = PROCESSING_DIR / run
 
-    # Each of the line's products saved, made of its windows as they are.
+    # Each of the profile's products saved, made of its windows as they are.
     assert unsaved(run_folder) == ()
     assert all((run_folder / kind.FILE).exists() for kind in PRODUCTS)
     comparison = load_product(run_folder, PetroComparison)
@@ -2571,7 +2579,7 @@ def test_a_run_inverted_with_an_imported_model_names_it_and_is_measured_with_it(
 
     job = _wait(client.post("/jobs/petro_inversion", json=config).json())
 
-    # The line saved with the imported model's card, its name on the page.
+    # The profile saved with the imported model's card, its name on the page.
     assert job["state"] == "succeeded" and job["errors"] == []
     comparison = load_product(PROCESSING_DIR / folder, PetroComparison)
     assert comparison is not None and comparison.card is not None
@@ -2591,7 +2599,7 @@ def test_a_run_inverted_with_an_imported_model_names_it_and_is_measured_with_it(
 
 
 @pytest.mark.parametrize("petro", [False, True], ids=["seismic", "petrophysical"])
-def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
+def test_a_stopped_job_leaves_the_profile_made_of_the_window_that_finished(
     run: str, petro: bool
 ) -> None:
     folder = _copy(run, f"stopped-{petro}")
@@ -2622,14 +2630,14 @@ def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
             }
             run_inversion(InversionRunConfig.model_validate(config), on_progress, stop)
 
-    # The window that finished kept, as sigpipe says it; the line made of the windows as the job
+    # The window that finished kept, as sigpipe says it; the profile made of the windows as the job
     # left them.
     finished = cast(tuple[InversionOutcome | PetroOutcome, ...], raised.value.kept)
     assert [one.error_type for one in finished] == [None]
     assert unsaved(PROCESSING_DIR / folder) == ()
 
 
-def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:
+def test_a_pick_saves_the_profile_before_its_answer(run: str) -> None:
     folder = _copy(run, "picked")
     run_folder = PROCESSING_DIR / folder
 
@@ -2655,7 +2663,7 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
         drawing.set()
         release.wait(10)
 
-    monkeypatch.setattr(history, "save_line_figures", draw)
+    monkeypatch.setattr(history, "save_profile_figures", draw)
 
     # A pick answered on a daemon thread, as the test client's workers are.
     worker = threading.Thread(target=pick_box, args=(folder, 8.5, Box(**BOX)), daemon=True)
@@ -2669,27 +2677,27 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
     assert figures and not any(one.daemon for one in figures)
 
 
-def test_quick_picks_wait_for_one_redraw_of_the_line(
+def test_quick_picks_wait_for_one_redraw_of_the_profile(
     run: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_folder = PROCESSING_DIR / _copy(run, "redraws")
     drawing = threading.Event()
     release = threading.Event()
-    drawn: list[tuple[type[LineProduct], ...]] = []
+    drawn: list[tuple[type[ProfileProduct], ...]] = []
 
-    def draw(_: Path, kinds: tuple[type[LineProduct], ...]) -> None:
+    def draw(_: Path, kinds: tuple[type[ProfileProduct], ...]) -> None:
         drawn.append(kinds)
         drawing.set()
         release.wait(10)
 
-    monkeypatch.setattr(history, "save_line", lambda *_: (PseudoSections,))  # pyright: ignore[reportUnknownLambdaType]
-    monkeypatch.setattr(history, "save_line_figures", draw)
+    monkeypatch.setattr(history, "save_profile_products", lambda *_: (PseudoSections,))  # pyright: ignore[reportUnknownLambdaType]
+    monkeypatch.setattr(history, "save_profile_figures", draw)
 
-    history.line_changed(run_folder)
+    history.profile_changed(run_folder)
     assert drawing.wait(10)
     # Four picks while the first's figures are drawn: one redraw waits for them all.
     for _ in range(4):
-        history.line_changed(run_folder)
+        history.profile_changed(run_folder)
     release.set()
     for figures in [one for one in threading.enumerate() if one.name.startswith("profile figures")]:
         figures.join(10)
@@ -2697,7 +2705,7 @@ def test_quick_picks_wait_for_one_redraw_of_the_line(
     assert drawn == [(PseudoSections,), (PseudoSections,)]
 
 
-def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
+def test_two_picks_at_once_leave_the_profile_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
     box = Box(**BOX).replace(min_frequency_hz=12)
 
@@ -2710,11 +2718,11 @@ def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     assert unsaved(PROCESSING_DIR / folder) == ()
 
 
-def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> None:
+def test_a_run_saved_before_its_profile_says_so_until_it_is_measured(run: str) -> None:
     folder = _copy(run, "unsaved")
     run_folder = PROCESSING_DIR / folder
     read = [
-        *(route.format(folder=folder) for route in LINE_ROUTES),
+        *(route.format(folder=folder) for route in PROFILE_ROUTES),
         f"/visualization/{folder}/inversion/2.5/chains",
         f"/visualization/{folder}/petro/overview",
         f"/visualization/{folder}/petro/2.5/card",
@@ -2724,9 +2732,9 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
         (run_folder / kind.FILE).unlink()
     (run_folder / "xmid_2.50" / CHAINS_FILE).unlink()
 
-    # Each line view and the chains say what only the run's Measure saves, and the run's card
+    # Each profile view and the chains say what only the run's Measure saves, and the run's card
     # what it lacks.
-    for path in (route.format(folder=folder) for route in LINE_ROUTES):
+    for path in (route.format(folder=folder) for route in PROFILE_ROUTES):
         answer = client.get(path)
         assert (answer.status_code, answer.json()) == (404, NOT_SAVED), path
     chains = client.get(f"/visualization/{folder}/inversion/2.5/chains")
@@ -2750,10 +2758,10 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
         assert client.get(path).json() == before[path], path
 
 
-def test_a_line_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
+def test_a_profile_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
     folder = _copy(run, "one-left")
 
-    # Mode 0 picked again in 5.5: its inversion and soil column set aside, the line saved again.
+    # Mode 0 picked again in 5.5: its inversion and soil column set aside, the profile saved again.
     assert client.post(f"/dispersion/{folder}/windows/5.5/picks/box", json=BOX).status_code == 200
 
     for path, sentence in (
@@ -2793,7 +2801,9 @@ def test_a_paco_run_says_so_with_its_history(run: str) -> None:
             by="user",
             question=question,
         ),
-        Event(at=at + timedelta(minutes=2), kind="line", said="The line computed.", by="paco"),
+        Event(
+            at=at + timedelta(minutes=2), kind="profile", said="The profile computed.", by="paco"
+        ),
     )
     write_assistant_record(record.replace(history=history), PROCESSING_DIR / folder)
 
@@ -2808,7 +2818,7 @@ def test_a_paco_run_says_so_with_its_history(run: str) -> None:
     ] == [
         (at, "Records", "paco", "The cleaning leaves nothing out.", None),
         (at + timedelta(minutes=1), "Window length", "user", "24 receivers", question),
-        (at + timedelta(minutes=2), "Profile", "paco", "The line computed.", None),
+        (at + timedelta(minutes=2), "Profile", "paco", "The profile computed.", None),
     ]
 
 
@@ -2860,12 +2870,12 @@ def test_a_hand_pick_after_paco_joins_the_history(run: str) -> None:
 
 
 def test_a_hand_pick_in_the_session_joins_its_history_in_time(run: str) -> None:
-    # A copy of the run PACo checked: its line computed, a curve then picked by hand in the picks'
-    # popup, then PACo's inversion.
+    # A copy of the run PACo checked: its profile computed, a curve then picked by hand in the
+    # picks' popup, then PACo's inversion.
     folder = f"{run}-picked-in-session"
     record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
     at = datetime.now(UTC)
-    computed = Event(at=at, kind="line", said="The line computed.", by="paco")
+    computed = Event(at=at, kind="profile", said="The profile computed.", by="paco")
     inverted = Event(
         at=at + timedelta(minutes=2), kind="inversion", said="Inverted 2 windows.", by="paco"
     )
@@ -2879,16 +2889,16 @@ def test_a_hand_pick_in_the_session_joins_its_history_in_time(run: str) -> None:
 
     # The pick where it was made, between PACo's words; the run copied's own changes not.
     assert [(one["where"], one["who"], one["said"]) for one in card["history"]] == [
-        ("Profile", "paco", "The line computed."),
+        ("Profile", "paco", "The profile computed."),
         ("xmid 8.5 m", "user", "rayleigh_0 picked by hand"),
         ("Inversion", "paco", "Inverted 2 windows."),
     ]
 
 
-def test_a_pac_runs_history_is_its_line_then_your_changes(run: str) -> None:
+def test_a_pac_runs_history_is_its_profile_then_your_changes(run: str) -> None:
     card = client.get(f"/runs/{run}").json()
 
-    # Made on PAC's pages, by the user: its line computed, then each change made of it, in time,
+    # Made on PAC's pages, by the user: its profile computed, then each change made of it, in time,
     # the same change made to several windows in a row one line, where they are.
     assert card["made_by"] == "user" and "reasons" not in card
     assert [(one["where"], one["who"], one["said"]) for one in card["history"]] == [
@@ -2916,7 +2926,7 @@ def test_a_runs_maker_is_what_its_versions_name(run: str) -> None:
 
         card = client.get(f"/runs/{folder}").json()
 
-        # PACo's, however its name was written; or no one known: no maker, its line computed by
+        # PACo's, however its name was written; or no one known: no maker, its profile computed by
         # no one said.
         assert card["made_by"] == made_by, suffix
         assert (card["history"][0]["where"], card["history"][0]["who"]) == ("Profile", made_by)
@@ -2956,11 +2966,11 @@ def test_a_change_repeated_on_its_windows_is_one_line_with_its_count(run: str) -
 
 def test_a_curve_deleted_is_picked_again_where_nothing_came_between(run: str) -> None:
     # A copy of the run PACo computed; on PAC's pages the curve at 2.5 m deleted, PACo inverting
-    # the line meanwhile, then the curve picked again by hand.
+    # the profile meanwhile, then the curve picked again by hand.
     folder = f"{run}-deleted-then-picked"
     record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
     at = datetime.now(UTC)
-    computed = Event(at=at, kind="line", said="The line computed.", by="paco")
+    computed = Event(at=at, kind="profile", said="The profile computed.", by="paco")
     inverted = Event(at=at + timedelta(minutes=2), kind="inversion", said="Inverted.", by="paco")
     write_assistant_record(record.replace(history=(computed, inverted)), PROCESSING_DIR / folder)
     changes: list[tuple[int, Method]] = [(1, "delete"), (3, "lasso")]
@@ -2972,7 +2982,7 @@ def test_a_curve_deleted_is_picked_again_where_nothing_came_between(run: str) ->
 
     # Each change at its time, the inversion between: never read as if it inverted the new curve.
     assert [(one["where"], one["said"]) for one in card["history"]] == [
-        ("Profile", "The line computed."),
+        ("Profile", "The profile computed."),
         ("xmid 2.5 m", "rayleigh_0 deleted"),
         ("Inversion", "Inverted."),
         ("xmid 2.5 m", "rayleigh_0 picked by hand"),
@@ -3001,7 +3011,7 @@ def test_a_change_made_again_to_a_window_is_a_line_of_its_own(run: str) -> None:
     ]
 
 
-def test_a_drawing_begun_over_a_runs_section_lies_over_it_with_its_profiles_line(
+def test_a_drawing_begun_over_a_runs_section_lies_over_it_placed_as_its_profile(
     run: str, modeling_folder: Path
 ) -> None:
     records = client.get("/profiles/shots").json()["records"]
@@ -3012,7 +3022,7 @@ def test_a_drawing_begun_over_a_runs_section_lies_over_it_with_its_profiles_line
         assert answer.status_code == 201, answer.text
         made = answer.json()
         assert made["drawing"]["background"] == {"kind": "grid", "path": SECTION_GRID_FILE}
-        assert made["drawing"]["surface"] is None  # the line is level
+        assert made["drawing"]["surface"] is None  # the profile is level
         grid = VelocityGrid.load(modeling_folder / name / SECTION_GRID_FILE)
         # Visualization's section, Vs for Vs, its highest ground the drawing's top; Vp 1.77 times
         # Vs (the inversion's ratio); 1 900 kg/m³ wherever a Vs is.
@@ -3037,13 +3047,13 @@ def test_a_drawing_begun_over_a_runs_section_lies_over_it_with_its_profiles_line
             rtol=1e-5,
         )
         assert (grid.densities_kg_per_m3[held] == np.float32(1_900)).all()
-        # The shots profile's line: its 12 receivers, its shots at -2 and 13 m, its records'
+        # Placed as the shots profile: its 12 receivers, its shots at -2 and 13 m, its records'
         # length and sampling.
-        line = made["line"]
-        assert line["receivers"]["positions_m"] == [float(x) for x in range(12)]
-        assert line["shots"]["positions_m"] == [-2.0, 13.0]
-        assert line["record"]["duration_s"] == max(record["duration_s"] for record in records)
-        assert line["record"]["sampling_frequency_hz"] == records[0]["sampling_frequency_hz"]
+        profile = made["profile"]
+        assert profile["receivers"]["positions_m"] == [float(x) for x in range(12)]
+        assert profile["shots"]["positions_m"] == [-2.0, 13.0]
+        assert profile["record"]["duration_s"] == max(record["duration_s"] for record in records)
+        assert profile["record"]["sampling_frequency_hz"] == records[0]["sampling_frequency_hz"]
         # Opened as any drawing.
         assert client.get(f"/modeling/drawings/{name}").status_code == 200
 

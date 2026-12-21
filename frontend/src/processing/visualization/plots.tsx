@@ -12,7 +12,7 @@ import { capitalized } from "../../kit/tips";
 import { vizPalette } from "../../plots/palette";
 import type {
   SchemaFitCurve as FitCurve,
-  SchemaShearVelocityProfile as ShearVelocityProfile,
+  SchemaShearVelocityColumn as ShearVelocityColumn,
   SchemaSoilColumn as SoilColumn,
 } from "../../schema";
 import { AXES, WATER_TABLE_COLOUR } from "../../plots/plotDraw";
@@ -20,23 +20,23 @@ import { AXES, WATER_TABLE_COLOUR } from "../../plots/plotDraw";
 // The plots of a selected window's card: its model's Vs against depth, with the depth its data
 // inform; its picked curve against the one its model gives back; its soil column.
 
-export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityProfile }) {
+export function ShearVelocityColumnPlot({ column }: { column: ShearVelocityColumn }) {
   const palette = vizPalette(useTheme());
-  const bottomDepthM = Math.max(profile.max_depth_m, profile.top_depths_m[profile.top_depths_m.length - 1] ?? 0);
+  const bottomDepthM = Math.max(column.max_depth_m, column.top_depths_m[column.top_depths_m.length - 1] ?? 0);
   const {
     spread_depths_m: depthsM,
     spread_low_shear_velocities_m_per_s: lowShearVelocitiesMPerS,
     spread_high_shear_velocities_m_per_s: highShearVelocitiesMPerS,
-  } = profile;
-  const shearVelocitiesMPerS = [...lowShearVelocitiesMPerS, ...highShearVelocitiesMPerS, ...profile.shear_velocities_m_per_s];
+  } = column;
+  const shearVelocitiesMPerS = [...lowShearVelocitiesMPerS, ...highShearVelocitiesMPerS, ...column.shear_velocities_m_per_s];
   const minShearVelocityMPerS = Math.min(...shearVelocitiesMPerS);
   const maxShearVelocityMPerS = Math.max(...shearVelocitiesMPerS);
-  // One zoom in depth for the profile and its uncertainty beside it, back to all of it with
+  // One zoom in depth for the column and its uncertainty beside it, back to all of it with
   // another window.
-  const [depthView, setDepthView] = useState<{ key: ShearVelocityProfile; y: Range | null }>({ key: profile, y: null });
+  const [depthView, setDepthView] = useState<{ key: ShearVelocityColumn; y: Range | null }>({ key: column, y: null });
   const depthLink = {
-    y: depthView.key === profile ? depthView.y : null,
-    setY: (y: Range | null) => setDepthView({ key: profile, y }),
+    y: depthView.key === column ? depthView.y : null,
+    setY: (y: Range | null) => setDepthView({ key: column, y }),
   };
   // The kept models' 10-90 %, as the curve's band: down along the 90th, back up the 10th.
   const areas: PlotArea[] = depthsM.length
@@ -52,7 +52,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
     : [];
   const refs: PlotRef[] = [];
   const veils: PlotArea[] = [];
-  const informedDepthM = profile.informed_depth_m;
+  const informedDepthM = column.informed_depth_m;
   const veiled = informedAbove(informedDepthM, bottomDepthM);
   if (informedDepthM !== null && veiled) {
     // Below the depth the data inform, the kept models' Vs uncertainty over the limit.
@@ -76,24 +76,24 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
   }
   const series: PlotSeries[] = [
     {
-      label: capitalized(MODEL_LABELS[profile.model] ?? profile.model),
+      label: capitalized(MODEL_LABELS[column.model] ?? column.model),
       color: palette.series,
-      points: steps(profile.top_depths_m, profile.shear_velocities_m_per_s, bottomDepthM),
+      points: steps(column.top_depths_m, column.shear_velocities_m_per_s, bottomDepthM),
       width: 2.2,
     },
   ];
   // Their relative uncertainty U, in percents.
-  const uncertaintyPercents = profile.relative_uncertainties.map((uncertainty) => 100 * uncertainty);
+  const uncertaintyPercents = column.relative_uncertainties.map((uncertainty) => 100 * uncertainty);
   const uncertain = depthsM.map((depthM, i): [number, number] => [uncertaintyPercents[i], depthM]);
   const maxUncertaintyPercent = Math.max(10, ...uncertaintyPercents);
   const unlabelled = refs.map((ref) => ({ ...ref, label: "" }));
   const uncertaintyColour = palette.uncertainty;
   // Where they place layer boundaries: the fraction of them per interface_depth_step_m, as steps
   // (none drawn where not known: no report).
-  const interfacePercents = (profile.interface_fractions ?? []).map((fraction) => 100 * fraction);
+  const interfacePercents = (column.interface_fractions ?? []).map((fraction) => 100 * fraction);
   const boundaries = interfacePercents.flatMap((percent, k): [number, number][] => [
-    [percent, k * profile.interface_depth_step_m],
-    [percent, (k + 1) * profile.interface_depth_step_m],
+    [percent, k * column.interface_depth_step_m],
+    [percent, (k + 1) * column.interface_depth_step_m],
   ]);
   const maxInterfacePercent = Math.max(10, ...interfacePercents);
   const interfaceColour = palette.interfaces;
@@ -106,7 +106,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
             <>
               <span>
                 <i style={{ color: palette.series }} />
-                {capitalized(MODEL_LABELS[profile.model] ?? profile.model)}
+                {capitalized(MODEL_LABELS[column.model] ?? column.model)}
               </span>
               {depthsM.length > 0 && (
                 <span>
@@ -114,7 +114,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                   10–90 % of the models
                 </span>
               )}
-              {/* The panels beside the profile, named on one line together. */}
+              {/* The panels beside the column, named on one line together. */}
               {(uncertain.length > 0 || boundaries.length > 0) && (
                 <div className="legend-group">
                   {uncertain.length > 0 && (
@@ -127,7 +127,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                     <span
                       data-tip={
                         "Fraction of the kept models with a boundary in each " +
-                        `${profile.interface_depth_step_m} m\nA peak means the models agree. Low and flat means they do not`
+                        `${column.interface_depth_step_m} m\nA peak means the models agree. Low and flat means they do not`
                       }
                     >
                       <i style={{ color: interfaceColour }} />
@@ -145,7 +145,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
             </>
           }
         >
-          <div className="viz-profile-pair">
+          <div className="viz-column-pair">
             <LinePlot
               series={series}
               areas={areas}
@@ -156,7 +156,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
               height={320}
               xRange={[Math.max(0, minShearVelocityMPerS - (maxShearVelocityMPerS - minShearVelocityMPerS) * 0.08), maxShearVelocityMPerS + (maxShearVelocityMPerS - minShearVelocityMPerS) * 0.08]}
               yRange={[0, bottomDepthM * 1.04]}
-              resetKey={profile}
+              resetKey={column}
               depthLink={depthLink}
             />
             {uncertain.length > 0 && (
@@ -170,7 +170,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                 height={320}
                 xRange={[0, maxUncertaintyPercent * 1.08]}
                 yRange={[0, bottomDepthM * 1.04]}
-                resetKey={profile}
+                resetKey={column}
                 minWidth={90}
                 depthLink={depthLink}
                 yAxis={false}
@@ -187,7 +187,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                 height={320}
                 xRange={[0, maxInterfacePercent * 1.08]}
                 yRange={[0, bottomDepthM * 1.04]}
-                resetKey={profile}
+                resetKey={column}
                 minWidth={90}
                 depthLink={depthLink}
                 yAxis={false}

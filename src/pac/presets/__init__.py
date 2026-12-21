@@ -1,12 +1,13 @@
 """PAC's presets, its own choices, a file each beside this module: the processing its forms start a
-line from in each mode (active.yaml, passive.yaml, passive-active.yaml), and the line a new drawing
-of the Modeling app begins with (new_line.yaml, as sigpipe writes a description); and the wavelet
-each kind begins with when Modeling's Drawing page's Source panel picks it (NEW_WAVELETS)."""
+profile from in each mode (active.yaml, passive.yaml, passive-active.yaml), and the profile a new
+drawing of the Modeling app begins with (new_profile.yaml, as sigpipe writes a description); and the
+wavelet each kind begins with when Modeling's Drawing page's Source panel picks it
+(NEW_WAVELETS)."""
 
 from pathlib import Path
 
-from sigpipe.applications.line.modeling import LineDescription
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.applications.profile.modeling import ProfileDescription
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
 from sigpipe.objects.forward.wavelet import BandWavelet, Klauder, Ormsby, Ricker, Sinusoid
 from sigpipe.objects.model import load_yaml
 
@@ -26,16 +27,16 @@ NEW_WAVELETS = (
 )
 
 
-def preset(mode: ProcessingMode) -> LineProcessing:
-    """The processing PAC's forms start a line in `mode` from: <mode>.yaml beside this module."""
-    return LineProcessing.load(Path(__file__).parent / f"{mode.value}.yaml")
+def preset(mode: ProcessingMode) -> ProfileProcessing:
+    """The processing PAC's forms start a profile in `mode` from: <mode>.yaml beside this module."""
+    return ProfileProcessing.load(Path(__file__).parent / f"{mode.value}.yaml")
 
 
-def new_line() -> LineDescription:
-    """The line a new drawing begins with, on the drawing (drawing.json, beside its file):
-    new_line.yaml beside this module. sigpipe's description has no default that says what a
-    line's data are (its ground's quality factor, its receivers, shots, records and source,
+def new_profile() -> ProfileDescription:
+    """The profile a new drawing begins with, on the drawing (drawing.json, beside its file):
+    new_profile.yaml beside this module. sigpipe's description has no default that says what a
+    profile's data are (its ground's quality factor, its receivers, shots, records and source,
     SPECFEM2D's geometry and source): each value is PAC's choice."""
     return load_yaml(
-        Path(__file__).parent / "new_line.yaml", LineDescription, "profile description"
+        Path(__file__).parent / "new_profile.yaml", ProfileDescription, "profile description"
     )

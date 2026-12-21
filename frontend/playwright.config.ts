@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // preview, on PAC's backend run from fresh folders (.e2e/data, apart from the project's own data
 // and settings), SPECFEM2D found as e2e/specfem2d's stand-ins, a build of v8.1.0 for the CPU (its
 // bin folder, which SIGPIPE_SPECFEM2D names, and the install command's record beside it), its
-// runs stood in for as PAC's tests stand in for them (e2e/backend.py): a line made and a shot's
+// runs stood in for as PAC's tests stand in for them (e2e/backend.py): a profile modeled and a shot's
 // waves watched by PAC's jobs, into PAC's files.
 const API_PORT = 8765;
 const PAGE_PORT = 4173;
@@ -24,13 +24,13 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["dot"]] : "list",
   timeout: 180_000,
   use: { baseURL: PAGE_URL, viewport: { width: 1_440, height: 900 } },
-  // Modeling's Visualization makes a line in the backend's modeling folder, whose drawing
-  // Modeling's Computing page would list and, while its line is made, open: its tests run once
+  // Modeling's Visualization models a profile in the backend's modeling folder, whose drawing
+  // Modeling's Computing page would list and, while its profile is modeled, open: its tests run once
   // the others have.
   projects: [
     { name: "pages", testIgnore: /(modeling-visualization|assistant)\.spec\.ts$/ },
-    { name: "made lines", testMatch: /modeling-visualization\.spec\.ts$/, dependencies: ["pages"] },
-    // The assistant's lines are runs of the profile the pages' tests compute and pick: after them.
+    { name: "modeled profiles", testMatch: /modeling-visualization\.spec\.ts$/, dependencies: ["pages"] },
+    // The assistant's sessions work on the profile the pages' tests compute and pick: after them.
     { name: "assistant", testMatch: /assistant\.spec\.ts$/, dependencies: ["pages"] },
   ],
   webServer: [

@@ -1,28 +1,57 @@
-// SPECFEM2D's settings, a group each: the mesh (each shot's a section's: plane strain, the one
-// geometry PAC runs), the domain's edges, the attenuation, the source's mechanism, and any other
-// Par_file entry (a refused one said by its name). A CUDA build's GPU runs only runs without
-// C-PML: the edges' choice carries a warning where it sends the runs to the CPU. Free edges carry
-// one of their own (the waves come back).
+// The SPECFEM2D tab: SPECFEM2D (what sigpipe finds) and its settings, a group each: the mesh
+// (each shot's a section's: plane strain, the one geometry PAC runs), the domain's edges, the
+// attenuation, the source's mechanism, and any other Par_file entry (a refused one said by its
+// name). A CUDA build's GPU runs only runs without C-PML: the edges' choice carries a warning where
+// it sends the runs to the CPU. Free edges carry one of their own (the waves come back). The
+// profile is modeled by PAC's job, from the run bar; the Checks tab checks it first.
 
 import { useState } from "react";
-import { CrossIcon } from "../../kit/icons";
-import { FieldError, NumberField, Refusals, SegmentedField, TextField } from "../../kit/kit";
+import { CpuIcon, CrossIcon } from "../../kit/icons";
+import { Card, FieldError, NumberField, Refusals, SegmentedField, TextField } from "../../kit/kit";
 import { pmlThicknessCaution, pointsPerWavelengthCaution, timeStepCaution } from "../cautions";
 import { bound } from "../../kit/numbers";
 import type { Refusal } from "../../api";
 import { isWithin, refusedAt } from "../api";
-import { cpuWarning, parText, parValue } from "../edit";
+import { cpuWarning, editProfile, parText, parValue } from "../edit";
 import { Group } from "./Group";
 import type {
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaMachine as Machine,
   SchemaParFileEntry as ParFileEntry,
   SchemaSpecfem2D as Specfem2D,
 } from "../../schema";
 
+interface Props {
+  drawing: DrawingAndProfile;
+  machine: Machine | null;
+  /** What the server refused of SPECFEM2D's settings, each reason at its place (drawingRefusalsOf). */
+  refusals: Refusal[];
+  onEdit(next: DrawingAndProfile, step?: "new" | "same"): void;
+}
+
+export function SpecfemPanel({ drawing, machine, refusals, onEdit }: Props) {
+  const profile = drawing.profile;
+  return (
+    <div className="inspector">
+      <Card title="Programs" icon={<CpuIcon size={17} />} hint="The SPECFEM2D that models the shots">
+        {machine && <p className="note">{machine.specfem2d_check}</p>}
+      </Card>
+      <SpecfemSettings
+        settings={profile.specfem2d}
+        qualityFactor={profile.quality_factor}
+        samplingFrequencyHz={profile.record.sampling_frequency_hz}
+        machine={machine}
+        refusals={refusals}
+        onChange={(specfem2d) => onEdit(editProfile(drawing, { specfem2d }))}
+      />
+    </div>
+  );
+}
+
 // What free edges are warned with.
 const FREE_EDGES = "Waves reflect off the edges back into the records.";
 
-export function SpecfemSettings({
+function SpecfemSettings({
   settings,
   qualityFactor,
   samplingFrequencyHz,
@@ -31,7 +60,7 @@ export function SpecfemSettings({
   onChange,
 }: {
   settings: Specfem2D;
-  /** The line's, the ground's: null, an elastic line. */
+  /** The profile's, the ground's: null, an elastic profile. */
   qualityFactor: number | null;
   /** The records' sampling (Hz), a time step's measure. */
   samplingFrequencyHz: number;
@@ -40,7 +69,7 @@ export function SpecfemSettings({
   onChange(next: Specfem2D): void;
 }) {
   const set = (changes: Partial<Specfem2D>) => onChange({ ...settings, ...changes });
-  const refused = (field: keyof Specfem2D) => refusedAt(refusals, ["line", "specfem2d", field])[0];
+  const refused = (field: keyof Specfem2D) => refusedAt(refusals, ["profile", "specfem2d", field])[0];
   const pml = settings.absorbing_boundary === "c-pml";
   // What the server refuses of the settings with no field shown to say it (theirs as a whole, the
   // chosen shot's domain's), atop them; the fields shown: C-PML's under C-PML, attenuation's with
@@ -52,8 +81,8 @@ export function SpecfemSettings({
     ...(qualityFactor !== null ? (["bulk_quality_factor", "standard_linear_solid_count"] as const) : []),
   ];
   const unsaid = refusedAt(
-    refusals.filter((refusal) => !fields.some((field) => isWithin(refusal, ["line", "specfem2d", field]))),
-    ["line", "specfem2d"],
+    refusals.filter((refusal) => !fields.some((field) => isWithin(refusal, ["profile", "specfem2d", field]))),
+    ["profile", "specfem2d"],
   ).filter((reason) => !reason.startsWith(REFUSED_ENTRY));
   return (
     <>
@@ -220,7 +249,7 @@ function ParEntries({
     onChange(entries.map((given, i) => (i === index ? entry : given)));
   // Refused with the settings, each by its entry's name: one SPECFEM2D lacks, one the runs write,
   // one given twice.
-  const refusedEntries = refusedAt(refusals, ["line", "specfem2d"]).filter((reason) => reason.startsWith(REFUSED_ENTRY));
+  const refusedEntries = refusedAt(refusals, ["profile", "specfem2d"]).filter((reason) => reason.startsWith(REFUSED_ENTRY));
   return (
     <Group title="Other Par_file entries" note="Any other entry of SPECFEM2D's Par_file, written as given.">
       {entries.length > 0 && (

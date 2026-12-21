@@ -180,7 +180,7 @@ def _settings() -> ModelSettings:
 
 
 def _use_pacs_folders() -> None:
-    """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
+    """PACo's tools read PAC's profiles (its field profiles and its drawings' profiles), write PAC's
     runs and its assistant's sessions, invert with PAC's Silex models, read PAC's guide
     (GUIDE_FILE) and try PAC's choices (pac.assistant_choices); its worker processes the popup's
     (pac.agent_settings), else PACo's rule's, sized from the machine."""

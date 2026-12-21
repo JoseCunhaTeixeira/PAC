@@ -1,24 +1,25 @@
 """What PAC's jobs check before they are submitted, every route alike: a mistake said at once (404,
 409 or 422), not by a job that fails, nor by files written where there is none: a profile's
-processing (check_processing), a run and its windows (check_run), a drawing and the files it
-names (drawing_folder, edited_folder), a drawing's line placed before its shots are meshed or made
-(check_placed), a made line and its shot (made_line, shot_of); and, before a page changes or erases
-a run, or erases a drawing, that no job works on it (check_no_job), and before a drawing's line is
-erased or made again, that PACo's job does not read it (check_no_paco_job)."""
+processing (check_processing), a run and its windows (check_run), a drawing and the files it names
+(drawing_folder, edited_folder), a drawing's profile placed before its shots are meshed or modeled
+(check_placed), a modeled profile and its shot (modeled_profile, shot_of); and, before a page
+changes or erases a run, or erases a drawing, that no job works on it (check_no_job), and before a
+drawing's profile is erased or modeled again, that PACo's job does not read it
+(check_no_paco_job)."""
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from fastapi import HTTPException
 from paco.jobs import JOBS
-from sigpipe.applications.line.folder import XMID_MARGIN_M
-from sigpipe.applications.line.modeling import (
-    DrawnLine,
-    LineDescription,
-    read_line_files,
+from sigpipe.applications.profile.folder import XMID_MARGIN_M
+from sigpipe.applications.profile.modeling import (
+    DrawnProfile,
+    ProfileDescription,
+    read_profile_files,
     unplaced,
 )
-from sigpipe.applications.line.processing import check_line
+from sigpipe.applications.profile.processing import check_profile
 from sigpipe.objects.forward.wavelet import FileWavelet
 from sigpipe.objects.grounds.drawing import DrawingFile
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
@@ -27,7 +28,7 @@ from sigpipe.objects.model import Model
 from pac.api.answers import answered
 from pac.api.jobs import job_manager
 from pac.bookkeeping.locks import check_not_computed
-from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, line_made, shot_index
+from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, profile_modeled, shot_index
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
@@ -45,7 +46,7 @@ def check_processing(request: ProcessingRequest) -> None:
     """The request's processing checked against its profile: a 422 with every problem, one per
     line, before any work."""
     try:
-        check_line(request.processing, load_profile(request.profile)[1])
+        check_profile(request.processing, load_profile(request.profile)[1])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -139,8 +140,8 @@ def check_no_soils_inversion(silex_model: str) -> None:
 
 
 def works_on_drawing(job: Job, drawing: str) -> bool:
-    """Whether `job` makes drawing `drawing`'s line or checks it, computes its records (the
-    profile named as the drawing) or makes one of its shots' runs again for its waves
+    """Whether `job` models drawing `drawing`'s profile or checks it, computes its records (the
+    profile named as the drawing) or models one of its shots' runs again for its waves
     (<drawing>/<shot>)."""
     if job.kind == "wavefield":
         return job.target.partition("/")[0] == drawing
@@ -156,15 +157,15 @@ def drawing_folder(drawing: str) -> Path:
 
 
 def edited_folder(drawing: str, edited: EditedDrawing) -> Path:
-    """The folder of drawing `drawing` (drawing_folder), `edited` (the page's drawing and line)
+    """The folder of drawing `drawing` (drawing_folder), `edited` (the page's drawing and profile)
     naming files inside MODELING_DIR alone (inside)."""
     folder = drawing_folder(drawing)
-    inside(folder, edited.drawing.background, edited.line.ground, edited.line.source.wavelet)
+    inside(folder, edited.drawing.background, edited.profile.ground, edited.profile.source.wavelet)
     return folder
 
 
 def inside(folder: Path, *named: Model | None) -> None:
-    """422 where one of `named` (what a request gives: a drawing's background, a line's ground,
+    """422 where one of `named` (what a request gives: a drawing's background, a profile's ground,
     a wavelet) names a file (a ground's, a drawing's or a wavelet's) whose path, read in `folder`
     where it is relative, lies outside MODELING_DIR: the page reads and writes the modeling
     folder's files alone, as it reaches PAC over the network."""
@@ -181,10 +182,10 @@ def inside(folder: Path, *named: Model | None) -> None:
             )
 
 
-def check_placed(line: LineDescription) -> None:
-    """A 422 while `line` places no receiver or no shot, sigpipe's unplaced saying what to place:
-    its shots are neither meshed nor made until then."""
-    if (waiting := unplaced(line)) is not None:
+def check_placed(profile: ProfileDescription) -> None:
+    """A 422 while `profile` places no receiver or no shot, sigpipe's unplaced saying what to place:
+    its shots are neither meshed nor modeled until then."""
+    if (waiting := unplaced(profile)) is not None:
         raise HTTPException(status_code=422, detail=waiting)
 
 
@@ -193,22 +194,22 @@ def within_modeling_folder(path: Path) -> bool:
     return path.resolve().is_relative_to(MODELING_DIR.resolve())
 
 
-def made_line_folder(drawing: str) -> Path:
-    """The records' folder of the line made in drawing `drawing`'s folder; 404 where the drawing
-    made none (line_made)."""
-    if not line_made(MODELING_DIR / drawing):
+def modeled_profile_folder(drawing: str) -> Path:
+    """The records' folder of the profile modeled in drawing `drawing`'s folder; 404 where the
+    drawing modeled none (profile_modeled)."""
+    if not profile_modeled(MODELING_DIR / drawing):
         raise HTTPException(status_code=404, detail=f"No profile modeled from drawing {drawing!r}")
     return MODELING_DIR / drawing / RECORDS_FOLDER
 
 
-def made_line(drawing: str) -> tuple[LineDescription, DrawnLine]:
-    """The description and what the line drew of the line made in drawing `drawing`'s folder
-    (made_line_folder; sigpipe's read_line_files, its errors 422)."""
-    folder = made_line_folder(drawing)
-    return answered(lambda: read_line_files(folder), refused_status=422)
+def modeled_profile(drawing: str) -> tuple[ProfileDescription, DrawnProfile]:
+    """The description and what the profile drew of the profile modeled in drawing `drawing`'s
+    folder (modeled_profile_folder; sigpipe's read_profile_files, its errors 422)."""
+    folder = modeled_profile_folder(drawing)
+    return answered(lambda: read_profile_files(folder), refused_status=422)
 
 
-def shot_of(drawn: DrawnLine, record: str) -> int:
-    """The index of the shot whose record is `record` (its file's name) among those the line
+def shot_of(drawn: DrawnProfile, record: str) -> int:
+    """The index of the shot whose record is `record` (its file's name) among those the profile
     drew; 404 where it drew none."""
     return answered(lambda: shot_index(drawn, record))

@@ -1,5 +1,5 @@
-"""A profile processed, as PAC's run job does it: sigpipe's line runner
-(sigpipe.applications.line.runner), and its failed windows as the job's errors, each with its
+"""A profile processed, as PAC's run job does it: sigpipe's profile runner
+(sigpipe.applications.profile.runner), and its failed windows as the job's errors, each with its
 traceback. Stoppable: see sigpipe.running.stopping."""
 
 import logging
@@ -7,9 +7,9 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from sigpipe.applications.line.folder import ERROR_LOG_FILE
-from sigpipe.applications.line.manifest import WindowOutcome
-from sigpipe.applications.line.runner import run_line
+from sigpipe.applications.profile.folder import ERROR_LOG_FILE
+from sigpipe.applications.profile.manifest import WindowOutcome
+from sigpipe.applications.profile.runner import run_profile
 
 from pac.io.paths import PACKAGES, PROCESSING_DIR
 from pac.io.profiles import load_profile
@@ -36,7 +36,7 @@ def run_compute(
         request.workers,
     )
     profile_path, profile = load_profile(request.profile)
-    manifest = run_line(
+    manifest = run_profile(
         request.processing,
         profile,
         profile_path,

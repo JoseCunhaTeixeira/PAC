@@ -1,5 +1,5 @@
 // A SPECFEM2D run's mesh as the sections draw it (the Drawing page's domain, the Meshes tab's
-// plots), in m (x along the line and depth): its edges as paths or joined end to end, its elements
+// plots), in m (x along the profile and depth): its edges as paths or joined end to end, its elements
 // filled a path a colour, its outer edge, whether it reaches past the model's frame, and the
 // element under a point.
 
@@ -89,7 +89,7 @@ export function meshOutlineM(surfaceM: number[][], depthM: number): number[][] {
 }
 
 /** Whether the elements (four nodes each into `positionsM`: x and depth, m) but those `leftOut`
- * reach past the frame `spanM` along the line and `depthM` down (m), beside it or under it. */
+ * reach past the frame `spanM` along the profile and `depthM` down (m), beside it or under it. */
 export function elementsPastFrame(
   positionsM: number[][],
   elementNodes: number[][],
@@ -143,7 +143,7 @@ function holds(corners: number[][], xM: number, zM: number): boolean {
   return true;
 }
 
-/** A run's name (sigpipe's run_name) said: the shot it makes, every shot, the shots at one depth,
+/** A run's name (sigpipe's run_name) said: the shot it models, every shot, the shots at one depth,
  * or some of them (`shots1_4`). */
 export function runTitle(name: string): string {
   const shot = /^shot(\d+)$/.exec(name);

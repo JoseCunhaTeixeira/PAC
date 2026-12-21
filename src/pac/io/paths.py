@@ -1,21 +1,21 @@
 """Where PAC keeps its data, a folder each: the records of the user's field profiles
 (data/records, which PAC only reads), the runs its processing makes (data/processing), the Silex
 models a site imports (data/silex_models), the Modeling app's drawings, each with the records
-made from it (data/modeling), and the agent's settings (data/settings); or the folders
+modeled from it (data/modeling), and the agent's settings (data/settings); or the folders
 PAC_RECORDS_DIR, PAC_PROCESSING_DIR, PAC_SILEX_MODELS_DIR, PAC_MODELING_DIR and PAC_SETTINGS_DIR
 name. A folder's variable under its name of before (RENAMED_VARIABLES) stops PAC at its start."""
 
 import os
 from pathlib import Path
 
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     XMID_MARGIN_M,
     being_computed,
     held_windows,
     window_folders,
     xmid_of,
 )
-from sigpipe.applications.line.manifest import MANIFEST_FILE
+from sigpipe.applications.profile.manifest import MANIFEST_FILE
 
 from pac.bookkeeping.locks import RunBeingComputed
 
@@ -60,7 +60,7 @@ SETTINGS_DIR = Path(os.environ.get("PAC_SETTINGS_DIR", PROJECT_ROOT / "data/sett
 # sigpipe bundles.
 SILEX_MODELS_DIR = Path(os.environ.get("PAC_SILEX_MODELS_DIR", PROJECT_ROOT / "data/silex_models"))
 
-# The Modeling app's drawings, a folder each holding the records made from it
+# The Modeling app's drawings, a folder each holding the records modeled from it
 # (pac.io.drawings), beside the files a drawing begins from.
 MODELING_DIR = Path(os.environ.get("PAC_MODELING_DIR", PROJECT_ROOT / "data/modeling"))
 
@@ -71,7 +71,7 @@ PACKAGES = ("PAC",)
 class FileUnreadable(Exception):
     """A run's file that does not read: a run from an earlier PAC, which must be converted.
     `what` names it: the run's manifest (or its folder of an earlier PAC's layout, its windows
-    without one), a window's file by its path in the run, or, read saving the run's line or
+    without one), a window's file by its path in the run, or, read saving the run's profile or
     measuring the run, by the object it holds. Not a ValueError: the API answers it as itself, a
     409 (pac.api.main), not as a run or a unit missing."""
 
@@ -85,7 +85,7 @@ def run_path(folder: str) -> Path:
     """Run `folder` (<profile>/<run_id>) of the processing folder, one being computed too (read as
     it grows: its windows that finished, as its run.json lists them). Raises ValueError when it is
     none (no such folder, a path leading out of the processing folder, a folder holding no run),
-    RunBeingComputed while sigpipe's line runner starts it (being_computed: its run.json not yet
+    RunBeingComputed while sigpipe's profile runner starts it (being_computed: its run.json not yet
     written), FileUnreadable for a folder of an earlier PAC's layout (a profile's windows without
     run.json), which must be converted."""
     path = PROCESSING_DIR / folder

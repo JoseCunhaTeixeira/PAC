@@ -1,4 +1,4 @@
-// A section's plot, as the Drawing page edits it and Modeling's Visualization shows a made line,
+// A section's plot, as the Drawing page edits it and Modeling's Visualization shows a modeled profile,
 // in its view (sectionView): in the model's frame (a solid line) what the page paints (the grid's
 // picture, a shot's waves), past it only the ground a shot's run computes there; the interfaces'
 // and shapes' pieces one sees, the surface and the water table; the receivers ▽ and the shots ★
@@ -43,7 +43,7 @@ export interface DrawnPiece {
   chosen?: boolean;
 }
 
-/** A receiver or a shot where it stands: x along the line and its depth under the section's
+/** A receiver or a shot where it stands: x along the profile and its depth under the section's
  * top (m); a receiver its shot's record left out (at the shot's point) hollow, a shot a Check
  * fails in red. */
 export interface Standing {
@@ -137,7 +137,7 @@ export function SectionPlot(props: Props) {
 
   const plotWidthPx = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 0);
   const plotHeightPx = Math.max(height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX, 0);
-  // The positions' ticks along the line, and the depths' (elevations under the section's top).
+  // The positions' ticks along the profile, and the depths' (elevations under the section's top).
   const { positions: positionTicks, depths: depthTicks } = plot.grid;
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.

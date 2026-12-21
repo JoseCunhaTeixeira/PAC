@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { API, type Muting } from "../api";
 import { Failed, Loading, PlotBox, PlotHead } from "../kit/kit";
 import type { Range } from "../plots/useZoom";
-import { LineGather, type MuteOverlay } from "../plots/LineGather";
+import { ProfileGather, type MuteOverlay } from "../plots/ProfileGather";
 import { useJson } from "../kit/useJson";
 import type {
   SchemaProfile as Profile,
@@ -10,7 +10,7 @@ import type {
 } from "../schema";
 
 // The muting's preview on a computing page: a record drawn as Visualization draws one (each
-// trace at its receiver along the line, the shot a star above it), what the muting and the
+// trace at its receiver along the profile, the shot a star above it), what the muting and the
 // trigger's shift remove veiled. The wheel zooms; a drag does what the preview's tools say.
 
 export function MuteGather({
@@ -40,7 +40,7 @@ export function MuteGather({
   );
   // While the next record loads, the last one stays.
   const data = loaded.shown;
-  // The zoom along the line, back to the whole record with another shot.
+  // The zoom along the profile, back to the whole record with another shot.
   const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
   const xZoom = zoomed.file === file ? zoomed.x : null;
   const setXZoom = (x: Range | null) => setZoomed({ file, x });
@@ -106,7 +106,7 @@ export function MuteGather({
       {loaded.error && <Failed title="The record could not be read">{loaded.error}</Failed>}
       {!data && loaded.loading && <Loading what="Reading the record…" height={420} />}
       {data && (
-        <LineGather key={file} data={data} extent={extent} xZoom={xZoom} onXZoom={setXZoom} height={420} mute={mute} />
+        <ProfileGather key={file} data={data} extent={extent} xZoom={xZoom} onXZoom={setXZoom} height={420} mute={mute} />
       )}
     </PlotBox>
   );

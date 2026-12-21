@@ -1,9 +1,9 @@
-// Visualization's waves: the shot picked on the line from above (the page's), stepped to as the
+// Visualization's waves: the shot picked on the profile from above (the page's), stepped to as the
 // Shots tab steps it (UnitSteps, ← and → too), its waves over the section
-// played from the files the line's making kept (each run's, every shot it makes placed at its own
+// played from the files the profile's modeling kept (each run's, every shot it models placed at its own
 // place and time), frame by frame, its record's wiggles beside them, a line across them at the
-// frame's time. A line made before PAC kept them gets a shot's by its SPECFEM2D run made again
-// alone (a PAC job, "Rerun this shot"), the line's records kept as they are; the shots without
+// frame's time. A profile modeled before PAC kept them gets a shot's by its SPECFEM2D run modeled again
+// alone (a PAC job, "Rerun this shot"), the profile's records kept as they are; the shots without
 // waves marked.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,10 +14,10 @@ import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, UnitHead, U
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../kit/numbers";
 import { Gather } from "../../plots/Gather";
-import { recordTitle } from "../../plots/line";
+import { recordTitle } from "../../plots/profile";
 import { rescaled } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
-import { lineUrls } from "../api";
+import { profileUrls } from "../api";
 import { drawnWaterTable, standingDepthM } from "../model";
 import { GridCells } from "../GridCells";
 import { SectionPlot } from "../SectionPlot";
@@ -35,7 +35,7 @@ import {
 } from "../waves";
 import type {
   SchemaJob as Job,
-  SchemaLineModel as LineModel,
+  SchemaProfileModel as ProfileModel,
   SchemaMachine as Machine,
   SchemaWavefieldAxes as WavefieldAxes,
   SchemaWavefieldFrame as WavefieldFrame,
@@ -51,26 +51,26 @@ const BAR_LABELS: Record<Component, string> = { vertical: "Vertical motion (down
 const [MIN_GAIN, MAX_GAIN] = [0.05, 50];
 
 export function WavesPanel({
-  line,
+  profile,
   shots,
   shot,
   onShot,
 }: {
-  line: string;
-  /** The line's shots, by their records' file names, in their order. */
+  profile: string;
+  /** The profile's shots, by their records' file names, in their order. */
   shots: string[];
   /** The shot picked, one of them. */
   shot: string;
   onShot(shot: string): void;
 }) {
-  const model = useJson<LineModel>(lineUrls.model(line));
+  const model = useJson<ProfileModel>(profileUrls.model(profile));
   // Counted once a rerun has ended: the shots with waves listed again, their waves played afresh.
   // Listed again at each shot too: a rerun may have ended while another was shown.
   const [reruns, setReruns] = useState(0);
-  const withWaves = useJson<string[]>(lineUrls.withWaves(line), `${reruns} ${shot}`);
+  const withWaves = useJson<string[]>(profileUrls.withWaves(profile), `${reruns} ${shot}`);
   const machine = useJson<Machine>(`${API}/machine`);
   // While a rerun runs (the run bar's: this page's or another's, found or started), the shot it
-  // makes again: its job's target, <line>/<shot>.
+  // models again: its job's target, <profile>/<shot>.
   const [running, setRunning] = useState(false);
   const [rerunning, setRerunning] = useState<string | null>(null);
   const rerun = (job: Job) => setRerunning(job.target);
@@ -84,7 +84,7 @@ export function WavesPanel({
   const named = (record: string) => (waveless(record) ? `${record} · no waves` : record);
   return (
     <>
-      <Card className="made-line-card">
+      <Card className="modeled-profile-card">
         <UnitHead
           icon={<WavesIcon size={17} />}
           title={`${recordTitle(picked, model.data.shot_positions_m[index])}${waveless(picked) ? " · no waves" : ""}`}
@@ -95,8 +95,8 @@ export function WavesPanel({
         ) : !withWaves.shown ? (
           <Loading what="Listing the shots with waves…" height={480} />
         ) : held.includes(picked) ? (
-          <Player key={`${picked} ${reruns}`} line={line} shot={picked} index={index} model={model.data} />
-        ) : running && rerunning === `${line}/${picked}` ? (
+          <Player key={`${picked} ${reruns}`} profile={profile} shot={picked} index={index} model={model.data} />
+        ) : running && rerunning === `${profile}/${picked}` ? (
           <Empty title={`Rerunning ${picked}: waves show when done`} />
         ) : (
           <Empty title={`No waves for ${picked}. Rerun it.`} />
@@ -105,9 +105,9 @@ export function WavesPanel({
       {withWaves.shown && !held.includes(picked) && (
         <RunPanel
           key={picked}
-          config={{ drawing: line, record: picked }}
+          config={{ drawing: profile, record: picked }}
           kind="wavefield"
-          target={`${line}/${picked}`}
+          target={`${profile}/${picked}`}
           missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
           summary={
             <span>
@@ -115,11 +115,11 @@ export function WavesPanel({
             </span>
           }
           uncounted={(job: Job) => {
-            const [jobLine, jobShot] = job.target.split("/");
+            const [jobProfile, jobShot] = job.target.split("/");
             return (
               <>
                 Rerunning <b>{jobShot}</b>
-                {jobLine !== line && ` of ${jobLine}`}: SPECFEM2D reports no progress
+                {jobProfile !== profile && ` of ${jobProfile}`}: SPECFEM2D reports no progress
               </>
             );
           }}
@@ -135,14 +135,14 @@ export function WavesPanel({
 }
 
 /** A shot's waves, read (their axes), then played. */
-function Player({ line, shot, index, model }: { line: string; shot: string; index: number; model: LineModel }) {
-  const axes = useJson<WavefieldAxes>(lineUrls.waves(line, shot));
+function Player({ profile, shot, index, model }: { profile: string; shot: string; index: number; model: ProfileModel }) {
+  const axes = useJson<WavefieldAxes>(profileUrls.waves(profile, shot));
   if (axes.error) return <Failed title={`${shot}'s waves could not be read`}>{axes.error}</Failed>;
   if (!axes.data) return <Loading what={`Reading ${shot}'s waves…`} height={480} />;
   // Their box above them: what a drag does read where they are drawn as where it is chosen.
   return (
     <PlotBox>
-      <Playing line={line} shot={shot} index={index} model={model} axes={axes.data} />
+      <Playing profile={profile} shot={shot} index={index} model={model} axes={axes.data} />
     </PlotBox>
   );
 }
@@ -150,7 +150,7 @@ function Player({ line, shot, index, model }: { line: string; shot: string; inde
 /** The frames of shot `shot`'s waves fetched so far (by their index, `count` of them): the one
  * `wanted` (the one shown) first, then the rest in order from it, one at a time, none twice; and
  * what stopped their fetching (null: nothing). */
-function useFrames(line: string, shot: string, count: number, wanted: number) {
+function useFrames(profile: string, shot: string, count: number, wanted: number) {
   const [frames, setFrames] = useState<ReadonlyMap<number, Frame>>(() => new Map());
   const [failure, setFailure] = useState<string | null>(null);
   // The one wanted next, read as each fetch ends.
@@ -163,7 +163,7 @@ function useFrames(line: string, shot: string, count: number, wanted: number) {
     const held = new Map<number, Frame>();
     void (async () => {
       for (let next = frameToFetch(wantedRef.current, count, held); next !== null; next = frameToFetch(wantedRef.current, count, held)) {
-        const answer = await fetchJson<WavefieldFrame>(lineUrls.frame(line, shot, next), { signal: controller.signal });
+        const answer = await fetchJson<WavefieldFrame>(profileUrls.frame(profile, shot, next), { signal: controller.signal });
         held.set(next, frameOf(answer));
         setFrames(new Map(held));
       }
@@ -171,7 +171,7 @@ function useFrames(line: string, shot: string, count: number, wanted: number) {
       if (!controller.signal.aborted) setFailure(messageOf(error));
     });
     return () => controller.abort();
-  }, [line, shot, count]);
+  }, [profile, shot, count]);
   return { frames, failure };
 }
 
@@ -179,16 +179,16 @@ function useFrames(line: string, shot: string, count: number, wanted: number) {
 const spacing = (values: number[]) => (values.length > 1 ? Math.abs(values[values.length - 1] - values[0]) / (values.length - 1) : 0);
 
 function Playing({
-  line,
+  profile,
   shot,
   index,
   model,
   axes,
 }: {
-  line: string;
+  profile: string;
   shot: string;
   index: number;
-  model: LineModel;
+  model: ProfileModel;
   axes: WavefieldAxes;
 }) {
   const count = axes.frame_count;
@@ -197,7 +197,7 @@ function Playing({
   const [speed, setSpeed] = useState(1);
   const [component, setComponent] = useState<Component>("vertical");
   const [gain, setGain] = useState(1);
-  const { frames, failure } = useFrames(line, shot, count, frame);
+  const { frames, failure } = useFrames(profile, shot, count, frame);
   const plot = useSectionView(model.span_m, model.depth_m, {
     onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
   });
@@ -229,7 +229,7 @@ function Playing({
     [shown, component, gain],
   );
 
-  // The grid over the section, each point a cell about it (x along the line, depth: the elevation
+  // The grid over the section, each point a cell about it (x along the profile, depth: the elevation
   // under the section's top at 0).
   const [acrossM, downM] = [spacing(axes.positions_m), spacing(axes.elevations_m)];
   const [leftM, rightM] = [axes.positions_m[0] - acrossM / 2, axes.positions_m[columns - 1] + acrossM / 2];
@@ -252,7 +252,7 @@ function Playing({
     <div className="waves-stage">
       <div className="waves-view">
         <PlotHead title={`${shot} · its waves`} />
-        <div className="made-line-plot">
+        <div className="modeled-profile-plot">
           <SectionPlot
             plot={plot}
             spanM={model.span_m}
@@ -341,7 +341,7 @@ function Playing({
         )}
       </div>
       <div className="waves-record">
-        <Gather profile={line} file={shot} kind="shot" spectrum={false} timeS={timeS} />
+        <Gather profile={profile} file={shot} kind="shot" spectrum={false} timeS={timeS} />
         {leftOutNote && <p className="note">{leftOutNote}</p>}
       </div>
     </div>

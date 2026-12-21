@@ -12,10 +12,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from paco.assistant.record import AssistantRun, Choice, Mark, WindowCheck, write_assistant_record
-from sigpipe.applications.line.folder import IMAGE_FILE
-from sigpipe.applications.line.inversion import RESULT_FILE, save_section_left_out
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from sigpipe.applications.line.picking import CURVES_FILE
+from sigpipe.applications.profile.folder import IMAGE_FILE
+from sigpipe.applications.profile.inversion import RESULT_FILE, save_section_left_out
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.picking import CURVES_FILE
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Mute, Shift
@@ -23,7 +23,7 @@ from sigpipe.pipelines.steps.records import Mute, Shift
 from pac.bookkeeping.history import CHANGES_FILE
 from pac.bookkeeping.origin import EDITS_FILE
 
-# The window of a line of the stored profile `shots` (tests/synthetic.py's: a shot at each end,
+# The window of a run of the stored profile `shots` (tests/synthetic.py's: a shot at each end,
 # windows at 2.5, 5.5 and 8.5 m) given a shot range and a band of its own: its shots 4.5 and
 # 10.5 m from its middle, both within it.
 OWN_WINDOW = "xmid_2.50"
@@ -78,8 +78,8 @@ def assistant_run(source: Path, target: Path) -> AssistantRun:
 
 
 # The checks of a run PACo judged (checked_run): the curve at 2.5 m refused and taken back by the
-# user, the one at 5.5 m refused; the model at 2.5 m refused (left out of the line's section), the
-# one at 5.5 m inverted again by the user since PACo saved it.
+# user, the one at 5.5 m refused; the model at 2.5 m refused (left out of the profile's section),
+# the one at 5.5 m inverted again by the user since PACo saved it.
 KEPT_WINDOW, REFUSED_WINDOW = INVERTED_WINDOWS
 CURVE_REFUSAL = "The curve follows the air wave's speed."
 MODEL_REFUSAL = "The data inform no depth."
@@ -96,9 +96,9 @@ def _digest(path: Path) -> str:
 def checked_run(source: Path, target: Path) -> AssistantRun:
     """A copy of run `source` (as assistant_run's) at `target` as PACo writes one once its checks
     judged it: its curves PACo's (no pick by hand recorded), KEPT_WINDOW's curve refused and taken
-    back, REFUSED_WINDOW's refused; KEPT_WINDOW's model refused and left out of the line's section,
-    REFUSED_WINDOW's inverted again by the user since (its file not as PACo saved it); its record,
-    written and returned."""
+    back, REFUSED_WINDOW's refused; KEPT_WINDOW's model refused and left out of the profile's
+    section, REFUSED_WINDOW's inverted again by the user since (its file not as PACo saved it); its
+    record, written and returned."""
     _as_paco_run(source, target)
     for unit in INVERTED_WINDOWS:
         (target / unit / EDITS_FILE).unlink()

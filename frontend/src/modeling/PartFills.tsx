@@ -1,7 +1,7 @@
 // A drawing's parts as the Modeling pages fill them over a section's picture, and its soils'
 // legend. The soils' names and colours are sigpipe's (soil_names, soil_colors; model's soilColor),
-// as the server answers them for the drawing: the Drawing page's preview, Visualization's made
-// line.
+// as the server answers them for the drawing: the Drawing page's preview, Visualization's
+// modeled profile.
 
 import { useId } from "react";
 import { capitalized } from "../kit/tips";
@@ -10,7 +10,7 @@ import { EMPTY_GROUND, plotted, type View } from "./sectionView";
 import type { SchemaDrawing as Drawing, SchemaPreview as Preview } from "../schema";
 
 /** What the server answers of a drawing's section that its parts are filled from: a preview's, a
- * made line's model's. */
+ * modeled profile's model's. */
 export type DrawnParts = Pick<
   Preview,
   "drawn_interfaces_m" | "drawn_shapes_m" | "drawn_surface_m" | "drawn_water_table_m" | "water_table_pieces" | "soil_names" | "soil_colors"

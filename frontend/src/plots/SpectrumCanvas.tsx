@@ -9,7 +9,7 @@ import { useZoom, type PlotRect, type Range } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { reading, type Readout } from "../kit/tips";
 import { metresNumber } from "../kit/numbers";
-import { alongLine } from "./line";
+import { alongProfile } from "./profile";
 import { vizPalette } from "./palette";
 import type { SchemaTraceSpectra as TraceSpectra } from "../schema";
 
@@ -17,14 +17,14 @@ import type { SchemaTraceSpectra as TraceSpectra } from "../schema";
 const spectraOnLight = (t: number) => COLOR_MAPS.spectral_amplitude(1 - t);
 
 // A record's spectra as its saved figure draws them (sigpipe's plot_trace_spectra): each trace's
-// amplitude spectrum at its receiver along the line, frequency up, in bone (reversed on a light
+// amplitude spectrum at its receiver along the profile, frequency up, in bone (reversed on a light
 // page, white nothing and black the trace's largest, as the figure; on a dark one, black
 // nothing), the whole of it, 0 to Nyquist; a band's bounds dashed.
 // The wheel zooms; a drag does what its box's tools say. Under a gather, it starts on the
 // gather's extent, its margins the gather's (its colour bar above it), and zooms apart from it, or
-// along the line with it where given the gather's zoom (`xZoom`), in frequency on its own.
+// along the profile with it where given the gather's zoom (`xZoom`), in frequency on its own.
 
-// A gather's margins (LineGather), the colour bar in the top one.
+// A gather's margins (ProfileGather), the colour bar in the top one.
 const MARGIN_LEFT_PX = 84, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 46;
 const BASE_W = 716; // the drawing's width until its card is measured
 
@@ -124,15 +124,15 @@ export function SpectrumCanvas({
   onXZoom,
 }: {
   spectra: TraceSpectra;
-  /** Each trace's receiver along the line, m, in the record's order. */
+  /** Each trace's receiver along the profile, m, in the record's order. */
   receiverPositionsM: number[];
   /** The band dashed, Hz (a filter's cuts, a record's usable band); none, none drawn. */
   bandHz?: [number, number] | null;
   /** What the readout says outside the band. */
   outside?: string;
-  /** Its whole view along x: the line's, as the gather above it has it; else its traces'. */
+  /** Its whole view along x: the profile's, as the gather above it has it; else its traces'. */
   extent?: Range;
-  /** The zoom along the line, the gather's above it (null for the whole line); without
+  /** The zoom along the profile, the gather's above it (null for the whole profile); without
    * `onXZoom`, its zoom its own. */
   xZoom?: Range | null;
   onXZoom?: (x: Range | null) => void;
@@ -150,7 +150,7 @@ export function SpectrumCanvas({
   const PLOTS: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(1);
 
-  // The traces along the line, each a column reaching halfway to its neighbours.
+  // The traces along the profile, each a column reaching halfway to its neighbours.
   const columns = useMemo((): Column[] => {
     const positionsM = spectra.amplitudes.map((_, i) => receiverPositionsM[i] ?? i);
     const order = positionsM.map((_, i) => i).sort((a, b) => positionsM[a] - positionsM[b]);
@@ -172,14 +172,14 @@ export function SpectrumCanvas({
     () => ({ x: extent ?? ([minPositionM, maxPositionM] as Range), y: [minFrequencyHz, maxFrequencyHz] as Range }),
     [extent, minPositionM, maxPositionM, minFrequencyHz, maxFrequencyHz],
   );
-  // Along the line, x the gather's; y, frequency, its own.
+  // Along the profile, x the gather's; y, frequency, its own.
   const [ownY, setOwnY] = useState<Range | null>(null);
   const zoom = useZoom({
     extent: full,
     plots: PLOTS,
     width: TOTAL_W,
     height: TOTAL_H,
-    link: onXZoom && alongLine(xZoom, onXZoom, ownY, setOwnY, full),
+    link: onXZoom && alongProfile(xZoom, onXZoom, ownY, setOwnY, full),
     canvas: canvasRef,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;

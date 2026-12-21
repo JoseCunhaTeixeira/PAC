@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# PAC's backend: its API, PACo and sigpipe on uv's Python 3.14, and SPECFEM2D, which makes the
-# Modeling page's lines. As published, the arguments empty: Debian, SPECFEM2D's release sigpipe
+# PAC's backend: its API, PACo and sigpipe on uv's Python 3.14, and SPECFEM2D, which models the
+# Modeling page's profiles. As published, the arguments empty: Debian, SPECFEM2D's release sigpipe
 # is tested on, for the CPU. Built from a clone: another release (SPECFEM2D_VERSION at
 # SPECFEM2D_COMMIT), NVIDIA's GPUs (docker-compose.cuda.yml: NVIDIA's CUDA images and SPECFEM2D's
 # CUDA generation, SPECFEM2D_CUDA), or a build of one's own in place of the specfem2d stage

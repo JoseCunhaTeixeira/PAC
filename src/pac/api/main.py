@@ -34,7 +34,7 @@ from pac.api.routers import (
     dispersion,
     inversion,
     jobs,
-    lines,
+    modeled_profiles,
     modeling,
     petro_inversion,
     presets,
@@ -94,7 +94,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Answers compressed for a browser that takes them so: a made line's model holds each cell's
+# Answers compressed for a browser that takes them so: a modeled profile's model holds each cell's
 # values (megabytes of JSON, tens of kilobytes compressed); figures and streams as they are.
 app.add_middleware(GZipMiddleware, compresslevel=6)
 
@@ -107,7 +107,7 @@ app.include_router(inversion.router)
 app.include_router(petro_inversion.router)
 app.include_router(visualization.router)
 app.include_router(modeling.router)
-app.include_router(lines.router)
+app.include_router(modeled_profiles.router)
 app.include_router(agent.router)
 
 
@@ -132,5 +132,5 @@ def health() -> dict[str, str]:
 @app.get("/machine")
 def get_machine() -> Machine:
     """What the machine offers every page's jobs: its cores, the most workers a job takes, and
-    SPECFEM2D's programs, which a line's making needs."""
+    SPECFEM2D's programs, which a profile's modeling needs."""
     return machine()

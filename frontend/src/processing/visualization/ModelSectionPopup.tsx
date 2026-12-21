@@ -140,7 +140,7 @@ function SectionForm({
             </span>
           </label>
           <SectionStartFields choices={choices} onChange={setChoices} />
-          {/* Some seconds on a long line: the drawing's first shot is meshed. */}
+          {/* Some seconds on a long profile: the drawing's first shot is meshed. */}
           <button type="submit" disabled={!ready}>
             {busy ? "Creating the drawing…" : "Create the drawing"}
           </button>

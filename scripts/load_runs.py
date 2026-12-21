@@ -15,11 +15,15 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 
-from sigpipe.applications.line.folder import IMAGE_FILE, held_windows, load_image
-from sigpipe.applications.line.inversion import load_result
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from sigpipe.applications.line.petro import load_modeled_curve, load_petro_model, load_rock_physics
-from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.profile.folder import IMAGE_FILE, held_windows, load_image
+from sigpipe.applications.profile.inversion import load_result
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.petro import (
+    load_modeled_curve,
+    load_petro_model,
+    load_rock_physics,
+)
+from sigpipe.applications.profile.picking import load_curves
 
 from pac.bookkeeping.history import read_changes
 

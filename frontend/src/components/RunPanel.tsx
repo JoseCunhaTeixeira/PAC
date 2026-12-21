@@ -76,7 +76,7 @@ export function RunPanel({
    * nothing chosen. */
   config: unknown;
   /** What the job runs on, as the server names it (`job.target`): a computing page's profile, an
-   * inversion page's run folder, a drawing, a shot's waves' line and record; null while the page
+   * inversion page's run folder, a drawing, a shot's waves' profile and record; null while the page
    * has nothing chosen. */
   target: string | null;
   summary?: ReactNode;
@@ -90,9 +90,9 @@ export function RunPanel({
    * the page shows what it runs on (`job.target`). */
   onFound?: (job: Job) => void;
   /** The job accepted: what the page sent is the server's from now on (a drawing, saved before
-   * its line is made). */
+   * its profile is modeled). */
   onStarted?: (job: Job) => void;
-  /** A job made whole or not (a line, a shot's waves): what its stop keeps, said on the Stop
+  /** A job made whole or not (a profile, a shot's waves): what its stop keeps, said on the Stop
    * button's tip and once it has stopped; without it, what had finished is kept. */
   whole?: { stop: string; stopped: string };
   /** Said of the job running (`job`: the page's, or another of its kind) in place of its count,
@@ -104,7 +104,7 @@ export function RunPanel({
   onRunning?: (running: boolean) => void;
   /** Links shown once the job has results: it succeeded, or was stopped with some kept. */
   after?: (job: Job) => ReactNode;
-  /** What the page has made already, no job of this tab telling it (a line made before a
+  /** What the page has made already, no job of this tab telling it (a profile modeled before a
    * reload, or in another tab): said where a job's outcome shows, with its links; the button
    * then makes it again. */
   made?: ReactNode;

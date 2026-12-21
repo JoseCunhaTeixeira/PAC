@@ -6,7 +6,7 @@ import { PositionRail, RailLegend, type RailCell } from "./PositionRail";
 import { INVERTED_TONES, railItems, useReceivers, useStageStates, xmidKey } from "./railStates";
 import type { SchemaCell as Cell } from "../schema";
 
-// The inversion pages' first card: the windows to invert along the line, a rail of their states
+// The inversion pages' first card: the windows to invert along the profile, a rail of their states
 // (inverted, within or beyond the limits; not inverted; left out at the assistant's picks; not to
 // be inverted), chosen by painting
 // across it, or all or none at once; above it, what else chooses the curves (the modes).
@@ -42,7 +42,7 @@ export function WindowsToInvert({
   children?: ReactNode;
 }) {
   const { states, loading: statesLoading } = useStageStates(folder, stage, version);
-  // The line's receivers: a window's cell is their spacing wide, whatever the step.
+  // The profile's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, leftOutM, loading: receiversLoading } = useReceivers(folder);
   const cells = xmidsM.map((xmidM) => cellOf(xmidM, states.get(xmidKey(xmidM)), xmidIndex(leftOutM, xmidM) >= 0));
   const tones = new Set(cells.map((cell) => cell.tone));

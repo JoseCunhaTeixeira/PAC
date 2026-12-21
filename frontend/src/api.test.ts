@@ -31,7 +31,7 @@ it("takes an answer with no body, as a message accepted (202) answers, for none"
 });
 
 it("labels a profile by its records: a synthetic one marked so, one whose records are gone said so", () => {
-  expect(profileLabel("line", "field")).toBe("line");
-  expect(profileLabel("line", "synthetic")).toBe("line · synthetic");
-  expect(profileLabel("line", null)).toBe("line · records gone");
+  expect(profileLabel("profile", "field")).toBe("profile");
+  expect(profileLabel("profile", "synthetic")).toBe("profile · synthetic");
+  expect(profileLabel("profile", null)).toBe("profile · records gone");
 });

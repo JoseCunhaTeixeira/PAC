@@ -4,7 +4,7 @@ converted, read by nothing), and a run's windows that finished by their middle."
 
 import logging
 
-from sigpipe.applications.line.folder import held_windows, list_runs, xmid_of
+from sigpipe.applications.profile.folder import held_windows, list_runs, xmid_of
 
 from pac.io.paths import PROCESSING_DIR
 from pac.io.quality.files import run_windows

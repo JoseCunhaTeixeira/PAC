@@ -1,32 +1,32 @@
-"""The shots a window stacks, and every other shot of the line with why the window leaves it out:
+"""The shots a window stacks, and every other shot of the profile with why the window leaves it out:
 left out of every window, failed to preprocess, within the window, too near or too far from its
 middle, or left with too few receivers once its bad traces were left out. From the window's
 window.json (the records it stacks, as the run built it, and its own shot range where it holds
-one) and the run's manifest (its exclusions, and the line's shot range); each place and distance
+one) and the run's manifest (its exclusions, and the profile's shot range); each place and distance
 judged as sigpipe's window_shots judges it, within POSITION_MARGIN_M of another being it."""
 
 import math
 from functools import lru_cache
 from pathlib import Path
 
-from sigpipe.applications.line.folder import WINDOW_FILE, window_folders
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.profile.folder import WINDOW_FILE, window_folders
+from sigpipe.applications.profile.manifest import RunManifest
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 
 from pac.io.paths import window_path
 from pac.io.quality.files import (
-    line_geometry,
+    profile_geometry,
     read_window,
     run_manifest,
     shot_distances,
     window_ends,
 )
 from pac.io.quality.view import number, plural, span
-from pac.models.visualization import Fact, LineGeometry, Shot, WindowSources
+from pac.models.visualization import Fact, ProfileGeometry, Shot, WindowSources
 
 # Why a record is refused: PAC refuses none, a workflow's cleaning does (PACo's), leaving it out of
-# every window; said so everywhere (its badge, its card, its shot on the line, the run's tile).
+# every window; said so everywhere (its badge, its card, its shot on the profile, the run's tile).
 CLEANED_OUT = "Refused by the cleaning"
 
 
@@ -37,10 +37,10 @@ def window_sources(folder: str, xmid_m: float) -> WindowSources:
     if window is None:
         raise ValueError(f"Run {folder} has no {WINDOW_FILE} for xmid {xmid_m} m.")
     manifest = run_manifest(folder)
-    line = line_geometry(manifest)
-    first_x_m, last_x_m = window_ends(window, xmid_m, line.receiver_positions_m)
+    geometry = profile_geometry(manifest)
+    first_x_m, last_x_m = window_ends(window, xmid_m, geometry.receiver_positions_m)
     passive = manifest.profile.kind == "passive"
-    shots = () if passive else _shots(manifest, window, line, first_x_m, last_x_m)
+    shots = () if passive else _shots(manifest, window, geometry, first_x_m, last_x_m)
     return WindowSources(
         key=unit,
         xmid_m=xmid_m,
@@ -57,7 +57,7 @@ def window_sources(folder: str, xmid_m: float) -> WindowSources:
 def _shots(
     manifest: RunManifest,
     window: Window,
-    line: LineGeometry,
+    geometry: ProfileGeometry,
     first_x_m: float,
     last_x_m: float,
 ) -> tuple[Shot, ...]:
@@ -67,7 +67,7 @@ def _shots(
     width = len(window.receiver_indices)
     shots: list[Shot] = []
     for record in manifest.records:
-        x_m = line.source_positions_m.get(record.name)
+        x_m = geometry.source_positions_m.get(record.name)
         if x_m is None:
             continue
         distance_m = abs(x_m - window.xmid_m)
@@ -83,7 +83,7 @@ def _shots(
             if own is not None and dropped:
                 why = (
                     f"used with {given} of the window's {width} receivers, {away}: "
-                    + _traces_text(dropped, line)
+                    + _traces_text(dropped, geometry)
                 )
                 shots.append(
                     Shot(name=record.name, x_m=x_m, use="part", why=why, receiver_count=given)
@@ -183,11 +183,11 @@ def _facts(
     return tuple(facts)
 
 
-def _traces_text(dropped: list[int], line: LineGeometry) -> str:
+def _traces_text(dropped: list[int], geometry: ProfileGeometry) -> str:
     """The receivers a record's traces were left out at."""
     said = [
-        f"{number(line.receiver_positions_m[index], 4)} m"
-        if index < len(line.receiver_positions_m)
+        f"{number(geometry.receiver_positions_m[index], 4)} m"
+        if index < len(geometry.receiver_positions_m)
         else f"#{index}"
         for index in dropped
     ]

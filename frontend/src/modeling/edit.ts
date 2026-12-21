@@ -14,9 +14,9 @@ import {
 import type {
   SchemaAnyShape as Shape,
   SchemaDrawing as Drawing,
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaLayer as Layer,
-  SchemaLineDescription as LineFile,
+  SchemaProfileDescription as ProfileFile,
   SchemaMachine as Machine,
   SchemaMaterial as Material,
   SchemaParFileEntry as ParFileEntry,
@@ -25,7 +25,7 @@ import type {
   SchemaSpecfem2D as Specfem2D,
 } from "../schema";
 
-// Two neighbours along the line are kept this far apart at least (m): an interface's points and the
+// Two neighbours along the profile are kept this far apart at least (m): an interface's points and the
 // receivers go strictly along it.
 const GAP_M = 1e-3;
 // The steps kept to undo.
@@ -44,7 +44,7 @@ const ANOMALY: Material = {
   density_kg_per_m3: 1_700,
 };
 const SOIL: Material = { kind: "soil", soil: "sand", coordination_number: 9, non_slipping_fraction: 0.3 };
-// Shots placed by the line's rule, as the rule begins: one past each end, a receiver spacing out.
+// Shots placed by the profile's rule, as the rule begins: one past each end, a receiver spacing out.
 const RULE: Shots = {
   every: null,
   between: false,
@@ -95,7 +95,7 @@ function between(pointsM: Point[], point: number, toM: Point, drawn: Drawing): P
   return inModel([clamp(toM[0], lowM, highM), toM[1]], drawn);
 }
 
-/** `pointsM` moved by `byM` (m along the line and down), none higher than the section's top, each
+/** `pointsM` moved by `byM` (m along the profile and down), none higher than the section's top, each
  * kept to a hundredth of a cell. */
 function movedBy(pointsM: Point[], byM: Point, drawn: Drawing): Point[] {
   const downM = Math.max(byM[1], -Math.min(...pointsM.map(([, depthM]) => depthM)));
@@ -124,14 +124,14 @@ const below = (pointsM: Point[], drawn: Drawing): Point[] =>
 
 /** The points drawn as an interface's: each to a hundredth of a cell in the model, one to an x, in
  * order of x. */
-function alongTheLine(pointsM: Point[], drawn: Drawing): Point[] {
+function alongTheProfile(pointsM: Point[], drawn: Drawing): Point[] {
   return pointsM.reduce<Point[]>((found, pointM) => inserted(found, inModel(kept(pointM, drawn), drawn)), []);
 }
 
 /** A new interface (one between two layers, the surface, the water table) through the points drawn
  * (`pointsM`: x and depth, m), in order of x. */
 export function newInterface(pointsM: Point[], drawn: Drawing, smooth = false): Interface {
-  return { points_m: alongTheLine(pointsM, drawn), smooth };
+  return { points_m: alongTheProfile(pointsM, drawn), smooth };
 }
 
 /** A new shape of `kind` from the points drawn (`pointsM`: x and depth, m): an outline through
@@ -173,25 +173,25 @@ function interfaceOf(drawn: Drawing, at: InterfaceAt): Interface | null {
 }
 
 /** The drawing with `replacement` at `at`. */
-function withInterface(drawing: DrawingAndLine, at: InterfaceAt, replacement: Interface): DrawingAndLine {
+function withInterface(drawing: DrawingAndProfile, at: InterfaceAt, replacement: Interface): DrawingAndProfile {
   return at.kind === "interface"
     ? editDrawing(drawing, { interfaces: drawing.drawing.interfaces.with(at.index, replacement) })
     : setInterface(drawing, at.kind, replacement);
 }
 
 /** The drawing with its interface `name` (the surface or the water table) `replacement`: null, none. */
-export function setInterface(drawing: DrawingAndLine, name: InterfaceName, replacement: Interface | null): DrawingAndLine {
+export function setInterface(drawing: DrawingAndProfile, name: InterfaceName, replacement: Interface | null): DrawingAndProfile {
   return { ...drawing, drawing: { ...drawing.drawing, [name]: replacement } };
 }
 
 /** The interface at `at` with `changes` (its smoothness or points); where the drawing has none, as it is. */
-export function editInterface(drawing: DrawingAndLine, at: InterfaceAt, changes: Partial<Interface>): DrawingAndLine {
+export function editInterface(drawing: DrawingAndProfile, at: InterfaceAt, changes: Partial<Interface>): DrawingAndProfile {
   const current = interfaceOf(drawing.drawing, at);
   return current === null ? drawing : withInterface(drawing, at, { ...current, ...changes });
 }
 
 /** `pointM` added to the interface at `at` in the model, in order of x (in place of a point at its x). */
-export function addInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, pointM: Point): DrawingAndLine {
+export function addInterfacePoint(drawing: DrawingAndProfile, at: InterfaceAt, pointM: Point): DrawingAndProfile {
   const current = interfaceOf(drawing.drawing, at);
   if (current === null) return drawing;
   return editInterface(drawing, at, { points_m: inserted(current.points_m, inModel(pointM, drawing.drawing)) });
@@ -199,22 +199,22 @@ export function addInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, poin
 
 /** Point `point` of the interface at `at` moved to `toM`: its x kept between its neighbours', in the
  * model. */
-export function moveInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, point: number, toM: Point): DrawingAndLine {
+export function moveInterfacePoint(drawing: DrawingAndProfile, at: InterfaceAt, point: number, toM: Point): DrawingAndProfile {
   const current = interfaceOf(drawing.drawing, at);
   if (current === null) return drawing;
   return editInterface(drawing, at, { points_m: current.points_m.with(point, between(current.points_m, point, toM, drawing.drawing)) });
 }
 
 /** Point `point` of the interface at `at` removed: an interface keeps one point. */
-export function removeInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, point: number): DrawingAndLine {
+export function removeInterfacePoint(drawing: DrawingAndProfile, at: InterfaceAt, point: number): DrawingAndProfile {
   const current = interfaceOf(drawing.drawing, at);
   if (current === null || current.points_m.length <= 1) return drawing;
   return editInterface(drawing, at, { points_m: current.points_m.toSpliced(point, 1) });
 }
 
-/** The interface at `at` moved whole by `byM` (m along the line and down), as far as its points stay
+/** The interface at `at` moved whole by `byM` (m along the profile and down), as far as its points stay
  * in the model. */
-export function moveInterfaceBy(drawing: DrawingAndLine, at: InterfaceAt, byM: Point): DrawingAndLine {
+export function moveInterfaceBy(drawing: DrawingAndProfile, at: InterfaceAt, byM: Point): DrawingAndProfile {
   const current = interfaceOf(drawing.drawing, at);
   if (current === null) return drawing;
   const drawn = drawing.drawing;
@@ -239,7 +239,7 @@ function boundsM(drawn: Drawing, xM: number): number[] {
 /** Layer `layer` split by the interface `cut` laid in it, both halves its values: the lower one
  * named after it (uniqueName), or, where the half-space is split, the upper one a new "layer",
  * the half-space kept last. */
-function splitBy(drawing: DrawingAndLine, layer: number, cut: Interface): DrawingAndLine {
+function splitBy(drawing: DrawingAndProfile, layer: number, cut: Interface): DrawingAndProfile {
   const { interfaces, layers } = drawing.drawing;
   const last = layer === layers.length - 1;
   const added: Layer = { name: uniqueName(last ? "layer" : layers[layer].name, drawing.drawing), material: layers[layer].material };
@@ -252,7 +252,7 @@ function splitBy(drawing: DrawingAndLine, layer: number, cut: Interface): Drawin
 /** `added` put in as an interface, and where: above the first interface lying deeper than it at
  * its middle (by more than POSITION_MARGIN_M, each as drawn), else under all; the layer it
  * crosses split in two (splitBy). */
-export function addInterface(drawing: DrawingAndLine, added: Interface): { drawing: DrawingAndLine; index: number } {
+export function addInterface(drawing: DrawingAndProfile, added: Interface): { drawing: DrawingAndProfile; index: number } {
   const xsM = added.points_m.map(([xM]) => xM);
   const xM = (Math.min(...xsM) + Math.max(...xsM)) / 2;
   const depthM = interfaceDepthM(added.points_m, xM);
@@ -264,13 +264,13 @@ export function addInterface(drawing: DrawingAndLine, added: Interface): { drawi
 
 /** Interface `index` removed, the layer under it merged into the one over it, whose values stay:
  * a last layer, the half-space, always stays. */
-export function removeInterface(drawing: DrawingAndLine, index: number): DrawingAndLine {
+export function removeInterface(drawing: DrawingAndProfile, index: number): DrawingAndProfile {
   const { interfaces, layers } = drawing.drawing;
   if (index < 0 || index >= interfaces.length) return drawing;
   return editDrawing(drawing, { interfaces: interfaces.toSpliced(index, 1), layers: layers.toSpliced(index + 1, 1) });
 }
 
-/** Layer `layer` split in two (splitBy) where it is thickest, along the line, as its interfaces'
+/** Layer `layer` split in two (splitBy) where it is thickest, along the profile, as its interfaces'
  * points and every cell's edge across sample it: by an interface at its middle depth there (to a
  * hundredth of a cell), straight across, or where its base rises above that depth, as its base,
  * half that thickness above it; or, where the base rises nearer the model's top than that, the base
@@ -278,7 +278,7 @@ export function removeInterface(drawing: DrawingAndLine, index: number): Drawing
  * cell (sigpipe lays the cut on the layer's top where it is drawn higher). Shifted or scaled, an
  * interface keeps its shape between its points, smooth or straight: the cut never lies under the
  * base. A layer pinched out all along is not split. */
-export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLine {
+export function splitLayer(drawing: DrawingAndProfile, layer: number): DrawingAndProfile {
   const drawn = drawing.drawing;
   const [startM, endM, cellM] = [drawn.span_m[0], drawn.span_m[1], drawn.cell_m[0]];
   const xsM = [
@@ -313,38 +313,38 @@ export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLi
 }
 
 /** Layer `index` with `changes` (its name, values). */
-export function editLayer(drawing: DrawingAndLine, index: number, changes: Partial<Layer>): DrawingAndLine {
+export function editLayer(drawing: DrawingAndProfile, index: number, changes: Partial<Layer>): DrawingAndProfile {
   return editDrawing(drawing, { layers: drawing.drawing.layers.with(index, { ...drawing.drawing.layers[index], ...changes }) });
 }
 
-function withShape(drawing: DrawingAndLine, index: number, shape: Shape): DrawingAndLine {
+function withShape(drawing: DrawingAndProfile, index: number, shape: Shape): DrawingAndProfile {
   return editDrawing(drawing, { shapes: drawing.drawing.shapes.with(index, shape) });
 }
 
 /** `shape` added on top of the others, over every layer. */
-export function addShape(drawing: DrawingAndLine, shape: Shape): { drawing: DrawingAndLine; index: number } {
+export function addShape(drawing: DrawingAndProfile, shape: Shape): { drawing: DrawingAndProfile; index: number } {
   return { drawing: editDrawing(drawing, { shapes: [shape, ...drawing.drawing.shapes] }), index: 0 };
 }
 
 /** Shape `index` with `changes` (its name, values, smoothness, place or size). */
-export function editShape(drawing: DrawingAndLine, index: number, changes: Partial<Shape>): DrawingAndLine {
+export function editShape(drawing: DrawingAndProfile, index: number, changes: Partial<Shape>): DrawingAndProfile {
   return withShape(drawing, index, { ...drawing.drawing.shapes[index], ...changes } as Shape);
 }
 
 /** Shape `index` removed. */
-export function removeShape(drawing: DrawingAndLine, index: number): DrawingAndLine {
+export function removeShape(drawing: DrawingAndProfile, index: number): DrawingAndProfile {
   return editDrawing(drawing, { shapes: drawing.drawing.shapes.toSpliced(index, 1) });
 }
 
 /** Shape `from` moved to place `to` among the shapes (the first on top). */
-export function moveShape(drawing: DrawingAndLine, from: number, to: number): DrawingAndLine {
+export function moveShape(drawing: DrawingAndProfile, from: number, to: number): DrawingAndProfile {
   const shapes = drawing.drawing.shapes.toSpliced(from, 1);
   return editDrawing(drawing, { shapes: shapes.toSpliced(clamp(to, 0, shapes.length), 0, drawing.drawing.shapes[from]) });
 }
 
-/** Shape `index` moved by `byM` (m along the line and down), an outline's points kept no higher
+/** Shape `index` moved by `byM` (m along the profile and down), an outline's points kept no higher
  * than the section's top. */
-export function moveShapeBy(drawing: DrawingAndLine, index: number, byM: Point): DrawingAndLine {
+export function moveShapeBy(drawing: DrawingAndProfile, index: number, byM: Point): DrawingAndProfile {
   const shape = drawing.drawing.shapes[index];
   if (shape.kind === "outline") return withShape(drawing, index, { ...shape, points_m: movedBy(shape.points_m, byM, drawing.drawing) });
   const centerM = kept([shape.center_m[0] + byM[0], shape.center_m[1] + byM[1]], drawing.drawing);
@@ -353,7 +353,7 @@ export function moveShapeBy(drawing: DrawingAndLine, index: number, byM: Point):
 
 /** Shape `index` (a circle, an ellipse or a rectangle) reshaped by its handle dragged to `toM`:
  * a circle's edge, an ellipse's or a rectangle's corner (turned with it); a cell at least. */
-export function reshape(drawing: DrawingAndLine, index: number, toM: Point): DrawingAndLine {
+export function reshape(drawing: DrawingAndProfile, index: number, toM: Point): DrawingAndProfile {
   const shape = drawing.drawing.shapes[index];
   const leastM = Math.min(...drawing.drawing.cell_m) / 2;
   if (shape.kind === "circle") {
@@ -371,7 +371,7 @@ export function reshape(drawing: DrawingAndLine, index: number, toM: Point): Dra
 }
 
 /** `pointM` added to outline `index` (a shape), in the edge it lengthens least. */
-export function addOutlinePoint(drawing: DrawingAndLine, index: number, pointM: Point): DrawingAndLine {
+export function addOutlinePoint(drawing: DrawingAndProfile, index: number, pointM: Point): DrawingAndProfile {
   const shape = drawing.drawing.shapes[index];
   if (shape.kind !== "outline") return drawing;
   const atM: Point = [pointM[0], Math.max(pointM[1], 0)];
@@ -387,7 +387,7 @@ export function addOutlinePoint(drawing: DrawingAndLine, index: number, pointM: 
 
 /** Point `point` of outline `index` moved to `toM`, no higher than the section's top, and not
  * onto either neighbour (within POSITION_MARGIN_M). */
-export function moveOutlinePoint(drawing: DrawingAndLine, index: number, point: number, toM: Point): DrawingAndLine {
+export function moveOutlinePoint(drawing: DrawingAndProfile, index: number, point: number, toM: Point): DrawingAndProfile {
   const shape = drawing.drawing.shapes[index];
   if (shape.kind !== "outline") return drawing;
   const atM: Point = [toM[0], Math.max(toM[1], 0)];
@@ -398,27 +398,27 @@ export function moveOutlinePoint(drawing: DrawingAndLine, index: number, point: 
 }
 
 /** Point `point` of outline `index` removed: an outline keeps three. */
-export function removeOutlinePoint(drawing: DrawingAndLine, index: number, point: number): DrawingAndLine {
+export function removeOutlinePoint(drawing: DrawingAndProfile, index: number, point: number): DrawingAndProfile {
   const shape = drawing.drawing.shapes[index];
   if (shape.kind !== "outline" || shape.points_m.length <= 3) return drawing;
   return withShape(drawing, index, { ...shape, points_m: shape.points_m.toSpliced(point, 1) });
 }
 
 /** The section's frame changed (its span, depth or cells). */
-export function editDrawing(drawing: DrawingAndLine, changes: Partial<Drawing>): DrawingAndLine {
+export function editDrawing(drawing: DrawingAndProfile, changes: Partial<Drawing>): DrawingAndProfile {
   return { ...drawing, drawing: { ...drawing.drawing, ...changes } };
 }
 
-/** The line with `changes` (its settings, each whole). */
-export function editLine(drawing: DrawingAndLine, changes: Partial<LineFile>): DrawingAndLine {
-  return { ...drawing, line: { ...drawing.line, ...changes } };
+/** The profile with `changes` (its settings, each whole). */
+export function editProfile(drawing: DrawingAndProfile, changes: Partial<ProfileFile>): DrawingAndProfile {
+  return { ...drawing, profile: { ...drawing.profile, ...changes } };
 }
 
-/** The line with the ground's quality factor `qualityFactor` (null: an elastic line, which takes
+/** The profile with the ground's quality factor `qualityFactor` (null: an elastic profile, which takes
  * no bulk one: it is the attenuation's). */
-export function withQualityFactor(drawing: DrawingAndLine, qualityFactor: number | null): DrawingAndLine {
-  const { specfem2d } = drawing.line;
-  return editLine(drawing, {
+export function withQualityFactor(drawing: DrawingAndProfile, qualityFactor: number | null): DrawingAndProfile {
+  const { specfem2d } = drawing.profile;
+  return editProfile(drawing, {
     quality_factor: qualityFactor,
     specfem2d: qualityFactor === null ? { ...specfem2d, bulk_quality_factor: null } : specfem2d,
   });
@@ -448,21 +448,21 @@ export const parText = (value: ParFileEntry[1]): string => String(value);
 /** Where `xM` goes among `positionsM` (in order): after those at its x. */
 const placeOf = (positionsM: number[], xM: number) => positionsM.filter((placedM) => placedM <= xM).length;
 
-/** The line's receivers at `positionsM`, on the surface (PAC places them nowhere else): none
+/** The profile's receivers at `positionsM`, on the surface (PAC places them nowhere else): none
  * (null) where none is left. */
-function withReceivers(drawing: DrawingAndLine, positionsM: number[]): DrawingAndLine {
-  return editLine(drawing, {
+function withReceivers(drawing: DrawingAndProfile, positionsM: number[]): DrawingAndProfile {
+  return editProfile(drawing, {
     receivers: positionsM.length
       ? { positions_m: positionsM, count: positionsM.length, spacing_m: receiverSpacingM(positionsM), depths_m: null }
       : null,
   });
 }
 
-/** `count` receivers in a row from `firstM` (m) at `spacingM` (m), on the surface: the line's own
+/** `count` receivers in a row from `firstM` (m) at `spacingM` (m), on the surface: the profile's own
  * row from 0. */
-export function placeRow(drawing: DrawingAndLine, firstM: number, spacingM: number, count: number): DrawingAndLine {
+export function placeRow(drawing: DrawingAndProfile, firstM: number, spacingM: number, count: number): DrawingAndProfile {
   if (samePosition(firstM, 0))
-    return editLine(drawing, { receivers: { positions_m: null, count, spacing_m: spacingM, depths_m: null } });
+    return editProfile(drawing, { receivers: { positions_m: null, count, spacing_m: spacingM, depths_m: null } });
   return withReceivers(
     drawing,
     Array.from({ length: count }, (_, i) => firstM + i * spacingM),
@@ -470,9 +470,9 @@ export function placeRow(drawing: DrawingAndLine, firstM: number, spacingM: numb
 }
 
 /** A receiver added at `xM` on the surface, among the others in order (none where one is there):
- * the line's first too, which sigpipe refuses until a second is placed. */
-export function addReceiver(drawing: DrawingAndLine, xM: number): DrawingAndLine {
-  const { receivers } = drawing.line;
+ * the profile's first too, which sigpipe refuses until a second is placed. */
+export function addReceiver(drawing: DrawingAndProfile, xM: number): DrawingAndProfile {
+  const { receivers } = drawing.profile;
   const positionsM = receiverPositionsM(receivers);
   if (positionsM.some((placedM) => samePosition(placedM, xM))) return drawing;
   const place = placeOf(positionsM, xM);
@@ -481,8 +481,8 @@ export function addReceiver(drawing: DrawingAndLine, xM: number): DrawingAndLine
 
 /** Receiver `index` moved along the surface to `xM`, kept between its neighbours; where it stays
  * at its x, the drawing as it is (a row kept). */
-export function moveReceiver(drawing: DrawingAndLine, index: number, xM: number): DrawingAndLine {
-  const { receivers } = drawing.line;
+export function moveReceiver(drawing: DrawingAndProfile, index: number, xM: number): DrawingAndProfile {
+  const { receivers } = drawing.profile;
   if (receivers === null) return drawing;
   const positionsM = receiverPositionsM(receivers);
   const lowM = index > 0 ? positionsM[index - 1] + GAP_M : -Infinity;
@@ -491,17 +491,17 @@ export function moveReceiver(drawing: DrawingAndLine, index: number, xM: number)
   return samePosition(toM, positionsM[index]) ? drawing : withReceivers(drawing, positionsM.with(index, toM));
 }
 
-/** Receiver `index` removed: the last one too, the line then without receivers. */
-export function removeReceiver(drawing: DrawingAndLine, index: number): DrawingAndLine {
-  const { receivers } = drawing.line;
+/** Receiver `index` removed: the last one too, the profile then without receivers. */
+export function removeReceiver(drawing: DrawingAndProfile, index: number): DrawingAndProfile {
+  const { receivers } = drawing.profile;
   const positionsM = receiverPositionsM(receivers);
   return withReceivers(drawing, positionsM.toSpliced(index, 1));
 }
 
-/** The line's shots at `positionsM`, on the surface (PAC places them nowhere else): the shots given
+/** The profile's shots at `positionsM`, on the surface (PAC places them nowhere else): the shots given
  * from now on, no rule, at the trigger error the noise draws. */
-function withShots(drawing: DrawingAndLine, positionsM: number[]): DrawingAndLine {
-  return editLine(drawing, {
+function withShots(drawing: DrawingAndProfile, positionsM: number[]): DrawingAndProfile {
+  return editProfile(drawing, {
     shots: {
       every: null,
       between: false,
@@ -515,32 +515,32 @@ function withShots(drawing: DrawingAndLine, positionsM: number[]): DrawingAndLin
 
 /** The shots placed by hand from now on, where they stand (`shotPositionsM`, as the server places
  * a rule's). */
-export const shotsByHand = (drawing: DrawingAndLine, shotPositionsM: number[]): DrawingAndLine =>
+export const shotsByHand = (drawing: DrawingAndProfile, shotPositionsM: number[]): DrawingAndProfile =>
   withShots(drawing, shotPositionsM);
 
-/** The shots placed by the line's rule, as it begins (one past each end, a spacing out), the
+/** The shots placed by the profile's rule, as it begins (one past each end, a spacing out), the
  * first chosen. */
-export const shotsByRule = (drawing: DrawingAndLine): DrawingAndLine => ({ ...editLine(drawing, { shots: RULE }), shot: 0 });
+export const shotsByRule = (drawing: DrawingAndProfile): DrawingAndProfile => ({ ...editProfile(drawing, { shots: RULE }), shot: 0 });
 
-/** The line's rule with `changes`: its shots others, the first chosen. */
+/** The profile's rule with `changes`: its shots others, the first chosen. */
 export function editShotRule(
-  drawing: DrawingAndLine,
+  drawing: DrawingAndProfile,
   changes: Partial<Pick<Shots, "every" | "between" | "end_spacing_count">>,
-): DrawingAndLine {
-  return { ...editLine(drawing, { shots: { ...drawing.line.shots, ...changes } }), shot: 0 };
+): DrawingAndProfile {
+  return { ...editProfile(drawing, { shots: { ...drawing.profile.shots, ...changes } }), shot: 0 };
 }
 
-/** A shot placed at `xM` on the surface among the line's shots (at `shotPositionsM`, as the server
+/** A shot placed at `xM` on the surface among the profile's shots (at `shotPositionsM`, as the server
  * places them), in order: the shot chosen kept, the first chosen. */
-export function addShot(drawing: DrawingAndLine, xM: number, shotPositionsM: number[]): DrawingAndLine {
+export function addShot(drawing: DrawingAndProfile, xM: number, shotPositionsM: number[]): DrawingAndProfile {
   const place = placeOf(shotPositionsM, xM);
   const shot = shotPositionsM.length && place <= drawing.shot ? drawing.shot + 1 : drawing.shot;
   return { ...withShots(drawing, shotPositionsM.toSpliced(place, 0, xM)), shot };
 }
 
-/** Shot `index` of the line's (at `shotPositionsM`) moved along the surface to `xM`, kept between
+/** Shot `index` of the profile's (at `shotPositionsM`) moved along the surface to `xM`, kept between
  * its neighbours: the shots placed, a rule's too; where it stays, the drawing as it is. */
-export function moveShot(drawing: DrawingAndLine, index: number, xM: number, shotPositionsM: number[]): DrawingAndLine {
+export function moveShot(drawing: DrawingAndProfile, index: number, xM: number, shotPositionsM: number[]): DrawingAndProfile {
   const toM = clamp(
     xM,
     index > 0 ? shotPositionsM[index - 1] : -Infinity,
@@ -550,10 +550,10 @@ export function moveShot(drawing: DrawingAndLine, index: number, xM: number, sho
   return withShots(drawing, shotPositionsM.with(index, toM));
 }
 
-/** Shot `index` of the line's (at `shotPositionsM`) removed, the last one too: the shot chosen
+/** Shot `index` of the profile's (at `shotPositionsM`) removed, the last one too: the shot chosen
  * kept, or where it is the one removed, the one in its place (the last one before it where it
  * was last). */
-export function removeShot(drawing: DrawingAndLine, index: number, shotPositionsM: number[]): DrawingAndLine {
+export function removeShot(drawing: DrawingAndProfile, index: number, shotPositionsM: number[]): DrawingAndProfile {
   const shot = index < drawing.shot ? drawing.shot - 1 : Math.min(drawing.shot, Math.max(shotPositionsM.length - 2, 0));
   return { ...withShots(drawing, shotPositionsM.toSpliced(index, 1)), shot };
 }
@@ -590,23 +590,23 @@ export function redo<T>(history: History<T>): History<T> {
   return { past: [...history.past, history.present], present: history.future[0], future: history.future.slice(1) };
 }
 
-/** Whether `drawing` holds an edit `saved` does not: its ground or its line changed. The shot
+/** Whether `drawing` holds an edit `saved` does not: its ground or its profile changed. The shot
  * chosen is a view, saved with the next edit. */
-export const unsaved = (drawing: DrawingAndLine, saved: DrawingAndLine): boolean =>
-  drawing.drawing !== saved.drawing || drawing.line !== saved.line;
+export const unsaved = (drawing: DrawingAndProfile, saved: DrawingAndProfile): boolean =>
+  drawing.drawing !== saved.drawing || drawing.profile !== saved.profile;
 
 /** What a tab keeps of a drawing open: its name, the drawing as edited, and as saved when the edit
  * began (`from`; none kept by an earlier PAC). */
 export interface KeptEdit {
   name: string;
-  drawing: DrawingAndLine;
-  from?: DrawingAndLine;
+  drawing: DrawingAndProfile;
+  from?: DrawingAndProfile;
 }
 
 /** The drawing `found` (the server's, as saved) as the tab last left it (`kept`): its edit, where
- * the tab edited this one's ground or line since it was saved; a copy never edited (another tab
+ * the tab edited this one's ground or profile since it was saved; a copy never edited (another tab
  * may have saved since), or a shot chosen alone, is none. */
-export function keptEdit(kept: KeptEdit | null | undefined, name: string, found: DrawingAndLine): DrawingAndLine {
-  const edited = (drawing: DrawingAndLine) => JSON.stringify([drawing.drawing, drawing.line]);
+export function keptEdit(kept: KeptEdit | null | undefined, name: string, found: DrawingAndProfile): DrawingAndProfile {
+  const edited = (drawing: DrawingAndProfile) => JSON.stringify([drawing.drawing, drawing.profile]);
   return kept?.name === name && edited(kept.drawing) !== edited(kept.from ?? found) ? kept.drawing : found;
 }

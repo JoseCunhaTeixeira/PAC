@@ -31,7 +31,7 @@ import type { Selection, Tool } from "../Section";
 import { Group, Value } from "./Group";
 import type {
   SchemaAnyShape as Shape,
-  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaDrawingAndProfile as DrawingAndProfile,
   SchemaElastic as Elastic,
   SchemaMaterial as Material,
   SchemaPreview as Preview,
@@ -55,14 +55,14 @@ const PROPERTIES: [keyof SoilProperties, string, string | undefined, string, Bou
 ];
 
 interface Props {
-  drawing: DrawingAndLine;
+  drawing: DrawingAndProfile;
   preview: Preview | null;
   selection: Selection;
   refusals: Refusal[];
   /** Each soil type's properties, the server's; null until they come. */
   soils: readonly SoilChoice[] | null;
   onSelect(selection: Selection): void;
-  onEdit(next: DrawingAndLine): void;
+  onEdit(next: DrawingAndProfile): void;
   /** A tool taken up: the surface's and the water table's drawing begun. */
   onTool(tool: Tool): void;
 }
@@ -233,9 +233,9 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           gt={0}
           takenOnLeave
           title="Every layer's shear Q, at 10 Hz"
-          value={drawing.line.quality_factor ?? Number.NaN}
-          error={refusedAt(refusals, ["line", "quality_factor"])[0]}
-          warning={qualityFactorCaution(drawing.line.quality_factor ?? null)}
+          value={drawing.profile.quality_factor ?? Number.NaN}
+          error={refusedAt(refusals, ["profile", "quality_factor"])[0]}
+          warning={qualityFactorCaution(drawing.profile.quality_factor ?? null)}
           onChange={(qualityFactor) => onEdit(withQualityFactor(drawing, bound(qualityFactor)))}
         />
       </Group>
@@ -328,7 +328,7 @@ function PartRow(props: {
 /** Whether a part or a field of the panel says `refusal` (each what is within its place): a layer's
  * and an interface's row (none over a background), a shape's, the surface's and the water table's
  * where drawn, the quality factor's. */
-function saidOnAPart(drawing: DrawingAndLine, refusal: Refusal): boolean {
+function saidOnAPart(drawing: DrawingAndProfile, refusal: Refusal): boolean {
   const drawn = drawing.drawing;
   const places: Place[] = [
     ...(drawn.background
@@ -336,7 +336,7 @@ function saidOnAPart(drawing: DrawingAndLine, refusal: Refusal): boolean {
       : drawn.layers.flatMap((_, i): Place[] => [["drawing", "layers", i], ...(i > 0 ? [["drawing", "interfaces", i - 1]] : [])])),
     ...drawn.shapes.map((_, i): Place => ["drawing", "shapes", i]),
     ...(["surface", "water_table"] as const).filter((name) => drawn[name] != null).map((name): Place => ["drawing", name]),
-    ["line", "quality_factor"],
+    ["profile", "quality_factor"],
   ];
   return places.some((place) => isWithin(refusal, place));
 }
@@ -571,7 +571,7 @@ function InterfaceRow(props: {
           pointsM={props.interface.points_m}
           chosen={props.point}
           least={1}
-          alongTheLine
+          alongTheProfile
           what="Point"
           onChange={(points_m) => props.onChange({ points_m })}
           onRemove={props.onRemovePoint}
@@ -643,7 +643,7 @@ function ShapeFields({
             pointsM={shape.points_m}
             chosen={point}
             least={3}
-            alongTheLine={false}
+            alongTheProfile={false}
             what="Point"
             onChange={(points_m) => onChange({ points_m })}
             onRemove={onRemovePoint}
@@ -704,23 +704,23 @@ function ShapeFields({
   }
 }
 
-/** Points as rows of numbers (x along the line and depth, m), the chosen one marked, each removed
+/** Points as rows of numbers (x along the profile and depth, m), the chosen one marked, each removed
  * by its button (`least` are kept). `what` names a point for its row ("Point 2"). Where the
- * points go `alongTheLine` (an interface's) they are put in order of x when one is
+ * points go `alongTheProfile` (an interface's) they are put in order of x when one is
  * typed. */
 function PointsTable(props: {
   pointsM: Point[];
   chosen: number | undefined;
   least: number;
-  alongTheLine: boolean;
+  alongTheProfile: boolean;
   what: string;
   onChange(pointsM: Point[]): void;
   onRemove(point: number): void;
 }) {
-  const { pointsM, chosen, least, alongTheLine, what, onChange, onRemove } = props;
+  const { pointsM, chosen, least, alongTheProfile, what, onChange, onRemove } = props;
   const set = (i: number, toM: Point) => {
     const moved = pointsM.map((given, j) => (j === i ? toM : given));
-    onChange(alongTheLine ? moved.sort((a, b) => a[0] - b[0]) : moved);
+    onChange(alongTheProfile ? moved.sort((a, b) => a[0] - b[0]) : moved);
   };
   return (
     <table className="points">
@@ -794,10 +794,10 @@ const INTERFACES: Record<InterfaceName, { title: string; note: string; none: str
  * how to draw it; else its smoothness, its points and its removal. */
 function InterfaceFields(props: {
   name: InterfaceName;
-  drawing: DrawingAndLine;
+  drawing: DrawingAndProfile;
   selection: Selection;
   refusals: Refusal[];
-  onEdit(next: DrawingAndLine): void;
+  onEdit(next: DrawingAndProfile): void;
   onTool(tool: Tool): void;
 }) {
   const { name, drawing, selection, refusals, onEdit, onTool } = props;
@@ -826,7 +826,7 @@ function InterfaceFields(props: {
             pointsM={current.points_m}
             chosen={selection?.kind === name ? selection.point : undefined}
             least={1}
-            alongTheLine
+            alongTheProfile
             what={what}
             onChange={(points_m) => onEdit(editInterface(drawing, at, { points_m }))}
             onRemove={(point) => onEdit(removeInterfacePoint(drawing, at, point))}
