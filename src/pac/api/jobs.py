@@ -16,7 +16,7 @@ from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.running.tasks import Stopped
 
 from pac.models.inversion import InversionRunConfig
-from pac.models.jobs import Job, JobKind, JobState, WindowError
+from pac.models.jobs import CheckPhase, Job, JobKind, JobState, WindowError
 from pac.models.petro_inversion import PetroInversionRunConfig
 from pac.models.processing import ProcessingRequest
 from pac.runners.computing import run_compute
@@ -99,12 +99,20 @@ class JobManager:
     ) -> Job:
         """Check drawing `drawing`'s profile on `workers` cores, as `saved` (its saved_bytes when
         asked: run_check), its modeling timed where `timed`: its progress its runs meshed, then its
-        trials; its ProfileCheck set on it before it ends; stopped, nothing kept."""
+        trials, each its phase; its ProfileCheck set on it before it ends; stopped, nothing kept."""
         job = self._new_job("check", drawing)
         stop = self._stops[job.id]
 
         def work() -> list[WindowError]:
-            checked = run_check(drawing, workers, saved, timed, self._progress(job.id), stop)
+            checked = run_check(
+                drawing,
+                workers,
+                saved,
+                timed,
+                self._progress(job.id, "meshing"),
+                self._progress(job.id, "timing"),
+                stop,
+            )
             self._changed(job.id, profile_check=checked)
             return []
 
@@ -156,13 +164,16 @@ class JobManager:
         with self._lock:
             self._jobs[job_id] = self._jobs[job_id].replace(**changes)
 
-    def _progress(self, job_id: str) -> Callable[[int, int, WindowError | None], None]:
+    def _progress(
+        self, job_id: str, phase: CheckPhase | None = None
+    ) -> Callable[[int, int, WindowError | None], None]:
         def on_progress(completed: int, total: int, error: WindowError | None) -> None:
             with self._lock:
                 job = self._jobs[job_id]
                 self._jobs[job_id] = job.replace(
                     completed=completed,
                     total=total,
+                    phase=phase,
                     errors=job.errors if error is None else (*job.errors, error),
                 )
 

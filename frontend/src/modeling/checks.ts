@@ -2,7 +2,7 @@
 // sorted by what they found, the tab's mark, the shots that fail (red on the section), what to
 // change in the page's words, the request a Check answers, and its button while it runs.
 
-import type { SchemaCheck as Check, SchemaJob as Job } from "../schema";
+import type { SchemaCheck as Check, SchemaCheckPhase as CheckPhase, SchemaJob as Job } from "../schema";
 
 // The order the tab lists the checks in: those that fail, then those that warn, then the others.
 const RANKS: Record<Check["verdict"], number> = { fails: 0, warns: 1, holds: 2 };
@@ -50,9 +50,12 @@ const sortedJson = (value: unknown): string =>
 export const checkedRequest = <Request extends { shot: number }>(request: Request): string =>
   sortedJson({ ...request, shot: undefined });
 
+/** What a Check counts while it runs, on its button: its shots meshed, then its modeling's trials. */
+const PHASE_WORDS: Record<CheckPhase, string> = { meshing: "Meshing", timing: "Timing" };
+
 /** The Check's button while it runs (`job`: its job, once accepted): queued behind the job
- * running, or its steps done of their total once counted. */
+ * running, then its phase and its steps done of their total once counted. */
 export function checkingText(job: Job | null): string {
   if (job?.state === "queued") return "Queued…";
-  return job && job.total > 0 ? `Checking ${job.completed}/${job.total}` : "Checking…";
+  return job?.phase ? `${PHASE_WORDS[job.phase]} ${job.completed}/${job.total}` : "Checking…";
 }

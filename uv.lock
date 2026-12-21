@@ -1376,7 +1376,7 @@ wheels = [
 [[package]]
 name = "paco"
 version = "1.0.0"
-source = { git = "https://github.com/JoseCunhaTeixeira/PACo#18a51df9139100c5563642003f3628fe2d07da85" }
+source = { git = "https://github.com/JoseCunhaTeixeira/PACo#8ab49325b2d6e5de941851ea283d85ed88aeede2" }
 dependencies = [
     { name = "anthropic" },
     { name = "anyio" },
@@ -1978,7 +1978,7 @@ wheels = [
 [[package]]
 name = "sigpipe"
 version = "1.0.0"
-source = { git = "https://github.com/JoseCunhaTeixeira/sigpipe#7e498d248aa20b32ee80c2b9e13189ff4bbf30b9" }
+source = { git = "https://github.com/JoseCunhaTeixeira/sigpipe#fd263d25c5e23542ca69f3720bf8ee0531af55df" }
 dependencies = [
     { name = "h5py" },
     { name = "matplotlib" },

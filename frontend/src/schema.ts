@@ -2286,6 +2286,8 @@ export interface components {
             /** Shot Indices */
             shot_indices: number[];
         };
+        /** @enum {string} */
+        CheckPhase: "meshing" | "timing";
         /**
          * Choices
          * @description What the assistant's sets try, a row each value of a list, and what every set takes
@@ -3570,6 +3572,7 @@ export interface components {
              * @default 0
              */
             total: number;
+            phase?: components["schemas"]["CheckPhase"] | null;
             /** Elapsed S */
             elapsed_s?: number | null;
             /** Error */
@@ -6936,6 +6939,7 @@ export type SchemaChains = components['schemas']['Chains'];
 export type SchemaChangingGround = components['schemas']['ChangingGround'];
 export type SchemaChatEvent = components['schemas']['ChatEvent'];
 export type SchemaCheck = components['schemas']['Check'];
+export type SchemaCheckPhase = components['schemas']['CheckPhase'];
 export type SchemaChoices = components['schemas']['Choices'];
 export type SchemaCircle = components['schemas']['Circle'];
 export type SchemaColumnGround = components['schemas']['ColumnGround'];

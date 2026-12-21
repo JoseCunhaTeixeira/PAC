@@ -48,7 +48,7 @@ from pac.io.paths import MODELING_DIR
 from pac.models.jobs import WindowError
 from pac.models.modeling import Machine
 from pac.models.request import server_cores
-from pac.runners.computing import ProgressCallback
+from pac.runners.computing import ProgressCallback, sigpipe_progress
 from pac.views import VIEW_FRAME_COUNT, ground_frame, run_waves_view
 
 logger = logging.getLogger(__name__)
@@ -79,9 +79,7 @@ def run_modeling(
         profile = model_profile(
             description,
             workers,
-            on_progress=None
-            if on_progress is None
-            else lambda done, total: on_progress(done, total, None),
+            on_progress=sigpipe_progress(on_progress),
             stop=stop,
             frame_count=VIEW_FRAME_COUNT,
             on_waves=lambda run, waves: _keep_run_waves(modeled, description, frame, run, waves),
@@ -113,12 +111,14 @@ def run_check(
     saved: tuple[bytes, bytes],
     timed: bool,
     on_progress: ProgressCallback | None = None,
+    on_timing: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> ProfileCheck:
     """The Check of drawing `drawing` (its saved profile) on `workers` cores (sigpipe's
     check_profile): its runs meshed as run_modeling's modeling meshes them and checked, then, where
     `timed`, their modeling tried, each run's waves with them as run_modeling keeps them
-    (VIEW_FRAME_COUNT frames), `on_progress` told. A ValueError where the drawing is no longer as
+    (VIEW_FRAME_COUNT frames), `on_progress` told over its runs meshed, `on_timing` over its
+    modeling's trials. A ValueError where the drawing is no longer as
     `saved` (its saved_bytes when the Check was asked: saved since, while it was queued). Stopped
     once `stop` is set; check_profile's errors (ValueError where the physics refuses the
     profile)."""
@@ -130,12 +130,11 @@ def run_check(
     checked = check_profile(
         description,
         workers,
-        on_progress=None
-        if on_progress is None
-        else lambda done, total: on_progress(done, total, None),
+        on_progress=sigpipe_progress(on_progress),
         stop=stop,
         timed=timed,
         frame_count=VIEW_FRAME_COUNT,
+        on_timing=sigpipe_progress(on_timing),
     )
     if checked.modeling_time is not None:
         logger.info(

@@ -1284,7 +1284,7 @@ test("the profile waits while its Check runs, the Checks tab turning a wheel; bo
   await seeded(request, name);
   // A Check running until the test lets it end.
   let ended = false;
-  const job = { id: "check-stub", kind: "check", target: name, stopping: false, completed: 1, total: 4, elapsed_s: 1, error: null, errors: [] };
+  const job = { id: "check-stub", kind: "check", target: name, stopping: false, phase: "meshing", completed: 1, total: 2, elapsed_s: 1, error: null, errors: [] };
   await page.route("**/jobs/check", (route) => route.fulfill({ json: { ...job, state: "running" } }));
   await page.route("**/jobs/check-stub", (route) =>
     route.fulfill({ json: ended ? { ...job, state: "succeeded", completed: 4, profile_check: STUB_FOUND } : { ...job, state: "running" } }),
@@ -1298,6 +1298,8 @@ test("the profile waits while its Check runs, the Checks tab turning a wheel; bo
   await tab(page, "Checks");
   await checkButtonOf(page).click();
   await expect(modelButton).toBeDisabled();
+  // Its button says its phase: its shots meshed.
+  await expect(page.locator(".side-body").getByRole("button", { name: "Meshing 1/2" })).toBeVisible();
   // The wheel on the Checks tab, seen from the other tabs too; gone once the Check ends, its mark
   // in its place.
   const turning = page.getByRole("tab", { name: "Checks checking" });

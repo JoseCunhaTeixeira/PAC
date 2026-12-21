@@ -1137,6 +1137,9 @@ def test_a_check_job_checks_every_shot_and_times_its_modeling() -> None:
     job = _checked(drawing)
 
     assert job["state"] == "succeeded", job
+    # Its phase told with its progress: its shots meshed, then its modeling timed, the stub's one
+    # trial last.
+    assert (job["phase"], job["completed"], job["total"]) == ("timing", 1, 1)
     profile_check = job["profile_check"]
     assert [check["name"] for check in profile_check["checks"]] == [
         "Ground",
@@ -1659,6 +1662,8 @@ def test_without_specfem2d_a_drawing_is_checked_untimed_and_saved_and_its_modeli
     job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
 
     assert checked["state"] == "succeeded", checked
+    # Meshed alone: its last phase the meshing, every shot meshed.
+    assert checked["phase"] == "meshing" and checked["completed"] == checked["total"] > 0
     profile_check = checked["profile_check"]
     assert [found["name"] for found in profile_check["checks"]] == ["Ground", *MESH_CHECKS]
     assert profile_check["modeling_time"] is None

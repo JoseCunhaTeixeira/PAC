@@ -21,6 +21,12 @@ logger = logging.getLogger(__name__)
 ProgressCallback = Callable[[int, int, WindowError | None], None]
 
 
+def sigpipe_progress(on_progress: ProgressCallback | None) -> Callable[[int, int], None] | None:
+    """`on_progress` told as sigpipe tells a progress: its steps done of their total, no window's
+    error."""
+    return None if on_progress is None else lambda done, total: on_progress(done, total, None)
+
+
 def run_compute(
     request: ProcessingRequest,
     on_progress: ProgressCallback | None = None,
@@ -42,9 +48,7 @@ def run_compute(
         profile_path,
         PROCESSING_DIR / profile.name,
         workers=request.workers,
-        on_progress=None
-        if on_progress is None
-        else lambda done, total: on_progress(done, total, None),
+        on_progress=sigpipe_progress(on_progress),
         packages=PACKAGES,
         stop=stop,
     )

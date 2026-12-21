@@ -16,6 +16,8 @@ type RunJobKind = Literal["inversion", "petro_inversion", "measuring"]
 # What holds a run while it changes it: sigpipe's profile runner computing it (PAC's processing job,
 # PACo's), or PAC's job of a kind that works on a run.
 type RunHolder = Literal["computing"] | RunJobKind
+# What a check job counts while it runs: its shots meshed, then its modeling's trials timed.
+type CheckPhase = Literal["meshing", "timing"]
 
 
 class JobState(StrEnum):
@@ -51,6 +53,7 @@ class Job(Model):
     stopping: bool = False  # a stop was asked, and the job has not ended yet
     completed: int = 0
     total: int = 0
+    phase: CheckPhase | None = None  # a check job's, once it counts: what completed and total count
     elapsed_s: float | None = None  # set when ended: from its start (0 when it never started)
     error: str | None = None
     errors: tuple[WindowError, ...] = ()  # per-window failures

@@ -61,8 +61,8 @@ describe("a Check's checks", () => {
   });
 });
 
-/** A Check's job in `state`, `completed` of its `total` steps done. */
-const checking = (state: Job["state"], completed = 0, total = 0): Job => ({
+/** A Check's job in `state`, in its `phase`, `completed` of its `total` steps done. */
+const checking = (state: Job["state"], completed = 0, total = 0, phase: Job["phase"] = null): Job => ({
   id: "job_1",
   kind: "check",
   target: "room",
@@ -70,16 +70,18 @@ const checking = (state: Job["state"], completed = 0, total = 0): Job => ({
   stopping: false,
   completed,
   total,
+  phase,
   elapsed_s: null,
   error: null,
   errors: [],
 });
 
 describe("a Check's button", () => {
-  test("queued behind the job running, then its steps done once counted", () => {
+  test("queued behind the job running, then its phase: its shots meshed, then its trial runs timed", () => {
     expect(checkingText(null)).toBe("Checking…"); // asked, before its job
     expect(checkingText(checking("queued"))).toBe("Queued…");
     expect(checkingText(checking("running"))).toBe("Checking…");
-    expect(checkingText(checking("running", 3, 12))).toBe("Checking 3/12");
+    expect(checkingText(checking("running", 1, 3, "meshing"))).toBe("Meshing 1/3");
+    expect(checkingText(checking("running", 1, 2, "timing"))).toBe("Timing 1/2");
   });
 });
