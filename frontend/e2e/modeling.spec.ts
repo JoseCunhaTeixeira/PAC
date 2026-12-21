@@ -136,8 +136,9 @@ const tool = (page: Page, name: string) => page.getByRole("button", { name, exac
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: tabName(name) }).click();
 
-/** The side panel's tab `name`, the Checks tab's mark said after it where a check fails or warns. */
-const tabName = (name: string) => new RegExp(`^${name}( a check (fails|warns))?$`);
+/** The side panel's tab `name`, the Checks tab's sign said after it: its wheel while a Check runs, its
+ * mark where a check fails or warns. */
+const tabName = (name: string) => new RegExp(`^${name}( checking| a check (fails|warns))?$`);
 
 /** The Checks tab's button. */
 const checkButtonOf = (page: Page) => page.locator(".side-body").getByRole("button", { name: "Check", exact: true });
@@ -1278,7 +1279,7 @@ const STUB_FOUND = {
   },
 };
 
-test("the profile waits while its Check runs, free again once the Check ends", async ({ page, request }) => {
+test("the profile waits while its Check runs, the Checks tab turning a wheel; both free again once the Check ends", async ({ page, request }) => {
   const name = "check-holds";
   await seeded(request, name);
   // A Check running until the test lets it end.
@@ -1297,7 +1298,16 @@ test("the profile waits while its Check runs, free again once the Check ends", a
   await tab(page, "Checks");
   await checkButtonOf(page).click();
   await expect(modelButton).toBeDisabled();
+  // The wheel on the Checks tab, seen from the other tabs too; gone once the Check ends, its mark
+  // in its place.
+  const turning = page.getByRole("tab", { name: "Checks checking" });
+  await expect(turning).toBeVisible();
+  await tab(page, "Ground");
+  await expect(turning).toBeVisible();
   ended = true;
+  await expect(page.getByRole("tab", { name: "Checks a check fails" })).toBeVisible();
+  await expect(turning).toHaveCount(0);
+  await tab(page, "Checks");
   await expect(checkRows(page)).toHaveCount(4);
   await expect(modelButton).toBeEnabled();
 });

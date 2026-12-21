@@ -664,6 +664,13 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const checkCurrent = checked.sent !== null && checked.sent === checkAsked;
   const currentChecks = checkCurrent ? checked.found?.checks : undefined;
   const checkMark = checksMark(currentChecks ?? []);
+  // Beside the Checks tab's name: a wheel while a Check runs, else its mark where a check fails or
+  // warns.
+  const checksSign = checking ? (
+    <span className="spinner tab-spinner" role="img" aria-label="checking" />
+  ) : checkMark ? (
+    <i className={`tab-mark ${checkMark}`} role="img" aria-label={checkMark === "fails" ? "a check fails" : "a check warns"} />
+  ) : null;
   const failing = useMemo(() => failingShots(currentChecks ?? []), [currentChecks]);
   const wrongCount = useWrongCount();
 
@@ -888,14 +895,10 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             tabs={TABS.map(([id, label]) => ({
               value: id,
               label:
-                id === "checks" && checkMark ? (
+                id === "checks" && checksSign ? (
                   <>
                     {label}
-                    <i
-                      className={`tab-mark ${checkMark}`}
-                      role="img"
-                      aria-label={checkMark === "fails" ? "a check fails" : "a check warns"}
-                    />
+                    {checksSign}
                   </>
                 ) : (
                   label

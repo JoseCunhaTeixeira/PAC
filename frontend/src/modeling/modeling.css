@@ -991,7 +991,8 @@
 
 /* The Checks tab: the Check and its Stop, the shots checked; then each check, a mark, its name,
    what it found and what to change, the shots it fails in; out of date, dimmed. Its tab's name
-   marked red where a check fails, amber where one warns. */
+   marked red where a check fails, amber where one warns, a small wheel beside it while a Check
+   runs. */
 
 .modeling .tab-mark {
   width: 7px;
@@ -1006,6 +1007,13 @@
 
 .modeling .tab-mark.warns {
   background: var(--warn);
+}
+
+.modeling .tab-spinner {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+  flex-shrink: 0;
 }
 
 .modeling .checks-card {
