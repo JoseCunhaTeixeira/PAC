@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { adviceOf, checkedRequest, checksMark, failingShots, sortedChecks } from "./checks";
-import type { SchemaCheck as Check } from "../schema";
+import { adviceOf, checkedRequest, checkingText, checksMark, failingShots, sortedChecks } from "./checks";
+import type { SchemaCheck as Check, SchemaJob as Job } from "../schema";
 
 /** A check named `name` that found `verdict`, in the shots `shots` (from 0). */
 const check = (name: string, verdict: Check["verdict"], shots: number[] = []): Check => ({
@@ -58,5 +58,28 @@ describe("a Check's checks", () => {
     // What is listed keeps its order: shapes lie one over the other.
     const other = { ...saved, name: "square" };
     expect(checkedRequest(asked([saved, other]))).not.toBe(checkedRequest(asked([other, saved])));
+  });
+});
+
+/** A Check's job in `state`, `completed` of its `total` steps done. */
+const checking = (state: Job["state"], completed = 0, total = 0): Job => ({
+  id: "job_1",
+  kind: "check",
+  target: "room",
+  state,
+  stopping: false,
+  completed,
+  total,
+  elapsed_s: null,
+  error: null,
+  errors: [],
+});
+
+describe("a Check's button", () => {
+  test("queued behind the job running, then its steps done once counted", () => {
+    expect(checkingText(null)).toBe("Checking…"); // asked, before its job
+    expect(checkingText(checking("queued"))).toBe("Queued…");
+    expect(checkingText(checking("running"))).toBe("Checking…");
+    expect(checkingText(checking("running", 3, 12))).toBe("Checking 3/12");
   });
 });

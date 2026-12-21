@@ -2270,15 +2270,19 @@ export interface components {
         /**
          * Check
          * @description A check of a drawing's grid, of a profile's meshes or of its modeling: what it checks
-         *     (`name`), what it found, whether that holds, warns or fails (`verdict`), and the shots it warns
-         *     or fails in (`shot_indices`, from 0; none where the profile's settings alone say it).
+         *     (`name`), what it found, then in more detail (`details`: how a modeling's runs share the cores;
+         *     None where what it found says all), whether that holds, warns or fails (`verdict`), and the
+         *     shots it warns or fails in (`shot_indices`, from 0; none where the profile's settings alone
+         *     say it).
          */
         Check: {
             /** Name */
             name: string;
             /** Found */
             found: string;
-            verdict: components["schemas"]["sigpipe__objects__forward__checks__Verdict"];
+            /** Details */
+            details?: string | null;
+            verdict: components["schemas"]["Verdict"];
             /** Shot Indices */
             shot_indices: number[];
         };
@@ -3998,15 +4002,18 @@ export interface components {
         };
         /**
          * ModelingTime
-         * @description How long a profile's modeling takes on its `cores` (runs.time_runs, checks.check_shots): its
-         *     runs to model (`run_count`) and read from the cache (`kept_count`), the time meshing them and
-         *     writing their files takes (`preparing_s`), its rounds as tried (`rounds`) and the whole
-         *     (`duration_s`: the preparing, then each round's runs, their start and steps, round after
-         *     round; runs.modeling_time's).
+         * @description How long a profile's modeling takes on its `cores` (runs.time_runs, checks.check_shots), with
+         *     Open MPI or without (`mpi`: SPECFEM2D's build has it, a run split over cores): its runs to
+         *     model (`run_count`) and read from the cache (`kept_count`), the time meshing them and writing
+         *     their files takes (`preparing_s`), its rounds as tried (`rounds`) and the whole (`duration_s`:
+         *     the preparing, then each round's runs, their start and steps, round after round;
+         *     runs.modeling_time's).
          */
         ModelingTime: {
             /** Cores */
             cores: number;
+            /** Mpi */
+            mpi: boolean;
             /** Run Count */
             run_count: number;
             /** Kept Count */
@@ -6500,6 +6507,8 @@ export interface components {
         };
         /** @enum {string} */
         VelocityType: "phase" | "group";
+        /** @enum {string} */
+        Verdict: "holds" | "warns" | "fails";
         /**
          * WaterTable
          * @description The water table, an interface across the section: the soils' saturation is read from it.
@@ -6832,7 +6841,7 @@ export interface components {
         WindowState: {
             /** Xmid M */
             xmid_m: number;
-            verdict: components["schemas"]["paco__assistant__record__Verdict"];
+            verdict: components["schemas"]["WindowVerdict"];
             /**
              * Marks
              * @default []
@@ -6861,6 +6870,8 @@ export interface components {
             /** Source Positions M */
             source_positions_m: number[];
         };
+        /** @enum {string} */
+        WindowVerdict: "passed" | "marked" | "refused";
         /**
          * Windowing
          * @description A profile's windows; every field has a default, so a partial override keeps the others.
@@ -6890,10 +6901,6 @@ export interface components {
             max_distance_m?: number | null;
         };
         WorkerCount: number;
-        /** @enum {string} */
-        paco__assistant__record__Verdict: "passed" | "marked" | "refused";
-        /** @enum {string} */
-        sigpipe__objects__forward__checks__Verdict: "holds" | "warns" | "fails";
     };
     responses: never;
     parameters: never;
@@ -7137,6 +7144,7 @@ export type SchemaVelocityGrid = components['schemas']['VelocityGrid'];
 export type SchemaVelocityModel = components['schemas']['VelocityModel'];
 export type SchemaVelocitySection = components['schemas']['VelocitySection'];
 export type SchemaVelocityType = components['schemas']['VelocityType'];
+export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaWaterTable = components['schemas']['WaterTable'];
 export type SchemaWaterTablePiece = components['schemas']['WaterTablePiece'];
 export type SchemaWaveType = components['schemas']['WaveType'];
@@ -7158,10 +7166,9 @@ export type SchemaWindowPicks = components['schemas']['WindowPicks'];
 export type SchemaWindowSources = components['schemas']['WindowSources'];
 export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
+export type SchemaWindowVerdict = components['schemas']['WindowVerdict'];
 export type SchemaWindowing = components['schemas']['Windowing'];
 export type SchemaWorkerCount = components['schemas']['WorkerCount'];
-export type SchemaPacoAssistantRecordVerdict = components['schemas']['paco__assistant__record__Verdict'];
-export type SchemaSigpipeObjectsForwardChecksVerdict = components['schemas']['sigpipe__objects__forward__checks__Verdict'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {

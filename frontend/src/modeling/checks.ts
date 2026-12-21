@@ -1,8 +1,8 @@
 // The Drawing page's Check as its tab shows it (sigpipe's check_profile, PAC's check job): its checks
 // sorted by what they found, the tab's mark, the shots that fail (red on the section), what to
-// change in the page's words, and the request a Check answers.
+// change in the page's words, the request a Check answers, and its button while it runs.
 
-import type { SchemaCheck as Check } from "../schema";
+import type { SchemaCheck as Check, SchemaJob as Job } from "../schema";
 
 // The order the tab lists the checks in: those that fail, then those that warn, then the others.
 const RANKS: Record<Check["verdict"], number> = { fails: 0, warns: 1, holds: 2 };
@@ -49,3 +49,10 @@ const sortedJson = (value: unknown): string =>
  * page draws it and as the server reads it back). */
 export const checkedRequest = <Request extends { shot: number }>(request: Request): string =>
   sortedJson({ ...request, shot: undefined });
+
+/** The Check's button while it runs (`job`: its job, once accepted): queued behind the job
+ * running, or its steps done of their total once counted. */
+export function checkingText(job: Job | null): string {
+  if (job?.state === "queued") return "Queued…";
+  return job && job.total > 0 ? `Checking ${job.completed}/${job.total}` : "Checking…";
+}

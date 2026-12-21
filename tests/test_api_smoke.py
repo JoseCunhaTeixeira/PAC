@@ -28,6 +28,13 @@ def test_openapi_schema_builds() -> None:
     assert response.json()["info"]["title"] == "PAC API"
 
 
+def test_every_schema_is_named_alone() -> None:
+    # Two of one name (sigpipe's, PACo's) are named by their modules instead, in the page's types
+    # too (schema.ts).
+    names = app.openapi()["components"]["schemas"]
+    assert [name for name in names if "__" in name] == []
+
+
 def test_a_folder_named_as_before_stops_pac_saying_its_new_name() -> None:
     # An older docker compose file's names, which PAC read before it was named PAC alone.
     renamed = {

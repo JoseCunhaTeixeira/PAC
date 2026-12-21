@@ -1259,10 +1259,17 @@ const STUB_FOUND = {
       verdict: "fails",
       shot_indices: [1],
     },
-    { name: "Time to model", found: "About 2.0 h on 4 cores.", verdict: "warns", shot_indices: [] },
+    {
+      name: "Time to model",
+      found: "About 2.0 h on 4 cores.",
+      details: "2 runs split over the 4 cores. Meshing took 3.0 s.",
+      verdict: "warns",
+      shot_indices: [],
+    },
   ],
   modeling_time: {
     cores: 4,
+    mpi: true,
     run_count: 2,
     kept_count: 0,
     preparing_s: 3,
@@ -1302,11 +1309,6 @@ test("a Check's results in its tab: failures first with their shots, red on the 
   const name = "checked-kept";
   await seeded(request, name);
   await stubCheck(page, name, STUB_FOUND);
-  // A machine whose runs split over the cores (Open MPI found).
-  await page.route("**/machine", async (route) => {
-    const machine = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...machine, specfem2d: { ...machine.specfem2d, mpi: true } } });
-  });
   await page.goto("/modeling/drawing");
   await opened(page, name);
   await tab(page, "Checks");
@@ -1393,6 +1395,26 @@ test("a drawing with a shape drawn on the page, checked: its results current whe
   expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
 });
 
+test("a time step over a shot's stable limit, checked: the time to model not measured, and why", async ({ page, request }) => {
+  const name = "unstable";
+  await seeded(request, name);
+  await page.goto("/modeling/drawing");
+  await opened(page, name);
+  // Under a sample (1 ms), far over the stable limit of the drawing's meshes.
+  await tab(page, "SPECFEM2D");
+  const step = page.getByLabel("Time step", { exact: true });
+  await step.fill("0.0005");
+  await step.press("Tab");
+  await tab(page, "Checks");
+  await checkButtonOf(page).click();
+  await expect(checkRow(page, "Time step")).toHaveClass(/fails/, { timeout: 60_000 });
+  const timed = checkRow(page, "Time to model");
+  await expect(timed).toHaveClass(/warns/);
+  await expect(timed).toContainText("Not measured: unstable runs are not tried.");
+  await expect(timed.locator(".check-details")).toHaveCount(0);
+  expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
+});
+
 test("a drawing left while its Check starts: the one opened keeps its own saved state", async ({ page, request }) => {
   const names = ["left-checking", "opened-while-checked"];
   for (const name of names) await seeded(request, name);
@@ -1415,7 +1437,7 @@ test("a drawing left while its Check starts: the one opened keeps its own saved 
   release();
   await answered;
   // Its answer handled (the Check kept for the drawing it asked for), the page drawn since.
-  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check@5.${names[0]}`)).toContain('"id":"');
+  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check@6.${names[0]}`)).toContain('"id":"');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();

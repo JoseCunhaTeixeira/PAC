@@ -1,14 +1,13 @@
 // The Checks tab: the Check (sigpipe's check_profile, PAC's check job) run on the cores chosen, and
 // what it found: each check, those that fail first, then those that warn, then the others, with
-// what to change and the shots it fails in (a click chooses the shot, its mesh shown); the
-// modeling's time and how its runs share the cores. Kept after an edit, dimmed as out of date, until
-// the next Check.
+// what to change and the shots it fails in (a click chooses the shot, its mesh shown), and in more
+// detail where it says more (the modeling's time: how its runs share the cores). Kept after an edit,
+// dimmed as out of date, until the next Check.
 
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon } from "../../kit/icons";
 import { Callout, Card, Failed } from "../../kit/kit";
 import { plural } from "../../kit/numbers";
-import { adviceOf, sortedChecks } from "../checks";
-import { checkingText, timeDetails } from "../modelingTime";
+import { adviceOf, checkingText, sortedChecks } from "../checks";
 import type { CheckFailure } from "../useCheck";
 import type { SchemaCheck as Check, SchemaJob as Job, SchemaProfileCheck as ProfileCheck } from "../../schema";
 
@@ -33,15 +32,13 @@ interface Props {
   disabled: boolean;
   /** Whether SPECFEM2D is found: the modeling timed. */
   timed: boolean;
-  /** Whether a run can be split over cores (Open MPI found). */
-  mpi: boolean;
   onCheck(): void;
   onStop(): void;
   /** Shot `shot` (from 0) chosen, its mesh shown. */
   onShot(shot: number): void;
 }
 
-export function ChecksPanel({ found, current, shotCount, job, checking, failure, disabled, timed, mpi, onCheck, onStop, onShot }: Props) {
+export function ChecksPanel({ found, current, shotCount, job, checking, failure, disabled, timed, onCheck, onStop, onShot }: Props) {
   const stopping = !!job?.stopping;
   return (
     <div className="inspector">
@@ -90,12 +87,7 @@ export function ChecksPanel({ found, current, shotCount, job, checking, failure,
           <div className={current ? "checks-found" : "checks-found out-of-date"}>
             <ul className="checks">
               {sortedChecks(found.checks).map((check) => (
-                <CheckRow
-                  key={check.name}
-                  check={check}
-                  details={check.name === "Time to model" && found.modeling_time ? timeDetails(found.modeling_time, mpi) : null}
-                  onShot={onShot}
-                />
+                <CheckRow key={check.name} check={check} onShot={onShot} />
               ))}
             </ul>
           </div>
@@ -105,7 +97,7 @@ export function ChecksPanel({ found, current, shotCount, job, checking, failure,
   );
 }
 
-function CheckRow({ check, details, onShot }: { check: Check; details: string | null; onShot(shot: number): void }) {
+function CheckRow({ check, onShot }: { check: Check; onShot(shot: number): void }) {
   const advice = adviceOf(check);
   const shown = check.shot_indices.slice(0, SHOT_BUTTON_COUNT);
   const more = check.shot_indices.length - shown.length;
@@ -117,7 +109,7 @@ function CheckRow({ check, details, onShot }: { check: Check; details: string | 
       <div>
         <strong>{check.name}</strong>
         <span>{advice ? `${check.found} ${advice}` : check.found}</span>
-        {details && <span className="check-details">{details}</span>}
+        {check.details && <span className="check-details">{check.details}</span>}
         {shown.length > 0 && (
           <span className="check-shots">
             {shown.map((shot) => (

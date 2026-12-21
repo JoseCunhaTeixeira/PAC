@@ -942,7 +942,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 failure={checkCurrent ? checked.failure : null}
                 disabled={checkWaits}
                 timed={!noSpecfem2d}
-                mpi={!!machine?.specfem2d?.mpi}
                 onCheck={() => void check()}
                 onStop={checked.stop}
                 onShot={(shot) => {

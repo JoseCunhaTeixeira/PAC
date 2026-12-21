@@ -116,7 +116,8 @@ def stub_time_runs(
     stop: threading.Event | None = None,
 ) -> ModelingTime:
     """A stand-in for sigpipe's runs.time_runs: the runs `given` (each once) tried in one round, a
-    core each, 100 steps at 1 s a step from no start, its progress told, stopped at will."""
+    core each (no Open MPI), 100 steps at 1 s a step from no start, its progress told, stopped at
+    will."""
     check(stop)
     count = len({run.key for run in given})
     if on_progress is not None:
@@ -126,7 +127,7 @@ def stub_time_runs(
     )
     if on_progress is not None:
         on_progress(1, 1)
-    return runs.modeling_time(workers, count, 0, [tried] if count else [])
+    return runs.modeling_time(workers, count, 0, [tried] if count else [], mpi=False)
 
 
 # The install command's record of a build of the tested release, for the CPU.
