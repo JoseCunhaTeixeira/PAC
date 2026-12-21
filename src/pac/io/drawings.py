@@ -68,6 +68,9 @@ SHOT_MESH_FOLDER = "shot_mesh"
 # which run's each shot's waves are (KeptWaves).
 RECORDS_FOLDER = "records"
 WAVEFIELDS_FOLDER = "wavefields"
+# The profile's description as an earlier PAC named it, before the seismic line was a profile
+# (DESCRIPTION_FILE since): a drawing holding it must be converted.
+EARLIER_DESCRIPTION_FILE = "line.yaml"
 SHOT_RUNS_FILE = "shots.json"
 # A blank drawing: its span (m along the profile) and depth (m), and its one layer, the half-space,
 # its name and its ground.
@@ -98,10 +101,14 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, ProfileDescription
     beside its file, and its wavelet's file, where it has one, is named relative to `folder`
     (_named_in). ValueError where `folder` holds other files, or where the start or the drawing is
     refused, a profile PAC does not take too (as_pac_takes: its receivers or shots given depths, or
-    its runs axisymmetric)."""
+    its runs axisymmetric), or an earlier PAC's drawing (EARLIER_DESCRIPTION_FILE)."""
     if (folder / DRAWING_FILE).exists():
         if start is not None:
             raise ValueError(f"{folder} already holds a drawing. Open it without a start file.")
+        if (folder / EARLIER_DESCRIPTION_FILE).exists() and not (
+            folder / DESCRIPTION_FILE
+        ).exists():
+            raise ValueError("This drawing is from an earlier PAC and must be converted.")
         return Drawing.load(folder / DRAWING_FILE), _named_in(
             as_pac_takes(read_description(folder / DESCRIPTION_FILE)), folder
         )

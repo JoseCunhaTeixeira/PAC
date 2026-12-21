@@ -1,10 +1,10 @@
 """What PAC's jobs check before they are submitted, every route alike: a mistake said at once (404,
 409 or 422), not by a job that fails, nor by files written where there is none: a profile's
-processing (check_processing), a run and its windows (check_run), a drawing and the files it names
-(drawing_folder, edited_folder), a drawing's profile placed before its shots are meshed or modeled
-(check_placed), a modeled profile and its shot (modeled_profile, shot_of); and, before a page
-changes or erases a run, or erases a drawing, that no job works on it (check_no_job), and before a
-drawing's profile is erased or modeled again, that PACo's job does not read it
+processing (check_processing_request), a run and its windows (check_run), a drawing and the files
+it names (drawing_folder, edited_folder), a drawing's profile placed before its shots are meshed or
+modeled (check_placed), a modeled profile and its shot (modeled_profile, shot_of); and, before a
+page changes or erases a run, or erases a drawing, that no job works on it (check_no_job), and
+before a drawing's profile is erased or modeled again, that PACo's job does not read it
 (check_no_paco_job)."""
 
 from collections.abc import Callable, Sequence
@@ -19,7 +19,7 @@ from sigpipe.applications.profile.modeling import (
     read_profile_files,
     unplaced,
 )
-from sigpipe.applications.profile.processing import check_profile
+from sigpipe.applications.profile.processing import check_processing
 from sigpipe.objects.forward.wavelet import FileWavelet
 from sigpipe.objects.grounds.drawing import DrawingFile
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
@@ -42,11 +42,11 @@ from pac.models.processing import ProcessingRequest
 RUN_JOBS: tuple[RunJobKind, ...] = ("inversion", "petro_inversion", "measuring")
 
 
-def check_processing(request: ProcessingRequest) -> None:
+def check_processing_request(request: ProcessingRequest) -> None:
     """The request's processing checked against its profile: a 422 with every problem, one per
     line, before any work."""
     try:
-        check_profile(request.processing, load_profile(request.profile)[1])
+        check_processing(request.processing, load_profile(request.profile)[1])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

@@ -36,7 +36,16 @@ export const failingShots = (checks: readonly Check[]): Set<number> =>
  * say it in their own sentence. */
 export const adviceOf = (check: Check): string | null => ADVICE[check.name]?.[check.verdict] ?? null;
 
+/** `value` as JSON whatever order its objects' fields come in, what is listed in its order. */
+const sortedJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, held: unknown) =>
+    held !== null && typeof held === "object" && !Array.isArray(held)
+      ? Object.fromEntries(Object.entries(held).sort(([one], [other]) => (one < other ? -1 : 1)))
+      : held,
+  );
+
 /** The request a Check answers, as JSON: the drawing, its profile and the cores, whichever shot is
- * chosen (a Check meshes every shot's run). */
+ * chosen (a Check meshes every shot's run), whatever order their fields come in (a shape as the
+ * page draws it and as the server reads it back). */
 export const checkedRequest = <Request extends { shot: number }>(request: Request): string =>
-  JSON.stringify({ ...request, shot: undefined });
+  sortedJson({ ...request, shot: undefined });

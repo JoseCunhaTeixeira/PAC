@@ -12,7 +12,7 @@ from pac.api.checks import (
     check_no_job,
     check_no_paco_job,
     check_placed,
-    check_processing,
+    check_processing_request,
     check_run,
     edited_folder,
     modeled_profile,
@@ -61,7 +61,7 @@ def stop_job(job_id: str) -> Job:
 @router.post("/jobs/processing", status_code=202)
 def start_processing(request: ProcessingRequest) -> Job:
     """The profile processed: its processing checked against it first."""
-    check_processing(request)
+    check_processing_request(request)
     return job_manager.submit(request)
 
 

@@ -1362,6 +1362,37 @@ test("a Check's results in its tab: failures first with their shots, red on the 
   expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
 });
 
+test("a drawing with a shape drawn on the page, checked: its results current when the page is opened again", async ({ page, request }) => {
+  const name = "checked-shape";
+  await seeded(request, name);
+  await page.goto("/modeling/drawing");
+  await opened(page, name);
+  // A circle drawn on the page, dragged from its centre to its edge.
+  await tool(page, "Circle");
+  const centre = await at(page, 0.5, 0.6);
+  const edge = await at(page, 0.55, 0.6);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x, edge.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(1);
+  // Checked: the server saves the drawing, then checks it.
+  await tab(page, "Checks");
+  await checkButtonOf(page).click();
+  const timed = checkRow(page, "Time to model");
+  await expect(timed).toContainText(/About \d/, { timeout: 30_000 });
+  await expect(page.getByText(OUT_OF_DATE)).toHaveCount(0);
+  // The page opened again: the drawing as the server saved it, the results still current.
+  await page.reload();
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(1);
+  await tab(page, "Checks");
+  await expect(timed).toContainText(/About \d/);
+  await expect(page.getByText(OUT_OF_DATE)).toHaveCount(0);
+  await expect(page.locator(".checks-found")).not.toHaveClass(/out-of-date/);
+  expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
+});
+
 test("a drawing left while its Check starts: the one opened keeps its own saved state", async ({ page, request }) => {
   const names = ["left-checking", "opened-while-checked"];
   for (const name of names) await seeded(request, name);
@@ -1384,7 +1415,7 @@ test("a drawing left while its Check starts: the one opened keeps its own saved 
   release();
   await answered;
   // Its answer handled (the Check kept for the drawing it asked for), the page drawn since.
-  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check@4.${names[0]}`)).toContain('"id":"');
+  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check@5.${names[0]}`)).toContain('"id":"');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();

@@ -64,7 +64,7 @@ from sigpipe.pipelines.steps.records import (
 )
 
 from pac.api import jobs
-from pac.api.checks import check_processing
+from pac.api.checks import check_processing_request
 from pac.api.main import app
 from pac.bookkeeping import locks
 from pac.bookkeeping.history import read_changes
@@ -320,7 +320,7 @@ def test_the_windows_are_previewed_and_the_settings_checked() -> None:
     assert all(len(window["source_positions_m"]) == 2 for window in windows)
 
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
-    check_processing(ProcessingRequest.model_validate(request))  # no problem
+    check_processing_request(ProcessingRequest.model_validate(request))  # no problem
     jobs = _job_ids()
     # A mode the profile cannot run, refused with sigpipe's check.
     noise = {"profile": "noise", "processing": processing("active")}
@@ -404,7 +404,7 @@ def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
 
     for (profile, mode), sent in forms.items():
         request = ProcessingRequest.model_validate({"profile": profile, "processing": sent})
-        check_processing(request)  # no problem
+        check_processing_request(request)  # no problem
         assert request.processing.mode == mode
     # A short name, as an earlier form sent it, is refused at its place.
     short = forms["shots", "active"]

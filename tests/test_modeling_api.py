@@ -695,6 +695,21 @@ def test_a_drawing_saved_with_receivers_past_its_side_opens_and_begins_none(
     assert not list(modeling_folder.glob(".*"))  # nor the folder it was made in
 
 
+def test_a_drawing_from_an_earlier_pac_is_refused_saying_it_must_be_converted(
+    modeling_folder: Path,
+) -> None:
+    # Its profile's description still named as PAC named it before the profile (line.yaml): refused
+    # in a sentence, as a run from an earlier PAC is, not by the file it lacks.
+    _new("a")
+    folder = modeling_folder / "a"
+    (folder / DESCRIPTION_FILE).rename(folder / "line.yaml")
+
+    reply = client.get("/modeling/drawings/a")
+
+    assert reply.status_code == 422
+    assert reply.json()["detail"] == "This drawing is from an earlier PAC and must be converted."
+
+
 def test_pac_models_in_plane_strain_alone(modeling_folder: Path) -> None:
     # sigpipe spins a run about its shot too (axisymmetric), by code alone: in PAC an axisymmetric
     # profile is refused at the profile on every route the page sends it to, the drawing left as

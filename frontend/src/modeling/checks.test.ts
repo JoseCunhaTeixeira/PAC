@@ -46,4 +46,17 @@ describe("a Check's checks", () => {
     expect(checkedRequest({ ...asked, workers: 8 })).not.toBe(checkedRequest(asked));
     expect(checkedRequest({ ...asked, drawing: { depth_m: 25 } })).not.toBe(checkedRequest(asked));
   });
+
+  test("the request a Check answers whatever order its fields come in: a shape drawn on the page as the server reads it back", () => {
+    // A shape as the page writes it when drawn, and as the server reads it back once saved.
+    const drawn = { kind: "circle", name: "circle", center_m: [10, 2], radius_m: 1.5, material: { kind: "elastic", vs_m_per_s: 150 } };
+    const saved = { name: "circle", material: { vs_m_per_s: 150, kind: "elastic" }, kind: "circle", center_m: [10, 2], radius_m: 1.5 };
+    const asked = (shapes: object[]) => ({ name: "room", drawing: { depth_m: 20, shapes }, profile: { seed: 3 }, shot: 0, workers: 4 });
+    expect(checkedRequest(asked([saved]))).toBe(checkedRequest(asked([drawn])));
+    const { workers, ...rest } = asked([saved]);
+    expect(checkedRequest({ workers, ...rest })).toBe(checkedRequest(asked([drawn])));
+    // What is listed keeps its order: shapes lie one over the other.
+    const other = { ...saved, name: "square" };
+    expect(checkedRequest(asked([saved, other]))).not.toBe(checkedRequest(asked([other, saved])));
+  });
 });
