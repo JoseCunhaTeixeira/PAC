@@ -1259,7 +1259,7 @@ const STUB_FOUND = {
       verdict: "fails",
       shot_indices: [1],
     },
-    { name: "Time to model", found: "About 2.0 h on 4 cores, more than 60 min.", verdict: "warns", shot_indices: [] },
+    { name: "Time to model", found: "About 2.0 h on 4 cores.", verdict: "warns", shot_indices: [] },
   ],
   making_time: {
     cores: 4,
@@ -1285,6 +1285,8 @@ test("the line waits while its Check runs, free again once the Check ends", asyn
   await opened(page, name);
   const make = page.locator(".run-bar").getByRole("button", { name: "Model", exact: true });
   await expect(make).toBeEnabled();
+  // The bar says the shots to model, nothing more.
+  await expect(page.locator(".run-bar .run-bar-next > span").first()).toHaveText(/^\d+ shots? to model$/);
   await tab(page, "Checks");
   await checkButtonOf(page).click();
   await expect(make).toBeDisabled();

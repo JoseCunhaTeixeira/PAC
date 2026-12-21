@@ -450,7 +450,7 @@ Compute group.
    you check again. A Check is never needed to model the profile; while one runs, **Model** waits.
 7. **Save** (Ctrl+S) writes the drawing; the badge says **Saved** or **Unsaved changes**. Undo and
    Redo are Ctrl+Z and Ctrl+Shift+Z. The bin erases the drawing once you confirm.
-8. The bar at the foot reads "N shots to model, with their waves" and says what is still missing
+8. The bar at the foot reads "N shots to model" and says what is still missing
    (SPECFEM2D, two receivers, a shot, a water table for soils). **cores** are the cores SPECFEM2D's
    runs share: a run each, the last runs split over them with Open MPI. Click **Model**;
    **Stop** keeps the previous profile. Afterwards **Open in Visualization** or **Open on the Active

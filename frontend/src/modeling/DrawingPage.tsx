@@ -989,7 +989,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           <>
             {shotCount !== undefined && (
               <span>
-                <b>{plural(shotCount, "shot")}</b> to model, with their waves
+                <b>{plural(shotCount, "shot")}</b> to model
               </span>
             )}
             <WorkersField
