@@ -85,10 +85,10 @@ jobs:
           # A split run made on one process (stopped at its start twice) fails the check.
           docker exec pac .venv/bin/python -W "error:SPECFEM2D stopped at its start" -c '
           from pathlib import Path
-          from sigpipe.applications.line.modeling import model_line, read_description, time_line
+          from sigpipe.applications.line.modeling import check_line, model_line, read_description
           description = read_description(Path("/tmp/line.yaml"))
-          timed = time_line(description, 2)
-          assert [made.processes for made in timed.rounds] == [(2,)], timed.rounds
+          timed = check_line(description, 2).making_time
+          assert timed is not None and [made.processes for made in timed.rounds] == [(2,)], timed
           line = model_line(description, 2)
           print(len(line.records), "shot made on 2 cores, its run split over 2 processes")
           ' || { docker logs pac; exit 1; }
