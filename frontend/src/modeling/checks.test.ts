@@ -1,0 +1,49 @@
+import { describe, expect, test } from "vitest";
+import { adviceOf, checkedRequest, checksMark, failingShots, sortedChecks } from "./checks";
+import type { SchemaCheck as Check } from "../schema";
+
+/** A check named `name` that found `verdict`, in the shots `shots` (from 0). */
+const check = (name: string, verdict: Check["verdict"], shots: number[] = []): Check => ({
+  name,
+  found: `${name} found`,
+  verdict,
+  shot_indices: shots,
+});
+
+describe("a Check's checks", () => {
+  test("sorted: those that fail, then those that warn, then those that hold, in their order", () => {
+    const [a, b, c, d] = [check("A", "holds"), check("B", "warns"), check("C", "fails"), check("D", "holds")];
+    expect(sortedChecks([a, b, c, d])).toEqual([c, b, a, d]);
+  });
+
+  test("the tab's mark: red where one fails, amber where one warns, none where all hold", () => {
+    expect(checksMark([check("A", "fails"), check("B", "warns")])).toBe("fails");
+    expect(checksMark([check("B", "warns"), check("A", "holds")])).toBe("warns");
+    expect(checksMark([check("A", "holds")])).toBeNull();
+  });
+
+  test("the shots that fail: those of the checks that fail alone", () => {
+    expect(failingShots([check("A", "fails", [5, 6]), check("B", "warns", [2]), check("C", "fails", [6])])).toEqual(
+      new Set([5, 6]),
+    );
+  });
+
+  test("what to change, by its field's name, where a check fails or warns", () => {
+    expect(adviceOf(check("Mesh resolution", "fails"))).toBe("Raise Points per wavelength.");
+    expect(adviceOf(check("Element shapes", "fails"))).toBe(
+      "Smooth the drawn shapes where they have sharp corners or thin slivers.",
+    );
+    expect(adviceOf(check("Time step", "fails"))).toBe("Type a smaller Time step, or leave it empty.");
+    expect(adviceOf(check("Edges", "fails"))).toBe("Raise Thickness.");
+    expect(adviceOf(check("Edges", "warns"))).toBe("Set Absorbed by to C-PML or Stacey.");
+    expect(adviceOf(check("Mesh resolution", "holds"))).toBeNull();
+    expect(adviceOf(check("Time to make", "warns"))).toBeNull(); // its tip is its own sentence
+  });
+
+  test("the request a Check answers: the same whichever shot is chosen, not with other cores or another drawing", () => {
+    const asked = { name: "room", drawing: { depth_m: 20 }, line: { seed: 3 }, shot: 0, workers: 4 };
+    expect(checkedRequest({ ...asked, shot: 5 })).toBe(checkedRequest(asked));
+    expect(checkedRequest({ ...asked, workers: 8 })).not.toBe(checkedRequest(asked));
+    expect(checkedRequest({ ...asked, drawing: { depth_m: 25 } })).not.toBe(checkedRequest(asked));
+  });
+});

@@ -113,6 +113,8 @@ interface Props {
   mesh: MeshLines | null;
   /** Over the section, at its top: how its mesh is coming (being made, refused and why). */
   meshStatus?: ReactNode;
+  /** The shots (from 0) a current Check fails in: drawn red. */
+  failingShots?: ReadonlySet<number>;
   tool: Tool;
   /** What is placed lands on the grid's lines (sectionGrid's). */
   snap: boolean;
@@ -824,6 +826,7 @@ export function Section(props: Props) {
         xM,
         depthM: shotStandingDepthsM[i],
         chosen: (selection?.kind === "shot" && selection.index === i) || i === drawing.shot,
+        failing: props.failingShots?.has(i),
       }))}
       bar={shown?.bar ?? null}
       legend={

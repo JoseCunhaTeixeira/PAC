@@ -18,7 +18,6 @@ dumps are the stub's (specfem_runs)."""
 import copy
 import json
 import os
-import re
 import shutil
 import threading
 import time
@@ -34,11 +33,7 @@ from httpx2 import Response
 from paco.jobs import JOBS, Job
 from paco.settings import default_workers
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
-from sigpipe.algorithms.forward.waveform.fullwave.checks import (
-    line_cost_check,
-    mesh_checks,
-    shot_mesh,
-)
+from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh, shots_text
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
 from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import background_cells, background_ground, painted
@@ -78,10 +73,9 @@ from sigpipe.objects.forward.wavelet import (
     Ricker,
     Sinusoid,
 )
-from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, Interface, Layer
+from sigpipe.objects.grounds.drawing import Drawing, DrawnGround
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
-from sigpipe.objects.grounds.velocity_model import Elastic
 from sigpipe.objects.model import save_yaml
 from sigpipe.objects.records.stream import time_margin_s
 from sigpipe.running.tasks import check
@@ -97,6 +91,7 @@ from pac.io.drawings import (
     SHOT_RUNS_FILE,
     WAVEFIELDS_FOLDER,
     run_waves_file,
+    saved_bytes,
 )
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
 from pac.models import modeling as pac_modeling
@@ -354,12 +349,13 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
         (drawing | {"line": drawing["line"] | {"ground": grid}}, grid["path"]),
         (drawing | {"line": drawing["line"] | {"source": {"wavelet": wavelet}}}, wavelet["path"]),
     ):
-        for route in ("preview", "checks", "domain", "mesh", "save"):
+        for route in ("preview", "domain", "mesh", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
             assert reply.status_code == 422, (route, edited)
             assert reply.json()["detail"] == f"{path} {OUTSIDE}"
-        reply = client.post("/jobs/modeling", json={"name": "a"} | edited)
-        assert reply.status_code == 422 and reply.json()["detail"] == f"{path} {OUTSIDE}"
+        for job in ("modeling", "check"):
+            reply = client.post(f"/jobs/{job}", json={"name": "a"} | edited)
+            assert reply.status_code == 422 and reply.json()["detail"] == f"{path} {OUTSIDE}", job
     reply = client.post("/modeling/drawings/a/wavelet", json={"wavelet": wavelet})
     assert reply.status_code == 422 and reply.json()["detail"] == f"{wavelet['path']} {OUTSIDE}"
     assert _files(modeling_folder / "a") == saved
@@ -403,7 +399,7 @@ def test_a_drawing_too_big_to_paint_is_refused_before_any_route_paints_it(
     # A model 1000 km deep, as a mistyped depth gives it: 400 million cells, never painted.
     drawing = _new("a")
     drawing["drawing"]["depth_m"] = 1_000_000.0
-    for route in ("preview", "checks", "domain"):
+    for route in ("preview", "domain"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
         assert reply.status_code == 422, (route, reply.text)
         assert "Too big to draw" in reply.text and "Make the model smaller" in reply.text
@@ -487,7 +483,7 @@ def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
     del drawing["drawing"]["surface"]
     over = _over_a_low_grid(drawing, modeling_folder)
     preview = client.post("/modeling/drawings/a/preview", json=over).json()
-    assert "cells hold no ground" in preview["empty"]
+    assert "grid cells have no ground" in preview["empty"]
     assert preview["interface_pieces_m"] == [] and len(preview["shape_pieces_m"]) == 1
 
 
@@ -515,7 +511,10 @@ def test_soils_without_a_water_table_are_drawn_named_and_coloured_waiting_for_it
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 200, reply.text
     preview = reply.json()
-    waiting = "Soils take their velocities from the water table. Draw one (layer 1 is a soil)."
+    waiting = (
+        "The drawing has no water table, but soils (layer 1) get their velocities from it. Draw "
+        "a water table."
+    )
     assert preview["empty"] == waiting
     assert preview["soil_names"] == {"layer 1": "sand"}
     assert list(preview["soil_colors"].items()) == list(soil_colors(["sand"]).items())
@@ -525,10 +524,8 @@ def test_soils_without_a_water_table_are_drawn_named_and_coloured_waiting_for_it
     sand = (np.arange(values.shape[0]) + 0.5) * down_m < 2.0  # the rows over the first interface
     assert np.isnan(values[sand]).all() and not np.isnan(values[~sand]).any()
     assert (grid["min_shear_velocity_m_per_s"], grid["max_shear_velocity_m_per_s"]) == (250, 450)
-    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
-    assert [(check["name"], check["found"], check["holds"]) for check in checks] == [
-        ("grid", waiting, False)
-    ]
+    reply = client.post("/jobs/check", json={"name": "a"} | drawing)
+    assert reply.status_code == 422 and reply.json()["detail"] == waiting, reply.text
     for route in ("domain", "mesh", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
         assert reply.status_code == 422 and reply.json()["detail"] == waiting, (route, reply.text)
@@ -620,13 +617,14 @@ def test_receivers_and_shots_stand_on_the_surface_in_pac(modeling_folder: Path) 
         drawing
         | {"line": line | {"shots": by_hand | {"positions_m": [-1.0, 6.0], "depths_m": [0.0] * 2}}},
     ):
-        for route in ("preview", "checks", "domain", "mesh", "save"):
+        for route in ("preview", "domain", "mesh", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
             assert reply.status_code == 422, (route, reply.text)
             assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
             assert "on the surface" in reply.text
-        reply = client.post("/jobs/modeling", json={"name": "a"} | edited)
-        assert reply.status_code == 422 and "on the surface" in reply.text
+        for job in ("modeling", "check"):
+            reply = client.post(f"/jobs/{job}", json={"name": "a"} | edited)
+            assert reply.status_code == 422 and "on the surface" in reply.text, job
     assert _files(modeling_folder / "a") == saved
     assert [job["id"] for job in client.get("/jobs").json()] == started
 
@@ -648,13 +646,14 @@ def test_receivers_stand_within_the_model_in_pac() -> None:
     past = drawing | {
         "line": line | {"receivers": {"positions_m": [start_m, end_m - 1.0, end_m + 24.0]}}
     }
-    for route in ("preview", "checks", "domain", "mesh", "save"):
+    for route in ("preview", "domain", "mesh", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=past)
         assert reply.status_code == 422, (route, reply.text)
         assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
         assert "1 receiver stands past the model's side" in reply.text
-    reply = client.post("/jobs/modeling", json={"name": "a"} | past)
-    assert reply.status_code == 422 and "past the model's side" in reply.text
+    for job in ("modeling", "check"):
+        reply = client.post(f"/jobs/{job}", json={"name": "a"} | past)
+        assert reply.status_code == 422 and "past the model's side" in reply.text, job
     assert [job["id"] for job in client.get("/jobs").json()] == started
 
     on_sides = drawing | {"line": line | {"receivers": {"positions_m": [start_m, end_m]}}}
@@ -693,13 +692,14 @@ def test_pac_models_in_plane_strain_alone(modeling_folder: Path) -> None:
     saved = _files(modeling_folder / "a")
     spun = copy.deepcopy(drawing)
     spun["line"]["specfem2d"]["geometry"] = "axisymmetric"
-    for route in ("preview", "checks", "domain", "mesh", "save"):
+    for route in ("preview", "domain", "mesh", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=spun)
         assert reply.status_code == 422, (route, reply.text)
         assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
         assert "PAC runs plane strain only" in reply.text
-    reply = client.post("/jobs/modeling", json={"name": "a"} | spun)
-    assert reply.status_code == 422 and "PAC runs plane strain only" in reply.text
+    for job in ("modeling", "check"):
+        reply = client.post(f"/jobs/{job}", json={"name": "a"} | spun)
+        assert reply.status_code == 422 and "PAC runs plane strain only" in reply.text, job
     assert _files(modeling_folder / "a") == saved
     assert [job["id"] for job in client.get("/jobs").json()] == started
 
@@ -790,11 +790,11 @@ def test_a_request_with_an_unknown_field_is_refused_at_its_place(modeling_folder
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/modeling/drawings"): {"name": "b"},
         ("POST", "/modeling/drawings/a/preview"): drawing,
-        ("POST", "/modeling/drawings/a/checks"): drawing,
         ("POST", "/modeling/drawings/a/domain"): drawing,
         ("POST", "/modeling/drawings/a/mesh"): drawing,
         ("POST", "/modeling/drawings/a/save"): drawing,
         ("POST", "/jobs/modeling"): {"name": "a"} | drawing | {"workers": 1},
+        ("POST", "/jobs/check"): {"name": "a"} | drawing | {"workers": 1},
         ("POST", "/modeling/drawings/a/wavelet"): wavelet,
     }
     started = [job["id"] for job in client.get("/jobs").json()]
@@ -915,9 +915,12 @@ def test_a_wavelet_file_uploaded_is_kept_beside_the_drawing(modeling_folder: Pat
     # The line on it checked, saved and opened again: its file named beside the drawing.
     drawing = client.get("/modeling/drawings/a").json()
     drawing["line"]["source"]["wavelet"] = reply.json()
-    checks = client.post("/modeling/drawings/a/checks", json=drawing)
-    assert checks.status_code == 200, checks.text
-    assert [check["name"] for check in checks.json()][:2] == ["grid", "points per wavelength"]
+    checked = _checked(drawing)
+    assert checked["state"] == "succeeded", checked
+    assert [check["name"] for check in checked["line_check"]["checks"]][:2] == [
+        "Ground",
+        "Mesh resolution",
+    ]
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
     assert client.get("/modeling/drawings/a").json()["line"] == drawing["line"]
     written = yaml.safe_load((folder / DESCRIPTION_FILE).read_text(encoding="utf-8"))
@@ -1045,11 +1048,12 @@ def test_checks_domain_mesh_and_making_wait_for_receivers_and_a_shot(
         ({"count": 12, "spacing_m": 1.0}, "Place a shot first"),
     ):
         drawing["line"]["receivers"] = receivers
-        for route in ("checks", "domain", "mesh"):
+        for route in ("domain", "mesh"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
             assert (reply.status_code, reply.json()["detail"]) == (422, waiting), route
-        reply = client.post("/jobs/modeling", json={"name": "a"} | drawing)
-        assert (reply.status_code, reply.json()["detail"]) == (422, waiting)
+        for job in ("modeling", "check"):
+            reply = client.post(f"/jobs/{job}", json={"name": "a"} | drawing)
+            assert (reply.status_code, reply.json()["detail"]) == (422, waiting), job
         # Previewed, and saved without a mesh.
         assert client.post("/modeling/drawings/a/preview", json=drawing).status_code == 200
     assert _files(modeling_folder / "a") == before
@@ -1073,84 +1077,88 @@ def test_save_then_open_again(modeling_folder: Path) -> None:
 
     shallow = _over_a_low_grid(drawing, modeling_folder)
     reply = client.post("/modeling/drawings/a/save", json=shallow)
-    assert reply.status_code == 422 and "cells hold no ground" in reply.json()["detail"]
+    assert reply.status_code == 422 and "grid cells have no ground" in reply.json()["detail"]
     assert client.get("/modeling/drawings/a").json()["line"]["record"]["duration_s"] == 0.75
 
 
-# A drawing's checks, its line LINE's receivers and shots (as the seed 3 draws them) under a 10 to
-# 40 Hz band, its records 0.5 s long at 1 kHz.
-WAVELET = BandWavelet(min_frequency_hz=10.0, max_frequency_hz=40.0)
-CHECKED = LINE.replace(
-    seed=3,
-    record=Recording(duration_s=0.5, sampling_frequency_hz=1_000.0, quantity="displacement"),
-    source=ShotSource(wavelet=WAVELET),
-)
-MESH_CHECKS = [
-    "points per wavelength",
-    "element shapes",
-    "run cost",
-    "absorbing layers",
-    "line cost",
-]
-# Two layers of one material, parted 2 m down.
-SOFT = Elastic(
-    shear_velocity_m_per_s=150.0, compressional_velocity_m_per_s=300.0, density_kg_per_m3=1_800.0
-)
-TWO_LAYERS = Drawing(
-    span_m=(-10.0, 30.0),
-    depth_m=30.0,
-    cell_m=(0.5, 0.5),
-    interfaces=(Interface(points_m=((0.0, 2.0),)),),
-    layers=(Layer(name="top", material=SOFT), Layer(name="bottom", material=SOFT)),
-)
+# A Check's checks of the runs' meshes, after its Ground's.
+MESH_CHECKS = ["Mesh resolution", "Element shapes", "Time step", "Edges"]
 
 
-def _checks_of(drawn: Drawing, shot: int = 0) -> list[dict[str, Any]]:
-    """The checks the route gives of `drawn` under CHECKED, its shot `shot` chosen."""
-    _new("a", None)
-    drawing = {
-        "drawing": drawn.model_dump(mode="json"),
-        "line": CHECKED.model_dump(mode="json"),
-        "shot": shot,
-    }
-    reply = client.post("/modeling/drawings/a/checks", json=drawing)
-    assert reply.status_code == 200, reply.text
-    return reply.json()
+@pytest.fixture
+def specfem2d_found(nowhere: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """SPECFEM2D's programs found where the variable names them (doing nothing: the runs and the
+    making's trials are the stubs')."""
+    folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cpml_attenuation_fix": True})
+    monkeypatch.setenv(programs.VARIABLE, str(folder))
+    return folder
 
 
-def test_a_drawings_checks_are_its_grids_and_its_shots_meshs() -> None:
-    drawn = TWO_LAYERS
-    checks = _checks_of(drawn, shot=1)
-    assert [check["name"] for check in checks] == ["grid", *MESH_CHECKS]
-    assert all(check["holds"] for check in checks), checks
-    ground = drawn_ground(drawn, MODELING_DIR / "a")
-    places = (
-        shot_positions_m(CHECKED),
-        shot_depths_m(CHECKED),
-        receiver_positions_m(CHECKED.receivers),
-        receiver_depths_m(CHECKED.receivers),
-    )
-    mesh = shot_mesh(ground, *places, WAVELET, CHECKED.specfem2d, 1)
-    meshes = mesh_checks(mesh, WAVELET, CHECKED.quality_factor, CHECKED.specfem2d, 1_000.0, 0.5)
-    line = line_cost_check(
-        mesh, ground, *places, WAVELET, CHECKED.quality_factor, CHECKED.specfem2d, 1_000.0, 0.5, 1
-    )
-    assert checks[1:] == [check.model_dump(mode="json") for check in (*meshes, line)]
+def _checked(drawing: dict[str, Any], workers: int = 3) -> dict[str, Any]:
+    """The Check of drawing a as `drawing` (the page's) asks it, on `workers` cores, ended."""
+    reply = client.post("/jobs/check", json={"name": "a"} | drawing | {"workers": workers})
+    assert reply.status_code == 202, reply.text
+    assert (reply.json()["kind"], reply.json()["target"]) == ("check", "a")
+    return _ended(reply.json())
 
 
-def test_a_line_meshed_in_rows_is_checked_so_beside_its_free_form_cost() -> None:
-    # The line's cost as its settings mesh it, in rows, then as the free-form mesh would: a run a
-    # shot, each over the drawing's frame.
+@pytest.mark.usefixtures("specfem2d_found")
+def test_a_check_job_checks_every_shot_and_times_its_making() -> None:
     drawing = _new("a")
-    drawing["line"]["specfem2d"]["meshing"] = "rows"
-    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
-    assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
-    runs = len(shot_positions_m(LINE))
-    assert re.search(
-        rf"meshed in rows\. The line takes {runs} runs as long as this shot's\. Meshed free-form, "
-        r"about [\d.]+ (s|min|h)\.$",
-        checks[-1]["found"],
-    ), checks
+    drawing["line"]["shots"]["every"] = 11  # the two end shots alone
+
+    job = _checked(drawing)
+
+    assert job["state"] == "succeeded", job
+    line = job["line_check"]
+    assert [check["name"] for check in line["checks"]] == ["Ground", *MESH_CHECKS, "Time to make"]
+    assert all(check["verdict"] == "holds" for check in line["checks"]), line
+    making = line["making_time"]
+    assert (making["cores"], making["kept_count"]) == (3, 0)
+    # As the stub tries them: one round, 100 steps at 1 s; the meshing's time first.
+    (tried,) = making["rounds"]
+    assert (tried["round_count"], tried["step_s"], tried["step_count"]) == (1, 1.0, 100)
+    assert making["preparing_s"] > 0.0
+    assert making["duration_s"] == pytest.approx(making["preparing_s"] + 100.0)
+    # The drawing saved as it was asked, nothing made.
+    assert read_description(MODELING_DIR / "a" / DESCRIPTION_FILE).shots.every == 11
+    assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
+
+
+@pytest.mark.usefixtures("specfem2d_found")
+def test_a_check_names_the_shots_of_the_runs_it_fails_in() -> None:
+    # Two points per wavelength, under the five validated: every run fails, each naming its shots.
+    drawing = _new("a")
+    drawing["line"]["specfem2d"]["points_per_wavelength"] = 2.0
+
+    job = _checked(drawing)
+
+    assert job["state"] == "succeeded", job
+    resolution = job["line_check"]["checks"][1]
+    shots = list(range(len(shot_positions_m(LINE))))
+    assert (resolution["name"], resolution["verdict"]) == ("Mesh resolution", "fails")
+    assert resolution["shot_indices"] == shots
+    assert resolution["found"].startswith(f"In {shots_text(shots)}, the worst element has only ")
+
+
+def test_a_drawing_with_empty_cells_is_refused_its_check_by_its_ground_sentence(
+    modeling_folder: Path,
+) -> None:
+    # The Check reads the drawing saved, as a making does: one with empty cells cannot be saved.
+    drawing = _over_a_low_grid(_new("a"), modeling_folder)
+    before = saved_bytes(modeling_folder / "a")
+    started = [job["id"] for job in client.get("/jobs").json()]
+
+    reply = client.post("/jobs/check", json={"name": "a"} | drawing)
+
+    assert reply.status_code == 422 and "grid cells have no ground" in reply.json()["detail"]
+    assert saved_bytes(modeling_folder / "a") == before
+    assert [job["id"] for job in client.get("/jobs").json()] == started
+
+
+def test_the_drawings_check_route_is_gone() -> None:
+    drawing = _new("a")
+    assert client.post("/modeling/drawings/a/checks", json=drawing).status_code in (404, 405)
 
 
 def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
@@ -1162,8 +1170,11 @@ def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
     drawing["drawing"]["shapes"].append(CAVITY)
     drawing["line"]["specfem2d"]["meshing"] = "rows"
     before = sorted(path.name for path in (modeling_folder / "a").rglob("*"))
-    for route in ("checks", "save"):
-        reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
+    for route, body in (
+        ("/jobs/check", {"name": "a"} | drawing),
+        ("/modeling/drawings/a/save", drawing),
+    ):
+        reply = client.post(route, json=body)
         assert reply.status_code == 422, route
         assert "a shape that lies entirely inside the ground" in reply.json()["detail"]
         assert 'Set Meshing to Free-form (meshing "free")' in reply.json()["detail"]
@@ -1171,23 +1182,6 @@ def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
 
     drawing["line"]["specfem2d"]["meshing"] = "free"
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
-
-
-def test_a_drawing_with_empty_cells_is_checked_by_its_grid_alone(modeling_folder: Path) -> None:
-    drawing = _over_a_low_grid(_new("a"), modeling_folder)
-    (grid,) = client.post("/modeling/drawings/a/checks", json=drawing).json()
-    assert grid["name"] == "grid" and not grid["holds"] and "cells hold no ground" in grid["found"]
-
-
-def test_checks_find_the_grid_and_the_shots_mesh() -> None:
-    drawing = _new("a")
-    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
-    assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
-    assert checks[0] == {
-        "name": "grid",
-        "found": "Every cell under the surface has ground.",
-        "holds": True,
-    }
 
 
 def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_compute() -> None:
@@ -1310,29 +1304,6 @@ def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
 
 
-def test_a_check_times_the_drawing_saved_as_the_page_holds_it() -> None:
-    drawing = _new("a")
-    drawing["line"]["shots"]["every"] = 11  # the two end shots alone: two runs
-
-    reply = client.post("/jobs/timing", json={"name": "a"} | drawing | {"workers": 3})
-
-    assert reply.status_code == 202, reply.text
-    assert (reply.json()["kind"], reply.json()["target"]) == ("timing", "a")
-    job = _ended(reply.json())
-    assert job["state"] == "succeeded", job
-    making = job["making_time"]
-    assert (making["cores"], making["run_count"], making["kept_count"]) == (3, 2, 0)
-    # As the stub tries them: one round of the two, 100 steps at 1 s; the meshing's time first.
-    assert making["rounds"] == [
-        {"processes": [1, 1], "round_count": 1, "start_s": 0.0, "step_s": 1.0, "step_count": 100}
-    ]
-    assert making["preparing_s"] > 0.0
-    assert making["duration_s"] == pytest.approx(making["preparing_s"] + 100.0)
-    # The drawing saved as it was asked, nothing made.
-    assert read_description(MODELING_DIR / "a" / DESCRIPTION_FILE).shots.every == 11
-    assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
-
-
 def test_a_check_queued_while_its_drawing_is_saved_again_times_nothing_and_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1343,7 +1314,7 @@ def test_a_check_queued_while_its_drawing_is_saved_again_times_nothing_and_says_
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
-    queued = client.post("/jobs/timing", json={"name": "a"} | drawing).json()
+    queued = client.post("/jobs/check", json={"name": "a"} | drawing).json()
     deeper = copy.deepcopy(drawing)
     deeper["drawing"]["depth_m"] += 7.0
 
@@ -1352,13 +1323,13 @@ def test_a_check_queued_while_its_drawing_is_saved_again_times_nothing_and_says_
 
     assert saved.status_code == 204
     job = _ended(queued)
-    assert job["state"] == "failed" and job["making_time"] is None
+    assert job["state"] == "failed" and job["line_check"] is None
     assert job["error"] == "Drawing a was saved since this check was asked: check it again."
 
 
 @pytest.mark.parametrize(
     ("route", "work"),
-    [("modeling", "model_line"), ("timing", "time_line")],
+    [("modeling", "model_line"), ("check", "check_line")],
     ids=["made", "checked"],
 )
 def test_a_check_waits_for_its_drawings_making_or_check_and_holds_it_meanwhile(
@@ -1370,7 +1341,7 @@ def test_a_check_waits_for_its_drawings_making_or_check_and_holds_it_meanwhile(
     held = client.post(f"/jobs/{route}", json={"name": "a"} | drawing).json()
     assert began.wait(10)
 
-    refused = client.post("/jobs/timing", json={"name": "a"} | drawing)
+    refused = client.post("/jobs/check", json={"name": "a"} | drawing)
     erased = client.delete("/modeling/drawings/a")
 
     assert refused.status_code == 409 and "then check it again" in refused.json()["detail"]
@@ -1639,19 +1610,22 @@ def test_a_line_pacos_job_reads_is_neither_erased_nor_made_again() -> None:
 
 
 @pytest.mark.usefixtures("nowhere")
-def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_to_install_it(
+def test_without_specfem2d_a_drawing_is_checked_untimed_and_saved_and_its_line_says_how_to_install_it(
     modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     machine = client.get("/machine").json()
     assert machine["specfem2d"] is None and INSTALL in machine["specfem2d_check"]
     drawing = _new("a")
 
-    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
+    checked = _checked(drawing)
     saved = client.post("/modeling/drawings/a/save", json=drawing)
     monkeypatch.setattr(shots, "simulate", runs.simulate)  # sigpipe's runs: SPECFEM2D's own
     job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
 
-    assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
+    assert checked["state"] == "succeeded", checked
+    line = checked["line_check"]
+    assert [found["name"] for found in line["checks"]] == ["Ground", *MESH_CHECKS]
+    assert line["making_time"] is None
     assert (
         saved.status_code == 204 and (modeling_folder / "a" / SHOT_MESH_FOLDER / "shot1").is_dir()
     )

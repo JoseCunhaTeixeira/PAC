@@ -4,7 +4,7 @@ import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/
 import { errorsTitle, followJob, isRefusal, jobUrl, live, notDoneText, runningJob, storedJobKey } from "./jobs";
 import { bringFirstWrong } from "../kit/firstWrong";
 import { Card, Failed, NumberInput } from "../kit/kit";
-import { boundsOf, plural, tipOf, useWrongCount, xmidText } from "../kit/numbers";
+import { boundsOf, plural, tipOf, unfilled, useWrongCount, xmidText } from "../kit/numbers";
 import { readStored, writeStored } from "../kit/stored";
 import { useJson } from "../kit/useJson";
 import type {
@@ -40,7 +40,7 @@ const JOB_WORDS: Record<
   petro_inversion: { label: "Invert", running: "Inverting", before: "Starting", items: "windows", item: "window", done: "inverted" },
   measuring: { label: "Measure", running: "Measuring", before: "Starting", items: "windows", item: "window", done: "measured" },
   modeling: { label: "Make the line", running: "Making", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
-  timing: { label: "Check", running: "Checking", before: "Starting", items: "steps", item: "step", done: "done" },
+  check: { label: "Check", running: "Checking", before: "Starting", items: "steps", item: "step", done: "done" },
   wavefield: { label: "Rerun this shot", running: "Rerunning", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
 };
 
@@ -425,14 +425,6 @@ function toFirstWrong(event: MouseEvent<HTMLElement>, show?: () => void) {
   if (bringFirstWrong(page) || !show) return;
   show();
   requestAnimationFrame(() => bringFirstWrong(page));
-}
-
-/** Whether a number anywhere in `value` is NaN: a field left empty. */
-function unfilled(value: unknown): boolean {
-  if (typeof value === "number") return Number.isNaN(value);
-  if (Array.isArray(value)) return value.some(unfilled);
-  if (value && typeof value === "object") return Object.values(value).some(unfilled);
-  return false;
 }
 
 /** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover, its

@@ -50,7 +50,7 @@ export async function running(): Promise<Running> {
     inversion: unended.some((job) => job.kind === "inversion"),
     petro: unended.some((job) => job.kind === "petro_inversion"),
     measuring: unended.some((job) => job.kind === "measuring"),
-    modeling: unended.some((job) => job.kind === "modeling" || job.kind === "timing"),
+    modeling: unended.some((job) => job.kind === "modeling" || job.kind === "check"),
     wavefield: unended.some((job) => job.kind === "wavefield"),
     agent: sessions?.some((one) => one.busy) ?? false,
     conversations: sessions,

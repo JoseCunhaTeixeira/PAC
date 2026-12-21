@@ -44,12 +44,14 @@ export interface DrawnPiece {
 }
 
 /** A receiver or a shot where it stands: x along the line and its depth under the section's
- * top (m); a receiver its shot's record left out (at the shot's point) hollow. */
+ * top (m); a receiver its shot's record left out (at the shot's point) hollow, a shot a Check
+ * fails in red. */
 export interface Standing {
   xM: number;
   depthM: number;
   chosen?: boolean;
   leftOut?: boolean;
+  failing?: boolean;
 }
 
 /** The colour bar: `color` from `low` (its left end) to `high` (its right), its `label` left of
@@ -270,7 +272,7 @@ export function SectionPlot(props: Props) {
               );
             })}
             {shots.map((shot, i) => (
-              <Star key={`s${i}`} cx={sx(shot.xM)} cy={sz(shot.depthM)} chosen={shot.chosen ?? false} />
+              <Star key={`s${i}`} cx={sx(shot.xM)} cy={sz(shot.depthM)} chosen={shot.chosen ?? false} failing={shot.failing ?? false} />
             ))}
           </g>
           <rect
@@ -382,11 +384,11 @@ export function ColourStops({ color }: { color(fraction: number): [number, numbe
   return Array.from({ length: 11 }, (_, i) => <stop key={i} offset={i / 10} stopColor={`rgb(${color(i / 10).join(" ")})`} />);
 }
 
-function Star({ cx, cy, chosen }: { cx: number; cy: number; chosen: boolean }) {
+function Star({ cx, cy, chosen, failing }: { cx: number; cy: number; chosen: boolean; failing: boolean }) {
   const points = Array.from({ length: 10 }, (_, i) => {
     const r = (i % 2 ? 3.2 : 7) * (chosen ? 1.3 : 1);
     const turn = (Math.PI * i) / 5 - Math.PI / 2;
     return `${(cx + r * Math.cos(turn)).toFixed(1)},${(cy + r * Math.sin(turn)).toFixed(1)}`;
   }).join(" ");
-  return <polygon points={points} className={chosen ? "shot chosen" : "shot"} />;
+  return <polygon points={points} className={["shot", chosen && "chosen", failing && "failing"].filter(Boolean).join(" ")} />;
 }

@@ -322,7 +322,7 @@ def test_nothing_is_written_where_a_cell_is_empty(tmp_path: Path) -> None:
     low = LAYERS.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=-1.0))
     ground_grid(low, np.arange(-30.0, 31.0), 0.25, 20.0).save(tmp_path / "low.hdf5")
     drawn = over_ground(GridFile(path=tmp_path / "low.hdf5"), tmp_path / "drawing", LINE)
-    with pytest.raises(ValueError, match="cells hold no ground"):
+    with pytest.raises(ValueError, match="grid cells have no ground"):
         save(tmp_path / "drawing", drawn, LINE, 0)
     assert not (tmp_path / "drawing").exists()
 

@@ -7,8 +7,9 @@ viewed as the page plays its shots' (views' run_waves_view). The records and wav
 are replaced once the new ones are made, written beside them in a hidden scratch folder of the
 drawing's, so that a failed or stopped making leaves them as they were. A shot's run made again
 alone for its waves, for a line made before PAC kept them, as PAC's wavefield job runs it
-(run_wavefield). How long a drawing's making takes on the cores asked, as PAC's timing job times
-it (run_timing). And what this machine offers the making (machine)."""
+(run_wavefield). A drawing's Check, as PAC's check job runs it: its line checked, and timed on the
+cores asked where SPECFEM2D is found (run_check). And what this machine offers the making
+(machine)."""
 
 import logging
 import tempfile
@@ -20,6 +21,7 @@ from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     LineDescription,
+    check_line,
     described_ground,
     model_line,
     read_description,
@@ -28,11 +30,10 @@ from sigpipe.applications.line.modeling import (
     run_name,
     shot_positions_m,
     shot_run_waves,
-    time_line,
     write_line,
 )
+from sigpipe.objects.forward.checks import LineCheck
 from sigpipe.objects.forward.mesh import MeshedRun
-from sigpipe.objects.forward.modeling import MakingTime
 from sigpipe.objects.forward.wavefield import Wavefield
 
 from pac.io.drawings import (
@@ -106,37 +107,43 @@ def run_modeling(
     return []
 
 
-def run_timing(
+def run_check(
     drawing: str,
     workers: int,
     saved: tuple[bytes, bytes],
+    timed: bool,
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
-) -> MakingTime:
-    """How long the records of drawing `drawing` (its saved line) take to make on `workers` cores,
-    each run's waves with them as run_modeling makes them (sigpipe's time_line, VIEW_FRAME_COUNT
-    frames): its runs meshed, then each round's layout tried, `on_progress` told. A ValueError
-    where the drawing is no longer as `saved` (its saved_bytes when the Check was asked: saved
-    since, while it was queued). Stopped once `stop` is set; time_line's errors (ValueError where
-    the physics refuses the line, ProgramsMissing where SPECFEM2D is found nowhere)."""
+) -> LineCheck:
+    """The Check of drawing `drawing` (its saved line) on `workers` cores (sigpipe's check_line):
+    its runs meshed as run_modeling's making meshes them and checked, then, where `timed`, their
+    making tried, each run's waves with them as run_modeling makes them (VIEW_FRAME_COUNT frames),
+    `on_progress` told. A ValueError where the drawing is no longer as `saved` (its saved_bytes
+    when the Check was asked: saved since, while it was queued). Stopped once `stop` is set;
+    check_line's errors (ValueError where the physics refuses the line)."""
     folder = MODELING_DIR / drawing
     if saved_bytes(folder) != saved:
         raise ValueError(f"Drawing {drawing} was saved since this check was asked: check it again.")
     description = read_description(folder / DESCRIPTION_FILE)
-    logger.info("Timing the making of drawing %s on %d cores", drawing, workers)
-    making = time_line(
+    logger.info("Checking drawing %s on %d cores (timed: %s)", drawing, workers, timed)
+    line = check_line(
         description,
         workers,
         on_progress=None
         if on_progress is None
         else lambda done, total: on_progress(done, total, None),
         stop=stop,
+        timed=timed,
         frame_count=VIEW_FRAME_COUNT,
     )
-    logger.info(
-        "Drawing %s takes about %.0f s to make on %d cores", drawing, making.duration_s, workers
-    )
-    return making
+    if line.making_time is not None:
+        logger.info(
+            "Drawing %s takes about %.0f s to make on %d cores",
+            drawing,
+            line.making_time.duration_s,
+            workers,
+        )
+    return line
 
 
 def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> list[WindowError]:

@@ -14,7 +14,6 @@ import {
   editShape,
   editShotRule,
   keptEdit,
-  lineCostWarning,
   moveInterfaceBy,
   moveInterfacePoint,
   moveOutlinePoint,
@@ -68,7 +67,6 @@ import {
 } from "./model";
 import type { Point } from "./model";
 import type {
-  SchemaCheck as Check,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaMachine as Machine,
   SchemaMaterial as Material,
@@ -1215,17 +1213,6 @@ describe("the source and SPECFEM2D's settings", () => {
     expect(cpuWarning(settings("c-pml"), machine(null))).toBeUndefined();
     expect(cpuWarning(settings("c-pml"), null)).toBeUndefined();
     expect(ON_THE_CPU).toBe("These runs use the CPU. Only runs without C-PML can use the GPU.");
-  });
-
-  it("warns of a line long to run where its cost's check fails, whichever its meshing", () => {
-    const found = "About 5.8 h on one core, meshed free-form. The line takes 1 run as long as this shot's. Meshed in rows, about 1.9 h.";
-    const grid: Check = { name: "grid", found: "Every cell under the surface has ground.", holds: true };
-    const cost = (holds: boolean): Check => ({ name: "line cost", found, holds });
-    expect(lineCostWarning([grid, cost(false)])).toBe(`Long to run\n${found}`);
-    expect(lineCostWarning([grid, cost(true)])).toBeUndefined();
-    // The grid refused (no mesh checked), or the drawing not checked since its last edit.
-    expect(lineCostWarning([{ ...grid, holds: false }])).toBeUndefined();
-    expect(lineCostWarning(null)).toBeUndefined();
   });
 
   it("reads a Par_file value as true or false, a number, or the words given", () => {

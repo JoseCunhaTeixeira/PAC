@@ -27,13 +27,13 @@ from paco.llm.protocol import Reply, ToolCall
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
-from sigpipe.algorithms.forward.waveform.fullwave import shots
+from sigpipe.algorithms.forward.waveform.fullwave import checks, shots
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from tests.modeling import stub_simulate, stub_time_runs
 from tests.synthetic import write_profiles
 
 shots.simulate = stub_simulate
-shots.time_runs = stub_time_runs
+checks.time_runs = stub_time_runs
 
 
 def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict[str, WindowCheck]:

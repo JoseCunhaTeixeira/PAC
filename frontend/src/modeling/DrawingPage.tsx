@@ -12,11 +12,9 @@ import { Link } from "react-router-dom";
 import { API, createDrawing, type Refusal } from "../api";
 import {
   AddPointIcon,
-  AlertCircleIcon,
   ArrowRightIcon,
   CheckIcon,
   CircleIcon,
-  ClockIcon,
   EllipseIcon,
   FolderIcon,
   InterfaceIcon,
@@ -30,7 +28,6 @@ import {
   ShotsIcon,
   SmoothIcon,
   SnapIcon,
-  StopIcon,
   StraightIcon,
   PencilIcon,
   StrataIcon,
@@ -76,7 +73,8 @@ import { hasSoil, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
 import { MakingPanel } from "./panels/Making";
-import { checkingText, makingTimeText } from "./making";
+import { ChecksPanel } from "./panels/Checks";
+import { checkedRequest, checksMark, failingShots } from "./checks";
 import { useCheck } from "./useCheck";
 import { ModelFields } from "./panels/Model";
 import { Section, type Selection, type Tool } from "./Section";
@@ -92,7 +90,7 @@ import type {
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
-import { plural } from "../kit/numbers";
+import { plural, unfilled, useWrongCount } from "../kit/numbers";
 
 // The tools down the rail, in their groups: each its name, what it does (on hover, after its key)
 // where its name does not say it, its key and its icon. The view's tools (the pointer, the zoom)
@@ -123,11 +121,12 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
 /** The view's tools, bare on the rail as on every plot. */
 const VIEW_TOOLS: Tool[] = ["select", "zoom"];
 
-type Tab = "ground" | "line" | "making";
+type Tab = "ground" | "line" | "making" | "checks";
 const TABS: [Tab, string][] = [
   ["ground", "Ground"],
   ["line", "Line"],
   ["making", "SPECFEM2D"],
+  ["checks", "Checks"],
 ];
 
 // The chosen shot's domain is asked this long after the drawing's last edit, its mesh (while
@@ -518,15 +517,15 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [refusals, setRefusals] = useState<Refusal[]>([]);
   const [domain, setDomain] = useState<ShotDomain | null>(null);
   const [domainRefusals, setDomainRefusals] = useState<Refusal[]>([]);
-  // Why the drawing could not be checked, said under the button until the next edit or check.
-  const [checkFailure, setCheckFailure] = useState<string | null>(null);
   const [machine, setMachine] = useState<Machine | null>(null);
   // Each soil type's properties, which the Ground panel shows.
   const [soils, setSoils] = useState<SoilChoice[] | null>(null);
-  // From Check's click until its making's timing is accepted (the checks asked first).
-  const [checking, setChecking] = useState(false);
-  // The Check: the drawing's checks and its line's making timed on the cores chosen (a PAC job).
+  // The Check: every shot's runs meshed and checked, the line's making timed on the cores chosen (a
+  // PAC job); from its click until its job is accepted, asked.
   const checked = useCheck(name);
+  const [asking, setAsking] = useState(false);
+  // Whether the drawing's line is being made (the run bar's job).
+  const [making, setMaking] = useState(false);
   // The chosen shot's mesh, while shown: SPECFEM2D's, the server's answer for the drawing it was
   // asked for (its lines, or why none).
   const [meshShown, setMeshShown] = useState(false);
@@ -539,7 +538,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const cores = chosenCores ?? machine?.default_workers ?? 1;
   // What a making or a Check asks: the drawing as edited, on the cores chosen.
   const request = useMemo(() => ({ name, ...drawing, workers: cores }), [name, drawing, cores]);
-  const asked = useMemo(() => JSON.stringify(request), [request]);
+  // What a Check of it answers (whichever shot is chosen).
+  const checkAsked = useMemo(() => checkedRequest(request), [request]);
   // The line made again: its records read afresh.
   const [made, setMade] = useState(0);
   // The drawing's line, read where one is made (listed as a synthetic profile): none asked else.
@@ -559,7 +559,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   );
   const [recordShown, setRecordShown] = useState<string | null>(null);
   const dirty = unsaved(drawing, saved);
-  const named = namedIn(drawing);
   // Only soils read the water table: its tool is offered where a layer or a shape is one. Over a
   // background, its ground stands in for the layers: no interface is drawn.
   const soilDrawn = hasSoil(drawing.drawing);
@@ -582,7 +581,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const edit = useCallback(
     (next: DrawingAndLine, step: "new" | "same" = "new") => {
       onHistory((now) => (step === "new" ? record(now, next) : amend(now, next)));
-      setCheckFailure(null);
     },
     [onHistory],
   );
@@ -591,7 +589,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const travel = (to: History<DrawingAndLine>) => {
     onHistory(() => to);
     setSelection(null);
-    setCheckFailure(null);
   };
 
   useEffect(() => {
@@ -654,32 +651,21 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
 
   // SPECFEM2D not on this machine: the line not made, nor its making timed.
   const noSpecfem2d = machine?.specfem2d === null;
-  // Check: the drawing's checks, then (with SPECFEM2D) its making timed on the cores chosen, the
-  // drawing saved by the server with it.
+  // Check: the server saves the drawing, then checks every shot's runs and times the making.
   const check = async () => {
-    setChecking(true);
-    setCheckFailure(null);
-    try {
-      const found = await api.checks(name, drawing);
-      if (await checked.start(request, found, !noSpecfem2d)) onSaved(name, drawing);
-    } catch (failure) {
-      setCheckFailure(said(failure, named).join(" "));
-    } finally {
-      setChecking(false);
-    }
+    setAsking(true);
+    const started = await checked.start(request);
+    setAsking(false);
+    if (started) onSaved(name, drawing);
   };
-  const timingRunning = !!checked.job && live(checked.job);
-  const checkRunning = checking || timingRunning;
-  // The Check's checks and the making's time in words, while the drawing and cores are those it
-  // checked.
-  const checks = checked.sent === asked ? checked.checks : null;
-  const timed = checked.job?.state === "succeeded" && checked.sent === asked ? checked.job.making_time : null;
-  const timedText = timed ? makingTimeText(timed, !!machine?.specfem2d?.mpi) : null;
-  const failingChecks = checks?.filter((one) => !one.holds).length ?? 0;
-  // Why the Check's timing failed (not started, lost or failed), while the drawing and cores are
-  // those it was asked for.
-  const timingFailure =
-    checked.sent === asked ? (checked.error ?? (checked.job?.state === "failed" ? (checked.job.error ?? null) : null)) : null;
+  const checking = asking || (!!checked.job && live(checked.job));
+  // What the last Check found, current while the drawing and cores are those it checked (whichever
+  // shot is chosen): the tab's mark and the shots drawn red then.
+  const checkCurrent = checked.sent !== null && checked.sent === checkAsked;
+  const currentChecks = checkCurrent ? checked.found?.checks : undefined;
+  const checkMark = checksMark(currentChecks ?? []);
+  const failing = useMemo(() => failingShots(currentChecks ?? []), [currentChecks]);
+  const wrongCount = useWrongCount();
 
   const shotXsM = drawing.line.shots.positions_m ?? preview?.shot_positions_m ?? [];
   // What is selected removed: a point of its, or the whole (a layer goes with its interface).
@@ -762,6 +748,9 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     twoReceivers,
   });
   const refusedIn = (where: ReturnType<typeof shownIn>) => refused.filter((refusal) => shownIn(refusal.place) === where);
+  // The Check waits as Make the line does: for a making to end, for the values to fix, for what
+  // the line needs (but SPECFEM2D: untimed, it checks).
+  const checkWaits = making || wrongCount + refused.length > 0 || unfilled(request) || checksWait.length > 0;
 
   return (
     <>
@@ -872,6 +861,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 domain={placed ? domain : null}
                 mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
                 meshStatus={meshStatus}
+                failingShots={failing}
                 tool={tool}
                 snap={snap}
                 smooth={smooth}
@@ -895,7 +885,22 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             label="Settings"
             className="side-tabs segmented"
             value={tab}
-            tabs={TABS.map(([id, label]) => ({ value: id, label }))}
+            tabs={TABS.map(([id, label]) => ({
+              value: id,
+              label:
+                id === "checks" && checkMark ? (
+                  <>
+                    {label}
+                    <i
+                      className={`tab-mark ${checkMark}`}
+                      role="img"
+                      aria-label={checkMark === "fails" ? "a check fails" : "a check warns"}
+                    />
+                  </>
+                ) : (
+                  label
+                ),
+            }))}
             onChange={setTab}
           />
           {/* A tab's own panel, from its top. */}
@@ -924,15 +929,26 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
               />
             )}
             {tab === "making" && (
-              <MakingPanel
-                drawing={drawing}
-                preview={preview}
-                machine={machine}
-                checks={checks}
-                checkFailure={checkFailure}
-                timingFailure={timingFailure}
-                refusals={refusedIn("making")}
-                onEdit={edit}
+              <MakingPanel drawing={drawing} machine={machine} refusals={refusedIn("making")} onEdit={edit} />
+            )}
+            {tab === "checks" && (
+              <ChecksPanel
+                found={checked.found}
+                current={checkCurrent}
+                shotCount={shotCount}
+                job={checked.job}
+                checking={checking}
+                // Why the Check failed, while the drawing and cores are those it was asked for.
+                failure={checkCurrent ? checked.failure : null}
+                disabled={checkWaits}
+                timed={!noSpecfem2d}
+                mpi={!!machine?.specfem2d?.mpi}
+                onCheck={() => void check()}
+                onStop={checked.stop}
+                onShot={(shot) => {
+                  edit({ ...drawing, shot }, "same");
+                  setMeshShown(true);
+                }}
               />
             )}
           </div>
@@ -958,7 +974,10 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         }}
         // What was sent is saved: the server saves the drawing before it makes its line.
         onStarted={() => onSaved(name, drawing)}
-        onRunning={onRunning}
+        onRunning={(on) => {
+          setMaking(on);
+          onRunning(on);
+        }}
         onFound={(job) => onFound(job.target)}
         // A making ended: its runs kept, the Check's time no longer holds.
         onDone={(job) => {
@@ -982,80 +1001,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                   : "Runs at once, a core each (no MPI)"
               }
             />
-            {timedText ? (
-              <span className="making-time" data-tip={timedText.tip}>
-                <ClockIcon size={14} />
-                {timedText.said}
-              </span>
-            ) : (
-              checks &&
-              noSpecfem2d && (
-                <span className="making-time" data-tip="SPECFEM2D times the making">
-                  <ClockIcon size={14} />
-                  Not timed
-                </span>
-              )
-            )}
           </>
         }
-        actions={(bar) => (
-          <>
-            {!checkRunning && failingChecks > 0 && (
-              <button type="button" className="run-issue" onClick={() => setTab("making")} data-tip="Go to the checks">
-                <AlertCircleIcon size={14} />
-                {plural(failingChecks, "check")} {failingChecks === 1 ? "fails" : "fail"}
-              </button>
-            )}
-            {!checkRunning && (checkFailure !== null || timingFailure) && (
-              <button type="button" className="run-issue wrong" onClick={() => setTab("making")} data-tip="Go to why">
-                <AlertCircleIcon size={14} />
-                Check failed
-              </button>
-            )}
-            {timingRunning && (
-              <button
-                type="button"
-                className="secondary large"
-                onClick={checked.stop}
-                disabled={!!checked.job?.stopping}
-                data-tip="Stop the check"
-              >
-                {checked.job?.stopping ? (
-                  <>
-                    <span className="spinner" /> Stopping…
-                  </>
-                ) : (
-                  <>
-                    <StopIcon size={14} /> Stop
-                  </>
-                )}
-              </button>
-            )}
-            <button
-              type="button"
-              className="secondary large"
-              onClick={() => void check()}
-              disabled={checkRunning || bar.running || bar.wrong || checksWait.length > 0}
-              data-tip={
-                checked.job?.state === "queued"
-                  ? "Queued behind the running job"
-                  : noSpecfem2d
-                    ? "Run the checks (SPECFEM2D times the making)"
-                    : "Run the checks and time the making on these cores"
-              }
-            >
-              {checkRunning ? (
-                <>
-                  <span className="spinner" /> {checkingText(checked.job)}
-                </>
-              ) : (
-                <>
-                  <ClockIcon size={15} /> Check
-                </>
-              )}
-            </button>
-          </>
-        )}
         after={() => madeLinks}
         made={
           madeLine.data && (

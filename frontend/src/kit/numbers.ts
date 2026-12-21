@@ -15,6 +15,14 @@ export function useWrongCount(): number {
   return useContext(WrongNumbers)?.count ?? 0;
 }
 
+/** Whether a number anywhere in `value` is NaN: a field left empty (JSON would send it as null). */
+export function unfilled(value: unknown): boolean {
+  if (typeof value === "number") return Number.isNaN(value);
+  if (Array.isArray(value)) return value.some(unfilled);
+  if (value && typeof value === "object") return Object.values(value).some(unfilled);
+  return false;
+}
+
 /** A number's bounds: inclusive (`min`, `max`) or strict (`gt`, `lt`: most often a pair's
  * other value, which moves); unset or NaN, none. */
 export interface Bounds {

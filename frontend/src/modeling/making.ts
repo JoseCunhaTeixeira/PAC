@@ -1,5 +1,5 @@
-// How long a drawing's line takes to make, as its Check timed it (sigpipe's time_line): said in
-// the run bar, with how its shots share the cores on hover.
+// How long a drawing's line takes to make, as its Check timed it (sigpipe's check_line): its
+// duration in words, and how its runs share the cores under the Checks tab's Time to make.
 
 import { plural } from "../kit/numbers";
 import type { SchemaJob as Job, SchemaMakingRound as MakingRound, SchemaMakingTime as MakingTime } from "../schema";
@@ -20,34 +20,28 @@ export function durationText(seconds: number): string {
   return `${value < 10 ? value.toPrecision(2) : Math.round(value)} ${unit}`;
 }
 
-/** A making's time in the run bar (`said`) and its hover's lines (`tip`): the shots made
- * already, how the others share the cores round after round (split with MPI, `mpi`; a core each
- * without), and the meshing's time. */
-export function makingTimeText(time: MakingTime, mpi: boolean): { said: string; tip: string } {
-  const shots = time.run_count + time.kept_count;
-  const lines = [
-    time.run_count === 0
-      ? "Every shot made already: read, not made again"
-      : time.kept_count > 0 && `${time.kept_count} of ${plural(shots, "shot")} made already`,
-    time.rounds.map((made, index) => roundText(made, index === 0)).join(", then "),
-    `Meshing ${durationText(time.preparing_s)}`,
-    !mpi && "No MPI: a core a shot",
-  ];
-  return { said: `About ${durationText(time.duration_s)}`, tip: lines.filter(Boolean).join("\n") };
+/** How a making's runs share the cores and how long the meshing took, under Time to make: each
+ * round of runs, the last ones split over the cores with Open MPI (`mpi`), else one core a run;
+ * the meshing alone where every run is made already. */
+export function timeDetails(time: MakingTime, mpi: boolean): string {
+  const meshing = `Meshing took ${durationText(time.preparing_s)}.`;
+  if (time.rounds.length === 0) return meshing;
+  const rounds = mpi
+    ? time.rounds.map((made, index) => roundText(made, index > 0 && index === time.rounds.length - 1)).join(", then ")
+    : "one core per run, because Open MPI is missing and a run cannot be split";
+  return `${rounds[0].toUpperCase()}${rounds.slice(1)}. ${meshing}`;
 }
 
-/** A round of a making in words: its shots a core each and how many at a time (`first`: the
- * making's first round, its shots named), or its shots sharing the cores. */
-function roundText(made: MakingRound, first: boolean): string {
-  const count = made.processes.length * made.round_count;
+/** A round of a making in words: how many runs at a time, a core each, or its runs split over the
+ * cores (`last`: after the others). */
+function roundText(made: MakingRound, last: boolean): string {
+  const atOnce = made.processes.length;
+  if (made.processes.every((processes) => processes === 1)) return `${plural(atOnce, "run")} at a time, one core each`;
   const cores = made.processes.reduce((sum, processes) => sum + processes, 0);
-  const shots = first ? plural(count, "shot") : String(count);
-  if (made.processes.some((processes) => processes > 1)) return `${shots} sharing the ${cores} cores`;
-  if (!first) return `${shots} a core each`;
-  return `${shots} a core each, ${made.processes.length === 1 ? "one" : made.processes.length} at a time`;
+  return `${last ? "the last " : ""}${plural(atOnce * made.round_count, "run")} split over the ${cores} cores`;
 }
 
-/** The Check's button while it runs (`job`: its timing, once started): queued behind the job
+/** The Check's button while it runs (`job`: its job, once accepted): queued behind the job
  * running, or its steps done of their total once counted. */
 export function checkingText(job: Job | null): string {
   if (job?.state === "queued") return "Queued…";

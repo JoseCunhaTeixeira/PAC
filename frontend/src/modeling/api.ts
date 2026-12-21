@@ -9,7 +9,6 @@ import type { Shown } from "./shown";
 import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
-  SchemaCheck as Check,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaEditedDrawing as EditedDrawing,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
@@ -49,7 +48,6 @@ export const api = {
   // The view `shown`'s picture of the drawing.
   preview: (drawing: string, edited: EditedDrawing, shown: Shown) =>
     fetchJson<Preview>(`${at(drawing)}/preview?shown=${shown}`, sent(edited)),
-  checks: (drawing: string, edited: EditedDrawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
   domain: (drawing: string, edited: EditedDrawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
   /** The chosen shot's mesh as SPECFEM2D runs it: its corners, and its edges as lines, each once,
    * its absorbing layers' apart. */

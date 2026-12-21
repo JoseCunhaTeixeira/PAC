@@ -1,5 +1,5 @@
 """The jobs PAC runs in the background, one at a time, the others queued behind it: a computing, a
-measuring, an inversion, a petrophysical inversion, a line's modeling or its timing, or a shot's
+measuring, an inversion, a petrophysical inversion, a line's modeling or its check, or a shot's
 waves, each started, followed and stopped by the pages (JobManager), the ended ones kept a
 while."""
 
@@ -22,7 +22,7 @@ from pac.models.processing import ProcessingRequest
 from pac.runners.computing import run_compute
 from pac.runners.inversion import run_inversion, run_petro_inversion
 from pac.runners.measuring import run_measuring
-from pac.runners.modeling import run_modeling, run_timing, run_wavefield
+from pac.runners.modeling import run_check, run_modeling, run_wavefield
 
 logger = logging.getLogger(__name__)
 
@@ -94,16 +94,18 @@ class JobManager:
             job, lambda: run_modeling(drawing, workers, self._progress(job.id), stop)
         )
 
-    def submit_timing(self, drawing: str, workers: int, saved: tuple[bytes, bytes]) -> Job:
-        """Time the making of drawing `drawing`'s records on `workers` cores, as `saved` (its
-        saved_bytes when asked: run_timing): its progress its runs meshed, then its trials; its
-        MakingTime set on it before it ends; stopped, nothing timed."""
-        job = self._new_job("timing", drawing)
+    def submit_check(
+        self, drawing: str, workers: int, saved: tuple[bytes, bytes], timed: bool
+    ) -> Job:
+        """Check drawing `drawing`'s line on `workers` cores, as `saved` (its saved_bytes when
+        asked: run_check), its making timed where `timed`: its progress its runs meshed, then its
+        trials; its LineCheck set on it before it ends; stopped, nothing kept."""
+        job = self._new_job("check", drawing)
         stop = self._stops[job.id]
 
         def work() -> list[WindowError]:
-            making = run_timing(drawing, workers, saved, self._progress(job.id), stop)
-            self._changed(job.id, making_time=making)
+            line = run_check(drawing, workers, saved, timed, self._progress(job.id), stop)
+            self._changed(job.id, line_check=line)
             return []
 
         return self._launch(job, work)

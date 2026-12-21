@@ -312,7 +312,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/jobs/timing": {
+    "/jobs/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -322,14 +322,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start Timing
-         * @description The drawing saved as the page holds it, as a making saves it, and how long its line takes to
-         *     make on the cores asked (a Check: its runs meshed, each round's layout tried, the drawing as it
-         *     saved it: run_timing); none while it places no receiver or no shot (check_placed: nothing
-         *     saved), nor while a job queued or running makes or times its line (the save waits for the
-         *     making as the save route's does).
+         * Start Check
+         * @description The drawing saved as the page holds it, as a making saves it, and its line checked on the
+         *     cores asked (its runs meshed and checked, then, where SPECFEM2D is found as /machine says, each
+         *     round's layout tried, the drawing as it saved it: run_check); none while it places no receiver
+         *     or no shot (check_placed: nothing saved), nor while a job queued or running makes or checks
+         *     its line (the save waits for the making as the save route's does).
          */
-        post: operations["start_timing_jobs_timing_post"];
+        post: operations["start_check_jobs_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1238,23 +1238,6 @@ export interface paths {
         put?: never;
         /** Preview Drawing */
         post: operations["preview_drawing_modeling_drawings__drawing__preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/modeling/drawings/{drawing}/checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check Drawing */
-        post: operations["check_drawing_modeling_drawings__drawing__checks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2286,16 +2269,18 @@ export interface components {
         };
         /**
          * Check
-         * @description A check of a drawing's grid or of a shot's meshes: what it checks (`name`), what it found,
-         *     and whether that `holds`.
+         * @description A check of a drawing's grid, of a line's meshes or of its making: what it checks (`name`),
+         *     what it found, whether that holds, warns or fails (`verdict`), and the shots it warns or fails
+         *     in (`shot_indices`, from 0; none where the line's settings alone say it).
          */
         Check: {
             /** Name */
             name: string;
             /** Found */
             found: string;
-            /** Holds */
-            holds: boolean;
+            verdict: components["schemas"]["sigpipe__objects__forward__checks__Verdict"];
+            /** Shot Indices */
+            shot_indices: number[];
         };
         /**
          * Choices
@@ -3592,10 +3577,10 @@ export interface components {
             errors: components["schemas"]["WindowError"][];
             /** Run */
             run?: string | null;
-            making_time?: components["schemas"]["MakingTime"] | null;
+            line_check?: components["schemas"]["LineCheck"] | null;
         };
         /** @enum {string} */
-        JobKind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "timing" | "wavefield";
+        JobKind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "check" | "wavefield";
         /**
          * JobState
          * @enum {string}
@@ -3742,6 +3727,16 @@ export interface components {
         };
         /** @enum {string} */
         Level: "neutral" | "info" | "warning" | "error";
+        /**
+         * LineCheck
+         * @description A line's Check: its checks in order, and how long its making takes on the cores given
+         *     (`making_time`; None where not timed).
+         */
+        LineCheck: {
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+            making_time: components["schemas"]["MakingTime"] | null;
+        };
         /**
          * LineDescription
          * @description A line's description, its sections each a model: the `ground` (a column, a changing
@@ -4099,7 +4094,7 @@ export interface components {
         };
         /**
          * MakingTime
-         * @description How long a line's making takes on its `cores` (runs.time_runs, shots.time_shots): its runs
+         * @description How long a line's making takes on its `cores` (runs.time_runs, checks.check_shots): its runs
          *     to make (`run_count`) and read from the cache (`kept_count`), the time meshing them and
          *     writing their files takes (`preparing_s`), its rounds as tried (`rounds`) and the whole
          *     (`duration_s`: the preparing, then each round's runs, their start and steps, round after
@@ -6505,8 +6500,6 @@ export interface components {
         };
         /** @enum {string} */
         VelocityType: "phase" | "group";
-        /** @enum {string} */
-        Verdict: "passed" | "marked" | "refused";
         /**
          * WaterTable
          * @description The water table, an interface across the section: the soils' saturation is read from it.
@@ -6839,7 +6832,7 @@ export interface components {
         WindowState: {
             /** Xmid M */
             xmid_m: number;
-            verdict: components["schemas"]["Verdict"];
+            verdict: components["schemas"]["paco__assistant__record__Verdict"];
             /**
              * Marks
              * @default []
@@ -6897,6 +6890,10 @@ export interface components {
             max_distance_m?: number | null;
         };
         WorkerCount: number;
+        /** @enum {string} */
+        paco__assistant__record__Verdict: "passed" | "marked" | "refused";
+        /** @enum {string} */
+        sigpipe__objects__forward__checks__Verdict: "holds" | "warns" | "fails";
     };
     responses: never;
     parameters: never;
@@ -6996,6 +6993,7 @@ export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLayerPrior = components['schemas']['LayerPrior'];
 export type SchemaLeftOut = components['schemas']['LeftOut'];
 export type SchemaLevel = components['schemas']['Level'];
+export type SchemaLineCheck = components['schemas']['LineCheck'];
 export type SchemaLineDescription = components['schemas']['LineDescription'];
 export type SchemaLineGround = components['schemas']['LineGround'];
 export type SchemaLineModel = components['schemas']['LineModel'];
@@ -7139,7 +7137,6 @@ export type SchemaVelocityGrid = components['schemas']['VelocityGrid'];
 export type SchemaVelocityModel = components['schemas']['VelocityModel'];
 export type SchemaVelocitySection = components['schemas']['VelocitySection'];
 export type SchemaVelocityType = components['schemas']['VelocityType'];
-export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaWaterTable = components['schemas']['WaterTable'];
 export type SchemaWaterTablePiece = components['schemas']['WaterTablePiece'];
 export type SchemaWaveType = components['schemas']['WaveType'];
@@ -7163,6 +7160,8 @@ export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
 export type SchemaWindowing = components['schemas']['Windowing'];
 export type SchemaWorkerCount = components['schemas']['WorkerCount'];
+export type SchemaPacoAssistantRecordVerdict = components['schemas']['paco__assistant__record__Verdict'];
+export type SchemaSigpipeObjectsForwardChecksVerdict = components['schemas']['sigpipe__objects__forward__checks__Verdict'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {
@@ -7630,7 +7629,7 @@ export interface operations {
             };
         };
     };
-    start_timing_jobs_timing_post: {
+    start_check_jobs_check_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -9206,41 +9205,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preview"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_drawing_modeling_drawings__drawing__checks_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                drawing: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EditedDrawing"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Check"][];
                 };
             };
             /** @description Validation Error */

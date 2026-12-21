@@ -1,11 +1,10 @@
 """The Modeling app: grounds drawn over a line in MODELING_DIR, a folder a drawing
 (pac.io.drawings), each begun blank or from one of its files. The page holds a drawing and its
 edits; PAC has sigpipe sample every curve and paint the grid (so that the drawing is the ground),
-pictures the grid (pac.views), checks (the grid's checks and the chosen shot's mesh's) and saves
-the drawing, lays out its chosen shot's domain and plots its source's wavelet (pac.views), keeps
-its wavelet's file, and makes the records of its line in a PAC job (pac.runners.modeling), a
-synthetic profile in its folder that PAC's processing pages list, read and process as any
-(pac.io.profiles).
+pictures the grid (pac.views) and saves the drawing, lays out its chosen shot's domain and plots its
+source's wavelet (pac.views), keeps its wavelet's file, and makes the records of its line in a PAC
+job (pac.runners.modeling), a synthetic profile in its folder that PAC's processing pages list, read
+and process as any (pac.io.profiles).
 
 Its routes:
 
@@ -18,13 +17,13 @@ Its routes:
   line's records and their waves) and the files it keeps, its runs kept in the processing folder:
   204; 409 while a job queued or running makes its line, computes its records or makes a shot's
   run again for its waves (works_on_drawing);
-- POST /modeling/drawings/{drawing}/preview, /checks, /domain, /mesh and /save, the page's
+- POST /modeling/drawings/{drawing}/preview, /domain, /mesh and /save, the page's
   EditedDrawing (its receivers within the model; a drawing saved with some past it opens so,
   and none begins from its line): its Preview (of the view its `shown` asks, the soils' by
-  default); its checks (the grid's, and the shot's mesh's); its shot's domain
+  default); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
   shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
-  mesh while its line places no receiver or no shot). The checks, the domain and the mesh wait
+  mesh while its line places no receiver or no shot). The domain and the mesh wait
   for the line's receivers and a shot: 422 until then (check_placed); the save, 409 while a job
   queued or running makes the drawing's line;
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
@@ -39,8 +38,9 @@ Its routes:
 
 A drawing's line is made by a job, POST /jobs/modeling (pac.api.routers.jobs): the page's
 DrawingAndLine, its name and `workers` (ModelingRequest), saved, and its records made into its
-folder. What the machine offers the making (SPECFEM2D's programs, its cores) is every page's: GET
-/machine (pac.api.main).
+folder; and checked by another, POST /jobs/check: saved, its runs meshed and checked, and its making
+timed where SPECFEM2D is found. What the machine offers the making (SPECFEM2D's programs, its cores)
+is every page's: GET /machine (pac.api.main).
 
 The files a request names (the drawing's background, its line's ground's and wavelet's, a wavelet's
 to plot) are read in the drawing's folder where their path is relative, and only inside
@@ -55,11 +55,6 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException, Query
-from sigpipe.algorithms.forward.waveform.fullwave.checks import (
-    grid_check,
-    line_cost_check,
-    mesh_checks,
-)
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
 from sigpipe.algorithms.grounds.drawing.picture import (
     background_cells,
@@ -72,7 +67,6 @@ from sigpipe.applications.line.modeling import (
     receiver_positions_m,
     shot_positions_m,
 )
-from sigpipe.objects.forward.checks import Check
 from sigpipe.objects.forward.wavelet import (
     BandWavelet,
     FileWavelet,
@@ -241,13 +235,6 @@ def preview_drawing(drawing: PathName, edited: EditedDrawing, shown: Shown = "so
     return answered(lambda: _preview(edited, folder, shown), refused_status=422)
 
 
-@router.post("/modeling/drawings/{drawing}/checks")
-def check_drawing(drawing: PathName, edited: EditedDrawing) -> list[Check]:
-    folder = edited_folder(drawing, edited)
-    check_placed(edited.line)
-    return answered(lambda: _checks(edited, folder), refused_status=422)
-
-
 @router.post("/modeling/drawings/{drawing}/domain")
 def shot_domain(drawing: PathName, edited: EditedDrawing) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
@@ -328,42 +315,6 @@ def _preview(edited: EditedDrawing, folder: Path, shown: Shown) -> Preview:
         shot_positions_m=shot_positions_m(line),
         empty=empty_cells(drawing, cells),
     )
-
-
-def _checks(edited: EditedDrawing, folder: Path) -> list[Check]:
-    """The drawing's checks as the ground of its line (its files read in `folder` where their
-    path is relative): its grid's (sigpipe's grid_check) and, where it holds, those of its chosen
-    shot's mesh, run by the line's settings for its records (shot_mesh_of, mesh_checks), then what
-    the line costs, in plane strain meshed either way (line_cost_check). ValueError where its cells
-    cannot be painted (painted, background_cells) or the settings' meshing does not mesh the
-    ground."""
-    drawing, line = edited.drawing, located_in(edited.line, folder)
-    grid = grid_check(
-        drawing, painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
-    )
-    if not grid.holds:
-        return [grid]
-    ground = drawn_ground(drawing, folder)
-    mesh = shot_mesh_of(ground, line, edited.shot)
-    wavelet, settings, record = line.source.wavelet, line.specfem2d, line.record
-    sampling_frequency_hz, duration_s = record.sampling_frequency_hz, record.duration_s
-    return [
-        grid,
-        *mesh_checks(
-            mesh, wavelet, line.quality_factor, settings, sampling_frequency_hz, duration_s
-        ),
-        line_cost_check(
-            mesh,
-            ground,
-            *line_places(line),
-            wavelet,
-            line.quality_factor,
-            settings,
-            sampling_frequency_hz,
-            duration_s,
-            edited.shot,
-        ),
-    ]
 
 
 def _domain(edited: EditedDrawing, folder: Path) -> ShotDomain:

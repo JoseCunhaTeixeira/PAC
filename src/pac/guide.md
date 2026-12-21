@@ -440,15 +440,20 @@ Compute group.
 5. **SPECFEM2D** tab. **The mesh**: **Meshing** (**Free-form** or **In rows**),
    **Points per wavelength**, **Time step**. **The domain's edges**: **Absorbed by** **C-PML**,
    **Stacey** or **Free** (free edges send waves back into the records). **Source mechanism**:
-   **At the shot**, a **Vertical force**, a **Horizontal force** or an **Explosion**. In **Checks**, choose
-   **Meshes of shot** and click **Run the checks**: each check says what it found. The mesh button,
-   or the M key, draws that shot's mesh over the section.
-6. **Save** (Ctrl+S) writes the drawing; the badge says **Saved** or **Unsaved changes**. Undo and
+   **At the shot**, a **Vertical force**, a **Horizontal force** or an **Explosion**. The mesh
+   button, or the M key, draws the chosen shot's mesh over the section.
+6. **Checks** tab. Click **Check**: every shot's run is meshed and checked on the cores chosen and,
+   with SPECFEM2D, the making is timed. What fails comes first, then what warns, then what holds,
+   each with what to change; a check names the shots it fails in (red on the section; click one to
+   show its mesh). **Time to make** warns past an hour. After an edit the results stay, dimmed, until
+   you check again. A Check is never needed to make the line.
+7. **Save** (Ctrl+S) writes the drawing; the badge says **Saved** or **Unsaved changes**. Undo and
    Redo are Ctrl+Z and Ctrl+Shift+Z. The bin erases the drawing once you confirm.
-7. The bar at the foot reads "N shots to make, with their waves" and says what is still missing
-   (SPECFEM2D, two receivers, a shot, a water table for soils). **workers** is how many SPECFEM2D
-   runs go at once, one core each. Click **Make the line**; **Stop** keeps the previous line.
-   Afterwards **Open in Visualization** or **Open on the Active page**.
+8. The bar at the foot reads "N shots to make, with their waves" and says what is still missing
+   (SPECFEM2D, two receivers, a shot, a water table for soils). **cores** are the cores SPECFEM2D's
+   runs share: a run each, the last runs split over them with Open MPI. Click **Make the line**;
+   **Stop** keeps the previous line. Afterwards **Open in Visualization** or **Open on the Active
+   page**.
 
 Results: the drawing is kept in `data/modeling/<drawing>/`. Making the line writes its records (one
 per shot) and waves in that folder: a synthetic profile named as the drawing, which the processing

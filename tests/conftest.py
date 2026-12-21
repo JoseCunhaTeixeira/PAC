@@ -15,7 +15,7 @@ from typing import Any
 import matplotlib
 import numpy as np
 import pytest
-from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
+from sigpipe.algorithms.forward.waveform.fullwave import checks, programs, runs, shots
 
 _ROOT = Path(tempfile.mkdtemp(prefix="pac-tests-"))
 # Removed when the session ends: every session writes about 120 MB there.
@@ -97,5 +97,5 @@ def specfem_runs(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
         return stub_simulate(given, *args, **kwargs)
 
     monkeypatch.setattr(shots, "simulate", simulate)
-    monkeypatch.setattr(shots, "time_runs", stub_time_runs)
+    monkeypatch.setattr(checks, "time_runs", stub_time_runs)
     return asked

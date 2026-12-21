@@ -1,37 +1,61 @@
-// The Drawing page's Check: the drawing's checks it found and, with SPECFEM2D, its line's making
-// timed on the cores chosen (a PAC job, POST /jobs/timing): started, followed until it ends, found
-// again on the page come back, stopped. A making of the drawing ended since lets its time go (its
-// runs kept, the line takes less to make again), not its checks.
+// The Drawing page's Check: one PAC job (POST /jobs/check) that meshes every shot's run, checks it
+// and, with SPECFEM2D, times the line's making on the cores chosen; started, followed until it
+// ends, found again on the page come back, stopped. What it found is kept for the tab with the
+// request it answered (checkedRequest: whichever shot is chosen), the page showing it current while
+// the drawing and cores are those, out of date else. A making of the drawing ended since lets its
+// time go (its runs kept, the line takes less to make again), not its other checks.
 
 import { useEffect, useState } from "react";
 import { API, fetchJson, messageOf, sent as body } from "../api";
 import { followJob, jobUrl, live } from "../components/jobs";
 import { readStored, writeStored } from "../kit/stored";
-import type { SchemaCheck as Check, SchemaJob as Job } from "../schema";
+import { namedIn, said } from "./api";
+import { checkedRequest } from "./checks";
+import type { SchemaDrawingAndLine as DrawingAndLine, SchemaJob as Job, SchemaLineCheck as LineCheck } from "../schema";
 
 // How often a Check running is asked how far it went.
 const FOLLOW_EVERY_MS = 1_000;
 // Where this tab keeps the last Check of drawing `target`: found again with it.
-const checkKey = (target: string) => `pac.modeling.check.${target}`;
+const checkKey = (target: string) => `pac.modeling.check@2.${target}`;
 
-/** A Check as this tab keeps it: what it asked (its request's JSON), the checks it found, and its
- * timing's job (null: none, its time gone). */
+/** A Check as this tab keeps it: the request it answered (checkedRequest), its job (null until
+ * accepted) and what it found (null until it succeeds). */
 interface Kept {
   sent: string;
-  checks: Check[];
   id: string | null;
+  found: LineCheck | null;
 }
 
-/** The Check of drawing `target`: what it asked (`sent`: its request's JSON, which the checks and
- * the time shown must be the page's; null before one, or for another tab's Check running), the
- * checks it found, its timing's job (null: none, or its time gone) and why that could not start or
- * be followed (`error`). `start` keeps a Check's checks and, where `timed`, posts its timing (the
- * job accepted, or null), `stop` stops the job, `drop` lets its time go (a making ended). */
+/** Why a Check failed: what could not be done (`title`) and the server's reason. */
+export interface CheckFailure {
+  title: string;
+  reason: string;
+}
+
+/** What a Check found, without its time: a making ended since, its runs kept. */
+const untimed = (found: LineCheck): LineCheck => ({
+  checks: found.checks.filter((check) => check.name !== "Time to make"),
+  making_time: null,
+});
+
+/** The Check of drawing `target`: its job (another tab's too, running), the request it answered
+ * (`sent`; null before one), what it found (null until it succeeds) and why it failed (refused,
+ * lost, or its job failed). `start` posts a Check of `request` (the job accepted, or null), `stop`
+ * stops it, `drop` lets its time go (a making ended). */
 export function useCheck(target: string) {
   const [job, setJob] = useState<Job | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
-  const [checks, setChecks] = useState<Check[] | null>(null);
+  const [error, setError] = useState<CheckFailure | null>(null);
+  const [kept, setKept] = useState<Kept | null>(null);
+
+  // A Check's job ended: what it found kept for the tab, where it is the tab's last Check's.
+  const ended = (done: Job) => {
+    setJob(done);
+    const last = readStored<Kept>(checkKey(target));
+    if (done.state !== "succeeded" || !done.line_check || last?.id !== done.id) return;
+    const next = { ...last, found: done.line_check };
+    writeStored(checkKey(target), next);
+    setKept(next);
+  };
 
   const followed = job && live(job) ? job.id : null;
   useEffect(() => {
@@ -39,13 +63,16 @@ export function useCheck(target: string) {
     return followJob(
       followed,
       FOLLOW_EVERY_MS,
-      setJob,
+      ended,
       (why) => {
         setJob(null);
-        setError(`PAC lost track of this check (${why}). Check again.`);
+        setError({ title: "PAC lost the check", reason: `${why}. Check again.` });
       },
       setJob,
     );
+    // `ended` reads the tab's storage and sets state alone: following it anew each render would
+    // ask the job again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed]);
 
   // Back on the page (its editor made anew for each drawing): another tab's Check of the drawing
@@ -57,40 +84,48 @@ export function useCheck(target: string) {
       const last = readStored<Kept>(checkKey(target));
       const jobs = await fetchJson<Job[]>(`${API}/jobs`).catch(() => [] as Job[]);
       if (cancelled) return;
-      const other = jobs.find((one) => one.kind === "timing" && one.target === target && live(one) && one.id !== last?.id);
+      const other = jobs.find((one) => one.kind === "check" && one.target === target && live(one) && one.id !== last?.id);
       if (other) {
         setJob(other);
         return;
       }
       if (!last) return;
-      const at = jobs.findIndex((one) => one.id === last.id);
+      const at = last.id === null ? -1 : jobs.findIndex((one) => one.id === last.id);
+      if (at < 0) {
+        setKept(last);
+        return;
+      }
+      const ran = jobs[at];
       const made = jobs.slice(at + 1).some((one) => one.kind === "modeling" && one.target === target && !live(one));
-      setSent(last.sent);
-      setChecks(last.checks);
-      setJob(at >= 0 && !made ? jobs[at] : null);
+      const found = last.found ?? (ran.state === "succeeded" ? (ran.line_check ?? null) : null);
+      const next = { ...last, found: found && made ? untimed(found) : found };
+      writeStored(checkKey(target), next);
+      setKept(next);
+      setJob(ran);
     })();
     return () => {
       cancelled = true;
     };
   }, [target]);
 
-  function start(request: unknown, found: Check[], timed: boolean): Promise<Job | null> {
-    const asked = JSON.stringify(request);
-    const keep = (id: string | null) => writeStored(checkKey(target), { sent: asked, checks: found, id } satisfies Kept);
+  function start(request: DrawingAndLine & { name: string; workers: number }): Promise<Job | null> {
+    const keep = (next: Kept) => {
+      writeStored(checkKey(target), next);
+      setKept(next);
+    };
+    const sent = checkedRequest(request);
     setError(null);
     setJob(null);
-    setSent(asked);
-    setChecks(found);
-    keep(null);
-    if (!timed) return Promise.resolve(null);
-    return fetchJson<Job>(jobUrl("timing"), body(request)).then(
+    keep({ sent, id: null, found: null });
+    return fetchJson<Job>(jobUrl("check"), body(request)).then(
       (started) => {
-        keep(started.id);
-        setJob(started);
+        keep({ sent, id: started.id, found: null });
+        if (live(started)) setJob(started);
+        else ended(started);
         return started;
       },
       (failure: unknown) => {
-        setError(messageOf(failure));
+        setError({ title: "Could not check the drawing", reason: said(failure, namedIn(request)).join(" ") });
         return null;
       },
     );
@@ -99,16 +134,20 @@ export function useCheck(target: string) {
   function stop() {
     if (!job) return;
     fetchJson<Job>(`${API}/jobs/${job.id}/stop`, { method: "POST" }).then(setJob, (failure: unknown) =>
-      setError(messageOf(failure)),
+      setError({ title: "Could not stop the check", reason: messageOf(failure) }),
     );
   }
 
   function drop() {
     const last = readStored<Kept>(checkKey(target));
-    if (last) writeStored(checkKey(target), { ...last, id: null } satisfies Kept);
-    setJob(null);
-    setError(null);
+    if (!last?.found) return;
+    const next = { ...last, found: untimed(last.found) };
+    writeStored(checkKey(target), next);
+    setKept(next);
   }
 
-  return { job, error, sent, checks, start, stop, drop };
+  // The job's failure, where it is this tab's last Check's.
+  const failed =
+    job?.state === "failed" && job.id === kept?.id ? { title: "Could not check the drawing", reason: job.error ?? "" } : null;
+  return { job, failure: error ?? failed, sent: kept?.sent ?? null, found: kept?.found ?? null, start, stop, drop };
 }

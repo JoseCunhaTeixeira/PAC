@@ -507,6 +507,11 @@
   stroke-width: 1.2;
 }
 
+/* A shot a current Check fails in. */
+.modeling .section .shot.failing {
+  fill: var(--bad);
+}
+
 /* The panel: its tabs (the ground, the line, SPECFEM2D), each part a card, scrolled under them. */
 
 .modeling .side-panel {
@@ -972,14 +977,57 @@
   justify-self: start;
 }
 
-/* The checks: each a mark, its name and what it found. */
+/* The Checks tab: the Check and its Stop, the shots checked; then each check, a mark, its name,
+   what it found and what to change, the shots it fails in; out of date, dimmed. Its tab's name
+   marked red where a check fails, amber where one warns. */
+
+.modeling .tab-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.modeling .tab-mark.fails {
+  background: var(--bad);
+}
+
+.modeling .tab-mark.warns {
+  background: var(--warn);
+}
+
+.modeling .checks-card {
+  display: grid;
+  gap: 12px;
+}
+
+.modeling .checks-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.modeling .checks-count {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.modeling .checks-found {
+  display: grid;
+  gap: 10px;
+}
+
+.modeling .checks-found.out-of-date {
+  opacity: 0.5;
+}
 
 .modeling .checks {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 12px;
 }
 
 .modeling .checks li {
@@ -1009,6 +1057,39 @@
 
 .modeling .checks li.fails .check-mark,
 .modeling .checks li.fails strong {
+  color: var(--bad);
+}
+
+.modeling .checks li.warns .check-mark,
+.modeling .checks li.warns strong {
+  color: var(--warn);
+}
+
+.modeling .checks .check-details {
+  color: var(--text-faint);
+}
+
+.modeling .check-shots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.modeling .check-shots button {
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.modeling .check-shots button:hover {
+  border-color: var(--bad);
   color: var(--bad);
 }
 
@@ -1150,12 +1231,4 @@
   .modeling .side-body {
     overflow-y: visible;
   }
-}
-
-/* The making's time as the Check timed it: in the run bar, after the cores. */
-.making-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-body);
 }

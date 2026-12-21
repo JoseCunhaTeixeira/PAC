@@ -2,8 +2,7 @@
 // geometry PAC runs), the domain's edges, the attenuation, the source's mechanism, and any other
 // Par_file entry (a refused one said by its name). A CUDA build's GPU runs only runs without
 // C-PML: the edges' choice carries a warning where it sends the runs to the CPU. Free edges carry
-// one of their own (the waves come back), and the meshing one where the line checked runs long,
-// its time told meshed either way.
+// one of their own (the waves come back).
 
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
@@ -28,7 +27,6 @@ export function SpecfemSettings({
   qualityFactor,
   samplingFrequencyHz,
   machine,
-  costWarning,
   refusals,
   onChange,
 }: {
@@ -38,8 +36,6 @@ export function SpecfemSettings({
   /** The records' sampling (Hz), a time step's measure. */
   samplingFrequencyHz: number;
   machine: Machine | null;
-  /** The caution of a line long to run (lineCostWarning). */
-  costWarning?: string;
   refusals: Refusal[];
   onChange(next: Specfem2D): void;
 }) {
@@ -65,8 +61,7 @@ export function SpecfemSettings({
       <Group title="The mesh">
         <SegmentedField<Specfem2D["meshing"]>
           label="Meshing"
-          title="Free-form fits any shape. Rows run faster"
-          warning={costWarning}
+          title="Free-form fits any shape. In rows is often faster but cannot mesh every shape."
           value={settings.meshing}
           options={[
             { value: "free", label: "Free-form" },

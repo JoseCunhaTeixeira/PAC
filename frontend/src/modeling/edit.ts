@@ -13,7 +13,6 @@ import {
 } from "./model";
 import type {
   SchemaAnyShape as Shape,
-  SchemaCheck as Check,
   SchemaDrawing as Drawing,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaLayer as Layer,
@@ -433,14 +432,6 @@ export const ON_THE_CPU = "These runs use the CPU. Only runs without C-PML can u
  * to the CPU of a CUDA build of SPECFEM2D; none otherwise. */
 export function cpuWarning(settings: Specfem2D, machine: Machine | null): string | undefined {
   if (machine?.specfem2d?.cuda && settings.absorbing_boundary === "c-pml") return ON_THE_CPU;
-}
-
-/** The caution a line long to run calls for, at its meshing: the found text of sigpipe's check of
- * its cost (named "line cost", told meshed either way) where it fails; none where it holds, or
- * the drawing is not checked as it is. */
-export function lineCostWarning(checks: Check[] | null): string | undefined {
-  const cost = checks?.find((check) => check.name === "line cost");
-  return cost && !cost.holds ? `Long to run\n${cost.found}` : undefined;
 }
 
 /** A Par_file value as typed: true or false (as Fortran's too), a number, else the words given. */
