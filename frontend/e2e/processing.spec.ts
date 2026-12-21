@@ -6,6 +6,7 @@ import { API_URL, DATA, PAC } from "../playwright.config";
 import {
   expectArrowsOnTitles,
   expectCursors,
+  rightDrag,
   expectLegendsWhole,
   expectPlotHeads,
   expectStillUnderPointer,
@@ -192,7 +193,7 @@ test("a job running, found by a tab opened afresh on its computing page with no 
   await expect(page.getByRole("button", { name: "Computing…" })).toBeDisabled();
 });
 
-test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the view; the zoom; bare icons, PAC's cursors", async ({
+test("a plot's tools: the pointer chosen, dragging nothing; a right drag moving the view; the zoom; bare icons, PAC's cursors", async ({
   page,
 }) => {
   await page.goto(`/processing/active?profile=${PROFILE}`);
@@ -202,7 +203,7 @@ test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the 
   const plot = card.locator(".geometry canvas");
   await expectCursors(page, tools, plot);
   // Zoomed in by the wheel, the way back beside the tools: the pointer's drag moves nothing drawn,
-  // the hand's moves the view.
+  // a right drag moves the view.
   const box = (await plot.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, -400);
@@ -225,8 +226,7 @@ test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the 
   const zoomed = await drawnAtEnd();
   await drag();
   expect(await drawnAtEnd()).toBe(zoomed);
-  await tools.getByRole("button", { name: "Hand", exact: true }).click();
-  await drag();
+  await rightDrag(page, plot, { x: from, y }, { x: to, y });
   expect(await drawnAtEnd()).not.toBe(zoomed);
 });
 
@@ -1191,7 +1191,7 @@ test("a run being computed changes nowhere until it ends: no Measure, pick nor i
     const autoPick = picking.getByRole("button", { name: "Auto-pick rayleigh_0" });
     await expect(autoPick).toBeDisabled();
     await expect(picking.locator(".curve-list button")).toBeDisabled();
-    await expectTools(picking.locator(".pick-grid").getByRole("group", { name: "What a drag does" }), TOOLS, "Hand");
+    await expectTools(picking.locator(".pick-grid").getByRole("group", { name: "What a drag does" }), TOOLS, "Select");
     await expect(atEnd(picking)).toBeVisible();
     await picking.screenshot({ path: test.info().outputPath("picking-computing.png"), fullPage: true });
 

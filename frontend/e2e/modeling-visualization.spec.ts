@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, TOOLS } from "./plotTools";
+import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, rightDrag, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
 // waves, by PAC's own jobs, or a line made by code (e2e/by_code.py), SPECFEM2D's runs stood in for
@@ -204,13 +204,9 @@ test("the receivers stand above the whole section's top, and stay in the plot's 
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 4 });
   await page.mouse.up();
-  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Hand", exact: true }).click();
   const surfaceY = async () => Number(await page.locator(".section line.surface").getAttribute("y1"));
   const middle = await at(section, 0.5, 0.5);
-  await page.mouse.move(middle.x, middle.y);
-  await page.mouse.down();
-  await page.mouse.move(middle.x, middle.y + (20 - (await surfaceY())), { steps: 4 });
-  await page.mouse.up();
+  await rightDrag(page, section, middle, { x: middle.x, y: middle.y + (20 - (await surfaceY())) });
   expect(await surfaceY()).toBeCloseTo(20, 0);
   // Above the box: neither the receivers nor the surface drawn there.
   expect(await atReceiver(12)).not.toBe("receiver");
@@ -292,11 +288,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   expect(await placeAtMiddle()).toBeCloseTo(21.5 + 0.375 * 55, 0);
   await expect(head.getByRole("button", { name: "Reset zoom" })).toBeVisible();
   await expect(page.locator(".section .plot-foot").getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
-  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Hand", exact: true }).click();
-  await page.mouse.move(middle.x, middle.y);
-  await page.mouse.down();
-  await page.mouse.move(middle.x - 80, middle.y, { steps: 4 });
-  await page.mouse.up();
+  await rightDrag(page, section, middle, { x: middle.x - 80, y: middle.y });
   expect(await placeAtMiddle()).toBeGreaterThan(21.5 + 0.375 * 55 + 1);
   await head.getByRole("button", { name: "Reset zoom" }).click();
   await expect(head.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
@@ -632,8 +624,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   expect(frames).toHaveLength(axes.frame_count);
   await page.getByRole("group", { name: "Component" }).getByRole("button", { name: "Vertical" }).click();
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("waves-panel.png") });
-  // The zoom and the hand reach the waves, as every plot's: a box drawn shows that part, the hand
-  // then moves it; their head as every plot's.
+  // The zoom and the right drag reach the waves, as every plot's: a box drawn shows that part, a
+  // right drag then moves it; their head as every plot's.
   const placeAtMiddle = async () => {
     await page.mouse.move(waves.x + waves.width / 2, waves.y + waves.height / 2);
     const plot = page.locator("figure.plot", { has: page.getByRole("application", { name: "1.mseed's waves" }) });
@@ -648,11 +640,12 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.mouse.up();
   const zoomed = await placeAtMiddle();
   expect(zoomed).not.toBe(unmoved);
-  await waveTools.getByRole("button", { name: "Hand", exact: true }).click();
-  await page.mouse.move(waves.x + waves.width / 2, waves.y + waves.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(waves.x + waves.width / 2 - 80, waves.y + waves.height / 2, { steps: 4 });
-  await page.mouse.up();
+  await rightDrag(
+    page,
+    page.getByRole("application", { name: "1.mseed's waves" }),
+    { x: waves.x + waves.width / 2, y: waves.y + waves.height / 2 },
+    { x: waves.x + waves.width / 2 - 80, y: waves.y + waves.height / 2 },
+  );
   expect(await placeAtMiddle()).not.toBe(zoomed);
   await page.locator(".waves-view").getByRole("button", { name: "Reset zoom" }).click();
   await expectPlotHeads(page.locator(".made-line-card"));

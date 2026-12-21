@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { MOVING_CURSOR, TOOL_CURSORS, useBoxReset, useBoxScale, usePlotBox, type Tool } from "../kit/plotBox";
+import { dragKind, MOVING_CURSOR, TOOL_CURSORS, useBoxReset, useBoxScale, usePlotBox, type Tool } from "../kit/plotBox";
 import { thousands } from "../kit/numbers";
 
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
-// (along one axis over its tick labels). A drag on the plot does what its
+// (along one axis over its tick labels). A left drag on the plot does what its
 // box's tools say (kit's BoxTools, on its head): with the pointer, the default,
-// nothing (the plot's own click selects); with the hand, it moves the view; with
-// the zoom, it draws a rectangle, and releasing it zooms both axes to it, or one
-// axis for a drag that is nearly horizontal or vertical. Along an axis's tick
-// labels, a drag zooms that axis, whatever the tool. Shift+drag, or a drag of the
-// middle button, always moves. Ctrl and the wheel change the plot's own scale,
+// nothing (the plot's own click selects); with the zoom, it draws a rectangle,
+// and releasing it zooms both axes to it, or one axis for a drag that is nearly
+// horizontal or vertical. Along an axis's tick labels, a left drag zooms that
+// axis, whatever the tool. A drag of the right or the middle button, or with
+// Shift, moves the view (kit/plotBox's dragKind); the browser's menu never opens
+// on a plot. Ctrl and the wheel change the plot's own scale,
 // where it has one (a gather's traces, reset beside its normalization), the view
 // kept. The box's "Reset zoom" goes back to its plots' full views (no
 // double-click, on any plot). An x–z section (m along the line and down) has
@@ -304,8 +305,8 @@ export function useZoom({
   link?: ZoomLink;
   /** Called after a drag or the wheel zooms or moves the view. */
   onZoom?: () => void;
-  /** What a drag does, when the plot chooses (the picking's image, beside its lasso); else
-   * its box's tool, or outside any box, the hand. */
+  /** What a left drag does, when the plot chooses (the picking's image, beside its lasso);
+   * else its box's tool, or outside any box, the pointer. */
   tool?: Tool;
   /** The drawing the wheel zooms over. */
   canvas?: RefObject<HTMLElement | null>;
@@ -322,7 +323,7 @@ export function useZoom({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selection, setSelection] = useState<SelectionBox | null>(null);
   const box = usePlotBox();
-  const tool: Tool = given ?? (box ? (box.tool === "lasso" ? "select" : box.tool) : "pan");
+  const tool: Tool = given ?? (box && box.tool !== "lasso" ? box.tool : "select");
 
   // An x–z section at true scale (its box's switch): its whole as many px a metre down as across,
   // every view held so; another plot's whole its extent, every view clamped within it.
@@ -441,7 +442,6 @@ export function useZoom({
   }, [drag]);
 
   function onMouseDown(e: React.MouseEvent<Element>) {
-    if (e.button !== 0 && e.button !== 1) return;
     const el = e.currentTarget;
     const box = el.getBoundingClientRect();
     const start = {
@@ -450,10 +450,8 @@ export function useZoom({
     };
     const hit = regionAt(plots, start.x, start.y);
     if (!hit) return;
-    // Along an axis's tick labels, a zoom of that axis whatever the tool; Shift or the middle
-    // button always moves; the pointer drags nothing.
-    const kind = e.shiftKey || e.button === 1 ? "pan" : hit.region !== "plot" ? "zoom" : tool;
-    if (kind === "select") return;
+    const kind = dragKind(e.button, e.shiftKey, hit.region, tool);
+    if (kind === null) return;
     // No text selection while dragging across the page.
     e.preventDefault();
     setDrag({ el, kind, ...hit, start, view, extent: whole, hold, yDown, width, height, setZoom, onZoom });
@@ -493,15 +491,20 @@ export function useZoom({
   }, []);
 
   // Listened to by hand: React's wheel listeners are passive, they cannot keep the page from
-  // scrolling while the wheel zooms.
+  // scrolling while the wheel zooms. No browser's menu on the drawing: its right drag moves it.
   useEffect(() => {
     const el = canvas?.current;
     if (!el) return;
     const listener = (ev: WheelEvent) => {
       if (onWheel(ev, el)) ev.preventDefault();
     };
+    const noMenu = (ev: MouseEvent) => ev.preventDefault();
     el.addEventListener("wheel", listener, { passive: false });
-    return () => el.removeEventListener("wheel", listener);
+    el.addEventListener("contextmenu", noMenu);
+    return () => {
+      el.removeEventListener("wheel", listener);
+      el.removeEventListener("contextmenu", noMenu);
+    };
   }, [canvas, onWheel]);
 
   /** The axis strip at a hover position (logical pixels), whose drag zooms it; null off them. */

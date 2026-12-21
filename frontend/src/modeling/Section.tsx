@@ -83,7 +83,7 @@ import type {
 } from "../schema";
 import { samePosition } from "../kit/numbers";
 
-export type Tool = "pan" | "zoom" | "select" | "point" | "interface" | ShapeKind | InterfaceName | "receivers" | "shots";
+export type Tool = "zoom" | "select" | "point" | "interface" | ShapeKind | InterfaceName | "receivers" | "shots";
 
 /** A layer or a shape of a drawing. */
 type Part = Drawing["layers"][number] | Drawing["shapes"][number];
@@ -132,6 +132,9 @@ const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
 
 type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
+  // A right press: a drag past DRAG_PX moves the view (a pan from where it began), a release
+  // before that removes what was under it (`atPx`, the plot's px).
+  | { kind: "right"; fromPx: Point; view: View; atPx: Point }
   | { kind: "box"; fromPx: Point; toPx: Point }
   | { kind: "interfacePoint"; at: InterfaceAt; point: number; fromM: Point; moved: boolean }
   | { kind: "interface"; at: InterfaceAt; fromM: Point; start: DrawingAndLine; moved: boolean }
@@ -350,23 +353,55 @@ export function Section(props: Props) {
   const pan = (event: ReactPointerEvent<SVGSVGElement>) =>
     begin(event, { kind: "pan", fromPx: [event.clientX, event.clientY], view });
 
+  // What a right click or an Alt click removes at (px, py), and whether it did: a receiver or a
+  // shot (their tools), a point of the selected shape's outline or of the chosen interface (the
+  // pointer, Add points).
+  const removeAt = (px: number, py: number): boolean => {
+    if (tool === "receivers" || tool === "shots") {
+      const kind = tool === "receivers" ? "receiver" : "shot";
+      const { index } = markerAt(kind, px, py);
+      if (index < 0) return false;
+      edit(kind === "receiver" ? removeReceiver(drawing, index) : removeShot(drawing, index, shotXsM), "new");
+      props.onSelect(null);
+      return true;
+    }
+    if (tool !== "select" && tool !== "point") return false;
+    const handle = handleAt(px, py);
+    if (!handle) return false;
+    if (selection?.kind === "shape") {
+      if (handle.role !== "point") return false;
+      edit(removeOutlinePoint(drawing, selection.index, handle.point!), "new");
+      props.onSelect({ kind: "shape", index: selection.index });
+      return true;
+    }
+    if (!chosenInterfaceAt) return false;
+    edit(removeInterfacePoint(drawing, chosenInterfaceAt, handle.point!), "new");
+    props.onSelect(selectionOf(chosenInterfaceAt));
+    return true;
+  };
+
   const down = (event: ReactPointerEvent<SVGSVGElement>) => {
-    if (event.button === 1 || (event.button === 0 && (tool === "pan" || (event.shiftKey && !BY_POINTS.includes(tool))))) {
+    if (event.button === 1 || (event.button === 0 && event.shiftKey && !BY_POINTS.includes(tool))) {
       pan(event);
       return;
     }
     if (event.button !== 0 && event.button !== 2) return;
     const box = svg.current!.getBoundingClientRect();
     const [px, py] = [event.clientX - box.left, event.clientY - box.top];
+    if (event.button === 2) {
+      begin(event, { kind: "right", fromPx: [event.clientX, event.clientY], view, atPx: [px, py] });
+      return;
+    }
     const atM = worldM(px, py);
-    const removing = event.button === 2 || event.altKey;
+    // An Alt click removes as a right click does, and adds nothing.
+    const removing = event.altKey;
+    if (removing && removeAt(px, py)) return;
 
     if (tool === "zoom") {
-      if (event.button === 0) begin(event, { kind: "box", fromPx: [px, py], toPx: [px, py] });
+      begin(event, { kind: "box", fromPx: [px, py], toPx: [px, py] });
       return;
     }
     if (BY_POINTS.includes(tool)) {
-      if (event.button !== 0) return;
       const placedM = place(atM);
       if (tool === "outline" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= NEAR_PX)
         finish(draftM);
@@ -375,7 +410,6 @@ export function Section(props: Props) {
       return;
     }
     if (tool === "circle" || tool === "ellipse" || tool === "rectangle") {
-      if (event.button !== 0) return;
       const placedM = place(atM);
       begin(event, { kind: "drawn", tool, fromM: placedM, toM: placedM });
       return;
@@ -383,13 +417,7 @@ export function Section(props: Props) {
     if (tool === "receivers" || tool === "shots") {
       const kind = tool === "receivers" ? "receiver" : "shot";
       const { index } = markerAt(kind, px, py);
-      if (index >= 0 && removing) {
-        edit(
-          kind === "receiver" ? removeReceiver(drawing, index) : removeShot(drawing, index, shotXsM),
-          "new",
-        );
-        props.onSelect(null);
-      } else if (index >= 0) {
+      if (index >= 0) {
         props.onSelect({ kind, index });
         if (kind === "shot") choose(index);
         begin(event, { kind, index, fromM: atM, fromXM: xOf(kind, index), moved: false });
@@ -408,10 +436,7 @@ export function Section(props: Props) {
     const handle = handleAt(px, py);
     if (handle && selection?.kind === "shape") {
       const index = selection.index;
-      if (handle.role === "point" && removing) {
-        edit(removeOutlinePoint(drawing, index, handle.point!), "new");
-        props.onSelect({ kind: "shape", index });
-      } else if (handle.role === "point") {
+      if (handle.role === "point") {
         props.onSelect({ kind: "shape", index, point: handle.point });
         begin(event, { kind: "outlinePoint", index, point: handle.point!, fromM: atM, moved: false });
       } else if (handle.role === "shape") {
@@ -422,13 +447,8 @@ export function Section(props: Props) {
       return;
     }
     if (handle && chosenInterfaceAt) {
-      if (removing) {
-        edit(removeInterfacePoint(drawing, chosenInterfaceAt, handle.point!), "new");
-        props.onSelect(selectionOf(chosenInterfaceAt));
-      } else {
-        props.onSelect({ ...selectionOf(chosenInterfaceAt), point: handle.point } as Selection);
-        begin(event, { kind: "interfacePoint", at: chosenInterfaceAt, point: handle.point!, fromM: atM, moved: false });
-      }
+      props.onSelect({ ...selectionOf(chosenInterfaceAt), point: handle.point } as Selection);
+      begin(event, { kind: "interfacePoint", at: chosenInterfaceAt, point: handle.point!, fromM: atM, moved: false });
       return;
     }
     if (tool === "point" && chosenInterfaceAt && chosenInterface && !removing) {
@@ -503,8 +523,12 @@ export function Section(props: Props) {
     const atM = worldM(px, py);
     setCursorM(atM);
     if (!drag) return;
-    if (drag.kind === "pan") {
+    if (drag.kind === "pan" || drag.kind === "right") {
       const [dxPx, dyPx] = [event.clientX - drag.fromPx[0], event.clientY - drag.fromPx[1]];
+      if (drag.kind === "right") {
+        if (Math.hypot(dxPx, dyPx) <= DRAG_PX) return;
+        setDrag({ kind: "pan", fromPx: drag.fromPx, view: drag.view });
+      }
       setView({
         ...drag.view,
         x0M: drag.view.x0M - dxPx / drag.view.xPxPerM,
@@ -574,6 +598,7 @@ export function Section(props: Props) {
       props.onTool("select");
     }
     if (drag?.kind === "box") plot.zoomTo(drag.fromPx, drag.toPx);
+    if (drag?.kind === "right") removeAt(...drag.atPx);
     setDrag(null);
   };
 
@@ -650,7 +675,7 @@ export function Section(props: Props) {
   const cursorStyle =
     drag?.kind === "pan"
       ? MOVING_CURSOR
-      : tool === "pan" || tool === "zoom" || tool === "select"
+      : tool === "zoom" || tool === "select"
         ? TOOL_CURSORS[tool]
         : tool === "point"
           ? "copy"

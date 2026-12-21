@@ -24,7 +24,7 @@ export function DispersionImageCanvas({
   picks,
   pendingPolygon = null,
   onLassoComplete,
-  dragMode = "pan",
+  dragMode = "select",
   maxHeightPx,
 }: {
   image: DispersionImage;
@@ -68,8 +68,8 @@ export function DispersionImageCanvas({
     plots: PLOTS,
     width: TOTAL_W,
     height: TOTAL_H,
-    // With a lasso, the picking's tools choose (lasso, zoom, hand); else its box's.
-    tool: onLassoComplete !== undefined ? (dragMode === "lasso" ? "pan" : dragMode) : undefined,
+    // With a lasso, the picking's tools choose (lasso, pointer, zoom); else its box's.
+    tool: onLassoComplete !== undefined ? (dragMode === "lasso" ? "select" : dragMode) : undefined,
     canvas: canvasRef,
   });
   // The frequencies and velocities on show: the whole image, or the zoom.
@@ -280,8 +280,11 @@ export function DispersionImageCanvas({
       zoom.onMouseDown(e);
       return;
     }
-    // The left button's alone.
-    if (e.button !== 0) return;
+    // The left button's alone: the others move the image, as on every plot.
+    if (e.button !== 0) {
+      zoom.onMouseDown(e);
+      return;
+    }
     // No text selection while drawing, nor the browser's drag of one the image is in (a
     // see-through copy following the pointer, the lasso then given no more moves).
     e.preventDefault();

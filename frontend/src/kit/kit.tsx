@@ -178,8 +178,8 @@ export function Card({
   return plots && tools !== false && !box ? <PlotBox>{card}</PlotBox> : card;
 }
 
-/** Plots sharing their tools (BoxTools, in the box): what a drag does, the hand at first, or
- * the page's (`tool`, changed by `onTool`). */
+/** Plots sharing their tools (BoxTools, in the box): what a left drag does, the pointer at
+ * first, or the page's (`tool`, changed by `onTool`). */
 export function PlotBox({
   tool,
   onTool,

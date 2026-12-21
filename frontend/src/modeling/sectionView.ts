@@ -4,7 +4,7 @@
 // where a point of the world is on the plot.
 
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
-import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
+import { dragKind, MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { axisTicks, WHEEL_RATE } from "../plots/useZoom";
 import { metresNumber } from "../kit/numbers";
@@ -295,9 +295,9 @@ export interface ZoomBox {
   toPx: Point;
 }
 
-/** The section only looked at (Visualization's): a drag does what its box's tool says (kit's
- * BoxTools), the pointer nothing, the hand moving the view, the zoom drawing a box (`zoomBox`,
- * SectionPlot's to draw) the plot then shows; a middle or a Shift drag always moves it. The point
+/** The section only looked at (Visualization's): a left drag does what its box's tool says (kit's
+ * BoxTools), the pointer nothing, the zoom drawing a box (`zoomBox`, SectionPlot's to draw) the
+ * plot then shows; a right, a middle or a Shift drag moves it (kit/plotBox's dragKind). The point
  * under the pointer (`cursorM`, the world's; null off the plot), for the read-out, and the tool's
  * cursor. */
 export function useLooked(plot: SectionView) {
@@ -313,11 +313,10 @@ export function useLooked(plot: SectionView) {
   };
   const handlers: SVGProps<SVGSVGElement> = {
     onPointerDown: (event: ReactPointerEvent<SVGSVGElement>) => {
-      if (event.button !== 0 && event.button !== 1) return;
-      const moves = event.button === 1 || event.shiftKey || tool === "pan";
-      if (!moves && tool !== "zoom") return;
+      const kind = dragKind(event.button, event.shiftKey, "plot", tool);
+      if (kind === null) return;
       plot.svg.current!.setPointerCapture(event.pointerId);
-      if (moves) setDrag({ kind: "pan", fromPx: [event.clientX, event.clientY], view: plot.view });
+      if (kind === "pan") setDrag({ kind: "pan", fromPx: [event.clientX, event.clientY], view: plot.view });
       else setDrag({ kind: "box", fromPx: at(event), toPx: at(event) });
     },
     onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => {

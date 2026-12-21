@@ -1,13 +1,36 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-// Every plot's tools, the same in both apps: the pointer, the hand and the zoom, in that order,
-// the pointer chosen at first, each a bare icon (no hover) centred in its button, and each
-// tool's cursor over any plot PAC's one (kit/plotBox's).
+// Every plot's tools, the same in both apps: the pointer and the zoom, in that order, the
+// pointer chosen at first, each a bare icon (no hover) centred in its button, and each tool's
+// cursor over any plot PAC's one (kit/plotBox's). A right drag moves any plot.
 
 /** The plot tools' names, as the boxes' (BoxTools) give them. */
-export const TOOLS = ["Select", "Hand", "Zoom"];
+export const TOOLS = ["Select", "Zoom"];
 /** Each tool's cursor over a plot, in TOOLS' order. */
-export const CURSORS = ["default", "grab", "zoom-in"];
+export const CURSORS = ["default", "zoom-in"];
+
+/** A drag of the right button across `plot` from `from` to `to` (page px), as any plot is moved:
+ * the cursor a closed hand while it moves, the hand gone once let go, and no browser's menu (each
+ * menu event refused, one at least seen). */
+export async function rightDrag(page: Page, plot: Locator, from: { x: number; y: number }, to: { x: number; y: number }) {
+  const cursor = () => plot.evaluate((element) => getComputedStyle(element).cursor);
+  await page.evaluate(() => {
+    const seen = window as unknown as { menus?: boolean[] };
+    if (seen.menus) return;
+    seen.menus = [];
+    addEventListener("contextmenu", (event) => seen.menus!.push(event.defaultPrevented));
+  });
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 2 });
+  await expect.poll(cursor).toBe("grabbing");
+  await page.mouse.move(to.x, to.y, { steps: 2 });
+  await page.mouse.up({ button: "right" });
+  await expect.poll(cursor).not.toBe("grabbing");
+  const menus = await page.evaluate(() => (window as unknown as { menus: boolean[] }).menus);
+  expect(menus.length).toBeGreaterThan(0);
+  expect(menus).not.toContain(false);
+}
 
 /** `names` the buttons of `tools` (their group), in this order, `chosen` pressed; each without a
  * hover, its icon's drawing centred in it (half a pixel). */

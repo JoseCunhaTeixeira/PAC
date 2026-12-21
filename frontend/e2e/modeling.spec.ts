@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads, hoverInView } from "./plotTools";
+import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads, hoverInView, rightDrag } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
@@ -1433,7 +1433,7 @@ test("the section keeps its size whatever the tool and wherever the pointer; no 
     return (await section.boundingBox())!.height;
   };
   const first = await height();
-  for (const name of ["Hand", "Zoom", "Add points", "Interface", "Outline", "Circle", "Ellipse", "Rectangle", "Surface", "Receivers", "Shots", "Select and move"]) {
+  for (const name of ["Zoom", "Add points", "Interface", "Outline", "Circle", "Ellipse", "Rectangle", "Surface", "Receivers", "Shots", "Select and move"]) {
     await tool(page, name);
     expect(await height(), name).toBeCloseTo(first, 0);
     // No tool says anything under the section (the user's): its room the drawing's.
@@ -1748,6 +1748,35 @@ test("a shape is drawn by the left button alone", async ({ page }) => {
 
   await expect(shapesOf(page).getByRole("listitem")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Circle", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a right click takes a receiver away, the pointer moved a pixel; a right drag from another moves the view and keeps it", async ({
+  page,
+}) => {
+  await beginDrawing(page, "right-drag");
+  await placeLine(page, 44, 2, 6);
+  await tool(page, "Receivers");
+  const receivers = page.locator(".section .receiver");
+  const middleOf = async (index: number) => {
+    const box = (await receivers.nth(index).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const first = await middleOf(0);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(first.x + 1, first.y);
+  await page.mouse.up({ button: "right" });
+  await expect(receivers).toHaveCount(5);
+
+  // Zoomed in by the wheel about a receiver (room to move, the row in view), then dragged right
+  // from it: the view moved with the pointer, the receiver kept.
+  const kept = await middleOf(0);
+  await page.mouse.move(kept.x, kept.y);
+  await page.mouse.wheel(0, -400);
+  const from = await middleOf(0);
+  await rightDrag(page, page.getByRole("application", { name: "The section" }), from, { x: from.x + 60, y: from.y });
+  await expect(receivers).toHaveCount(5);
+  expect(Math.abs((await middleOf(0)).x - (from.x + 60))).toBeLessThan(2);
 });
 
 test("the shot's mesh and domain are asked one at a time, the latest edit next", async ({ page }) => {
@@ -2479,8 +2508,8 @@ test("a line being made, found by a tab opened afresh with no drawing chosen: it
 test("the section's view tools on the rail, bare icons as every plot's; PAC's cursors over the section", async ({ page }) => {
   await beginDrawing(page, "view-tools");
   const rail = page.getByRole("toolbar", { name: "Tools" });
-  const viewTools = ["Select and move", "Hand", "Zoom"];
-  await expectBare(rail.getByRole("button", { name: /^(Select and move|Hand|Zoom)$/ }));
+  const viewTools = ["Select and move", "Zoom"];
+  await expectBare(rail.getByRole("button", { name: /^(Select and move|Zoom)$/ }));
   await expectCursors(page, rail, page.getByRole("application", { name: "The section" }), viewTools, CURSORS);
   // The section's head as every plot's: the drawing's name alone on its line, its buttons under it
   // at the right.

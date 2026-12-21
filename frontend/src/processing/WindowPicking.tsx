@@ -176,11 +176,11 @@ export function WindowPicking({
   // What a drag on the image does, the lasso first (picking is the page's work); the zoom
   // itself stays from one position to the next.
   const [dragMode, setDragMode] = useStoredState<DragTool>(
-    "pac.picking.drag",
+    "pac.picking.drag@2",
     "lasso",
   );
-  // Frozen: the lasso's drag the hand's, as the lasso pans the image when it is none.
-  const tool = frozen && dragMode === "lasso" ? "pan" : dragMode;
+  // Frozen: no lasso, the pointer in its place.
+  const tool = frozen && dragMode === "lasso" ? "select" : dragMode;
 
   // What a pick, an automatic picking or a deletion could not do, and why: its window's, said
   // under what failed (a pick's under the pick bar, a deletion's under the curves), gone with it.

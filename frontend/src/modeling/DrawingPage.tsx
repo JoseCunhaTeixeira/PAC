@@ -19,7 +19,6 @@ import {
   ClockIcon,
   EllipseIcon,
   FolderIcon,
-  HandIcon,
   InterfaceIcon,
   MeshIcon,
   OutlineIcon,
@@ -96,13 +95,10 @@ import type {
 import { plural } from "../kit/numbers";
 
 // The tools down the rail, in their groups: each its name, what it does (on hover, after its key)
-// where its name does not say it, its key and its icon. The view's tools (the pointer, the hand,
-// the zoom) bare, as on every plot: no hover.
+// where its name does not say it, its key and its icon. The view's tools (the pointer, the zoom)
+// bare, as on every plot: no hover. A right drag moves the view, whatever the tool.
 const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: ReactNode }[][] = [
-  [
-    { tool: "pan", label: "Hand", key: "h", icon: <HandIcon /> },
-    { tool: "zoom", label: "Zoom", key: "z", icon: <ZoomIcon /> },
-  ],
+  [{ tool: "zoom", label: "Zoom", key: "z", icon: <ZoomIcon /> }],
   [
     { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
     { tool: "point", label: "Add points", tip: "Click to add, right-click to remove", key: "p", icon: <AddPointIcon /> },
@@ -125,7 +121,7 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
 ];
 
 /** The view's tools, bare on the rail as on every plot. */
-const VIEW_TOOLS: Tool[] = ["select", "pan", "zoom"];
+const VIEW_TOOLS: Tool[] = ["select", "zoom"];
 
 type Tab = "ground" | "line" | "making";
 const TABS: [Tab, string][] = [

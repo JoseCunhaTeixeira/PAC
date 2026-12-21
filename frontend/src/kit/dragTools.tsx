@@ -1,4 +1,4 @@
-import { HandIcon, LassoIcon, SelectIcon, ZoomIcon } from "./icons";
+import { LassoIcon, SelectIcon, ZoomIcon } from "./icons";
 import type { SegmentOption } from "./kit";
 import type { DragTool } from "./plotBox";
 
@@ -6,11 +6,10 @@ import type { DragTool } from "./plotBox";
 // (kit's BoxTools).
 
 const SELECT: SegmentOption<DragTool> = { value: "select", label: <SelectIcon size={14} />, name: "Select" };
-const HAND: SegmentOption<DragTool> = { value: "pan", label: <HandIcon size={14} />, name: "Hand" };
 const ZOOM: SegmentOption<DragTool> = { value: "zoom", label: <ZoomIcon size={14} />, name: "Zoom" };
 
-/** Every plot's tools: the pointer, the default, the hand and the zoom box. */
-export const DRAG_TOOLS = [SELECT, HAND, ZOOM];
+/** Every plot's tools: the pointer, the default, and the zoom box (a right drag moves a plot). */
+export const DRAG_TOOLS = [SELECT, ZOOM];
 
 /** The picking's: its lasso first (the page's default). */
 export const PICK_TOOLS: SegmentOption<DragTool>[] = [

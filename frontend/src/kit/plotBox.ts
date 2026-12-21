@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 // The plots of a box (a card) share its tools, on its head's right (kit's BoxTools): the true
-// scale's switch of its x–z sections, what a drag does, for all of them at once, and one reset
-// for those zoomed. A plot outside any box (the line's profile, where a click selects) moves with
-// a drag. Every plot of PAC, in either app, shows each tool by its one cursor.
+// scale's switch of its x–z sections, what a left drag does, for all of them at once, and one
+// reset for those zoomed. A drag of the right or the middle button, or with Shift, moves the view
+// of every plot, in a box or not (dragKind). Every plot of PAC, in either app, shows each tool by
+// its one cursor, and a closed hand while it moves.
 
-/** What a drag does in a plot: nothing (the pointer: it points, and selects where the plot
- * selects), move the view (the hand), or draw a zoom box. */
-export type Tool = "select" | "pan" | "zoom";
+/** What a left drag does in a plot: nothing (the pointer: it points, and selects where the plot
+ * selects), or draw a zoom box. */
+export type Tool = "select" | "zoom";
 
 /** What a drag does in a box: a plot's tools, or the picking's lasso. */
 export type DragTool = Tool | "lasso";
@@ -15,13 +16,22 @@ export type DragTool = Tool | "lasso";
 /** Each tool's cursor over a plot. */
 export const TOOL_CURSORS: Record<DragTool, string> = {
   select: "default",
-  pan: "grab",
   zoom: "zoom-in",
   lasso: "crosshair",
 };
 
-/** The cursor while a drag moves the view, whatever the tool. */
+/** The cursor while a drag moves the view, whatever the tool: a closed hand. */
 export const MOVING_CURSOR = "grabbing";
+
+/** What a drag does in a plot, from its button (0 the left, 1 the middle, 2 the right), Shift,
+ * where it starts (the plot, or an axis's tick labels) and the tool: the right or the middle
+ * button, or Shift, moves the view; the left one zooms an axis along its labels and draws the
+ * zoom's box on the plot, the pointer's dragging nothing (null). */
+export function dragKind(button: number, shiftKey: boolean, region: "plot" | "x" | "y", tool: Tool): "pan" | "zoom" | null {
+  if (button === 1 || button === 2 || (button === 0 && shiftKey)) return "pan";
+  if (button !== 0) return null;
+  return region !== "plot" || tool === "zoom" ? "zoom" : null;
+}
 
 /** An x–z section's scale: its vertical exaggeration as shown (1 at true scale), whether it is
  * shown at true scale, and the change of that. */
