@@ -35,7 +35,7 @@ import {
 import { BoxTools, Callout, Card, Empty, Failed, Fields, Loading, NumberField, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "../kit/kit";
 import { useAddress } from "../components/address";
 import { written } from "../kit/numbers";
-import { dataEnd, distinct, receiverSpacingM, recordTime, sampleOf, shortestRecord } from "../components/records";
+import { dataEnd, distinct, ownTrigger, receiverSpacingM, recordTime, sampleOf, shortestRecord } from "../components/records";
 import { FilterSpectrum } from "./FilterSpectrum";
 import { MuteGather } from "./MuteGather";
 import type { ArtKind } from "../kit/PageArt";
@@ -552,7 +552,7 @@ export function WindowsCard({
   );
 }
 
-/** Each shot cut: muting on, the trigger's shift first (left empty, 0: no shift), then a time
+/** Each shot cut: muting on, the trigger's shift first (left empty, each file's own), then a time
  * window and the arrivals between two velocities, each bound left empty when
  * none, the shot's pulse kept after the slowest; the record previewed, what the muting removes
  * veiled. Off, none of it applies. Each number kept to what the records hold, as sigpipe checks
@@ -633,8 +633,8 @@ export function MutingRow({
                 label="Trigger delay"
                 unit="s"
                 value={trigger.triggerTimeS ?? Number.NaN}
-                // Unfilled at start: 0, no shift; the files' values in its hint.
-                optional="0"
+                // Unfilled: each file's own (sigpipe's Shift); the files' values in its hint.
+                optional={ownTrigger(acquisition)}
                 hint={files}
                 onChange={trigger.setTriggerTimeS}
                 min={0}
@@ -702,7 +702,8 @@ export function MutingRow({
             <MuteGather
               acquisition={acquisition}
               muting={muting}
-              trigger={trigger ? (bound(trigger.triggerTimeS) ?? 0) : 0}
+              // Left empty, the previewed file's own, as the run's; no trigger row, no shift.
+              trigger={trigger ? bound(trigger.triggerTimeS) : 0}
             />
           )}
         </>

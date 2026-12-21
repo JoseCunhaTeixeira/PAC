@@ -27,7 +27,7 @@ export type StageState = { step: string };
 
 // A bound may be empty (null, or NaN in its field): none, no stand-in value.
 export type MutingState = StageState & Muting;
-// Empty (null, or NaN once emptied): 0, no shift.
+// Empty (null, or NaN once emptied): each file's own, as sigpipe's Shift takes it.
 export interface TriggerState extends StageState { trigger_time_s: number | null; }
 // A top left empty (null, or NaN once emptied) is sigpipe's own: the filter's, the whitening's.
 export interface FilteringState extends StageState { min_frequency_hz: number; max_frequency_hz: number | null; order: number; }
@@ -80,11 +80,11 @@ export function stageOf<Stage extends keyof StageStates>(preset: Preset, stage: 
   return { ...defaults, ...held, step: held?.step ?? "none" } as StageStates[Stage];
 }
 
-// What a field left empty is sent as, by kind of step: none (null) for a bound, a pulse of one
-// sample and a band's top, which sigpipe leaves open or derives; 0 for the trigger's shift and a
-// taper. Any other field is to be filled: its field says so, and the run waits for it.
+// What a field left empty is sent as, by kind of step: none (null) for a bound, the trigger (each
+// file's own), a pulse of one sample and a band's top, which sigpipe leaves open or derives; 0 for
+// a taper. Any other field is to be filled: its field says so, and the run waits for it.
 const EMPTY: Record<string, Record<string, number | null>> = {
-  Shift: { trigger_time_s: 0 },
+  Shift: { trigger_time_s: null },
   Mute: { min_time_s: null, max_time_s: null, min_velocity_m_per_s: null, max_velocity_m_per_s: null, pulse_duration_s: null, taper_sample_count: 0 },
   FilterIIR: { max_frequency_hz: null },
   SelectionFK: { min_velocity_m_per_s: null, max_velocity_m_per_s: null },

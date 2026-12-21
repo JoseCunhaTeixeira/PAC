@@ -26,13 +26,20 @@ export function sampleOf(profile: Profile): number {
 }
 
 /** Where the records' data end once the muting moves them by the trigger, the first to end:
- * each record's length less the trigger typed (empty, 0). As sigpipe checks a preset (its
- * resolving.py). */
+ * each record's length less the trigger typed or, left empty (null, or NaN once emptied), its
+ * file's own (none said: not moved). As sigpipe checks a preset (its _steps_muting_rules). */
 export function dataEnd(profile: Profile, triggerTimeS: number | null): number {
-  const shiftS = triggerTimeS !== null && Number.isFinite(triggerTimeS) ? triggerTimeS : 0;
-  const endsS = profile.records.map((record) => record.duration_s - shiftS);
+  const typedS = triggerTimeS !== null && Number.isFinite(triggerTimeS) ? triggerTimeS : null;
+  const endsS = profile.records.map((record) => record.duration_s - (typedS ?? record.trigger_time_s ?? 0));
   const finiteEndsS = endsS.filter((endS) => Number.isFinite(endS));
   return finiteEndsS.length ? Math.min(...finiteEndsS) : 0;
+}
+
+/** What a trigger left empty takes, in its field's words: each record's own, its file's (none
+ * said: not moved), as sigpipe's Shift takes it; one value where they agree, else "per file". */
+export function ownTrigger(profile: Profile): string {
+  const triggersS = distinct(profile.records.map((record) => record.trigger_time_s ?? 0));
+  return triggersS.length > 1 ? "per file" : String(triggersS[0] ?? 0);
 }
 
 /** A record's time (its length, its trigger), s, as every page says it: to a tenth of a

@@ -212,15 +212,16 @@ describe("the processing sent", () => {
     expect(sent.windows).toEqual(active.processing.windows);
   });
 
-  it("sends the trigger typed, 0 when left empty", () => {
+  it("sends the trigger typed (0: no shift), left empty none: each file's own, as sigpipe's Shift", () => {
     const muting = { ...stageOf(active, "muting"), step: "Mute" };
     const shiftWith = (triggerTimeS: number | null) => {
       const trigger = { ...stageOf(active, "shift"), trigger_time_s: triggerTimeS };
       return processingOf(active, windowing, { ...activeStages(), ...mutingStages(trigger, muting) }).records.steps[0];
     };
     expect(shiftWith(0.05)).toEqual({ step: "Shift", trigger_time_s: 0.05 });
-    expect(shiftWith(null)).toEqual({ step: "Shift", trigger_time_s: 0 });
-    expect(shiftWith(Number.NaN)).toEqual({ step: "Shift", trigger_time_s: 0 });
+    expect(shiftWith(0)).toEqual({ step: "Shift", trigger_time_s: 0 });
+    expect(shiftWith(null)).toEqual({ step: "Shift", trigger_time_s: null });
+    expect(shiftWith(Number.NaN)).toEqual({ step: "Shift", trigger_time_s: null });
   });
 
   it("sends the mute's bounds and pulse empty as none, its taper as 0", () => {

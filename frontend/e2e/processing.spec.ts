@@ -240,6 +240,42 @@ test("the Active page's previews head as every plot: the record muted, its spect
   await expectStillUnderPointer(page, page.locator("main"));
 });
 
+test("a trigger left empty is each file's own: its field says it, the preview moves by it, Compute sends none", async ({ page }) => {
+  // The line's files saying a trigger of 0.3 s, as a SEG-2 file's DELAY does (its MiniSEED files
+  // say none).
+  await page.route(
+    (url) => url.pathname === `/profiles/${PROFILE}`,
+    async (route) => {
+      const response = await route.fetch();
+      const profile = (await response.json()) as { records: { trigger_time_s: number | null }[] };
+      for (const record of profile.records) record.trigger_time_s = 0.3;
+      await route.fulfill({ response, json: profile });
+    },
+  );
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  const muting = page.locator(".row", { has: page.getByRole("group", { name: "Muting" }) });
+  await muting.getByRole("button", { name: "Mute", exact: true }).click();
+  const trigger = muting.getByLabel("Trigger delay", { exact: true });
+  await expect(trigger).toHaveValue("");
+  await expect(trigger).toHaveAttribute("placeholder", "0.3");
+  // The preview: each trace's first 0.3 s, before the shot, dropped by the shift and veiled.
+  const gather = page.locator(".plot-head", { hasText: "· muted" }).locator("xpath=following-sibling::figure[1]");
+  const box = (await gather.locator("canvas").boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.15);
+  await expect(gather.locator(".plot-readout")).toContainText("Muted");
+  // Compute sends it as none, which sigpipe's Shift takes as each file's own (the job not run).
+  await muting.getByLabel("Slowest", { exact: true }).fill("100");
+  await page.route(
+    (url) => url.pathname === "/jobs/processing",
+    (route) => route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "Not run by this test." }) }),
+  );
+  const sent = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/jobs/processing");
+  await page.getByRole("button", { name: "Compute" }).click();
+  const { processing } = (await sent).postDataJSON() as { processing: { records: { steps: { step: string }[] } } };
+  expect(processing.records.steps.find(({ step }) => step === "Shift")).toEqual({ step: "Shift", trigger_time_s: null });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("the line's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
   await page.goto(`/processing/active?profile=${PROFILE}`);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
