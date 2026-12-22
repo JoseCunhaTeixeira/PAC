@@ -963,6 +963,40 @@ test("a lasso is drawn by the left button alone", async ({ page, request }) => {
   expect(asked).toHaveLength(1);
 });
 
+test("a lasso goes on outside the image while the button is held: along the image's border, then back in, closed where the button is let go", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}`);
+  await page.getByRole("listbox", { name: "Windows along the profile" }).getByRole("option").first().click();
+  await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
+  const canvas = page.locator(".pick-grid canvas").first();
+  const box = await wheelToMiddle(page, canvas);
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  // Begun in the image's upper part, out over the canvas's top and along above it, back in to its
+  // lower part, let go there.
+  await page.mouse.move(...at(0.3, 0.3));
+  await page.mouse.down();
+  for (const point of [[box.x + box.width * 0.3, box.y - 60], [box.x + box.width * 0.7, box.y - 60], at(0.7, 0.8), at(0.3, 0.8)] as const)
+    await page.mouse.move(point[0], point[1], { steps: 8 });
+  await page.mouse.up();
+  await expect(pickButton(page)).toBeEnabled();
+
+  const asked = page.waitForRequest((request) => request.url().endsWith("/picks/lasso"));
+  await pickButton(page).click();
+  const { lasso_vertices: vertices } = (await asked).postDataJSON() as { lasso_vertices: [number, number][] };
+  const frequencies = vertices.map(([frequencyHz]) => frequencyHz);
+  const velocities = vertices.map(([, velocityMPerS]) => velocityMPerS);
+  // Outside, its points on the image's top border, from where it left to where it came back.
+  const top = Math.max(...velocities);
+  const along = frequencies.filter((_, i) => velocities[i] > top - 1e-6);
+  expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(0.8 * (Math.max(...frequencies) - Math.min(...frequencies)));
+  // Back in, its points down in the image's lower part: further below where it began than the
+  // border is above it.
+  expect(Math.min(...velocities)).toBeLessThan(velocities[0] - (top - velocities[0]));
+});
+
 test("the petro page chooses for a run the Silex model covering the most of its curves, until one is chosen for the run", async ({
   page,
   request,

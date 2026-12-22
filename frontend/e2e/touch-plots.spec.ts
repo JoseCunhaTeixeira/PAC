@@ -239,6 +239,27 @@ test.describe("the picking's lasso by a finger, on a phone", () => {
     const picked = page.locator(".card").filter({ has: page.getByRole("heading", { name: "Picked curves" }) });
     await expect(picked.getByText("rayleigh_0")).toBeVisible();
   });
+
+  test("a finger's lasso goes on outside the image, along its border, and back in, as the mouse's", async ({ page }) => {
+    await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+    const image = page.locator(".pick-grid canvas").first();
+    await expect(image).toBeVisible();
+    await image.scrollIntoViewIfNeeded();
+    const box = await boxOf(image);
+    // Begun in the image's upper part, out across its right side and down beside it, back in to
+    // its lower part, lifted there.
+    const beside = box.x + box.width + 15;
+    await (await fingers(page)).path([at(box, 0.4, 0.3), { x: beside, y: box.y + box.height * 0.3 }, { x: beside, y: box.y + box.height * 0.8 }, at(box, 0.4, 0.8)]);
+    const asked = page.waitForRequest((request) => request.url().endsWith("/picks/lasso"));
+    await page.getByRole("button", { name: "3 Pick", exact: true }).tap();
+    const { lasso_vertices: vertices } = (await asked).postDataJSON() as { lasso_vertices: [number, number][] };
+    const frequencies = vertices.map(([frequencyHz]) => frequencyHz);
+    const velocities = vertices.map(([, velocityMPerS]) => velocityMPerS);
+    // Outside, its points on the image's right border, from where it left to where it came back.
+    const right = Math.max(...frequencies);
+    const along = velocities.filter((_, i) => frequencies[i] > right - 1e-6);
+    expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(0.8 * (Math.max(...velocities) - Math.min(...velocities)));
+  });
 });
 
 test.describe("a plot's own scale by − and +", () => {

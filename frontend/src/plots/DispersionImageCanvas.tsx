@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { COLOR_MAPS } from "./colormaps";
 import { dispersionHeatmap } from "./dispersionHeatmap";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
@@ -45,6 +45,32 @@ export function DispersionImageCanvas({
   const heatmapRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
   const dragPointsRef = useRef<[number, number][]>([]);
+  // While the mouse draws a lasso, it is followed on the whole window, as a zoom box's drag is:
+  // out of the image the lasso runs along the image's border (clampedDataPoint), back in it goes
+  // on, and a release anywhere closes it.
+  const [lassoing, setLassoing] = useState(false);
+  const lassoEnds = useRef<{ moved: (clientX: number, clientY: number) => void; released: () => void; dropped: () => void } | null>(null);
+  useEffect(() => {
+    lassoEnds.current = { moved: lassoMovedTo, released: onMouseUp, dropped: lassoDropped };
+  });
+  useEffect(() => {
+    if (!lassoing) return;
+    const onMove = (ev: MouseEvent) => {
+      // The button let go unseen (a menu or a hold took the release, or another window): the
+      // lasso dropped.
+      if ((ev.buttons & 1) === 0) lassoEnds.current?.dropped();
+      else lassoEnds.current?.moved(ev.clientX, ev.clientY);
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button === 0) lassoEnds.current?.released();
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [lassoing]);
   const theme = useTheme();
   const palette = canvasPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
@@ -286,6 +312,7 @@ export function DispersionImageCanvas({
     draw();
   }
   function lassoDropped() {
+    setLassoing(false);
     draggingRef.current = false;
     dragPointsRef.current = [];
     draw();
@@ -317,23 +344,20 @@ export function DispersionImageCanvas({
     e.preventDefault();
     draggingRef.current = true;
     dragPointsRef.current = [clampedDataPoint(e.nativeEvent.offsetX, e.nativeEvent.offsetY)];
+    setLassoing(true);
   }
 
-  function onMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
-    onHoverMove(e);
-    if (!draggingRef.current) return;
-    // The button let go unseen (a menu or a hold took the release): the drag dropped.
-    if ((e.buttons & 1) === 0) {
-      draggingRef.current = false;
-      dragPointsRef.current = [];
-      draw();
-      return;
-    }
-    dragPointsRef.current.push(clampedDataPoint(e.nativeEvent.offsetX, e.nativeEvent.offsetY));
+  // The mouse's lasso at a point of the window (client px), wherever it is.
+  function lassoMovedTo(clientX: number, clientY: number) {
+    const canvas = canvasRef.current;
+    if (!draggingRef.current || !canvas) return;
+    const box = canvas.getBoundingClientRect();
+    dragPointsRef.current.push(clampedDataPoint(clientX - box.left, clientY - box.top));
     draw();
   }
 
   function onMouseUp() {
+    setLassoing(false);
     if (!draggingRef.current) return;
     draggingRef.current = false;
     const polygon = dragPointsRef.current;
@@ -415,16 +439,8 @@ export function DispersionImageCanvas({
             height: TOTAL_H * scale,
           }}
           onMouseDown={lasso ? onMouseDown : zoom.onMouseDown}
-          onMouseMove={lasso ? onMouseMove : onHoverMove}
-          onMouseUp={lasso ? onMouseUp : undefined}
-          onMouseLeave={
-            lasso
-              ? () => {
-                  onMouseUp();
-                  onHoverLeave();
-                }
-              : onHoverLeave
-          }
+          onMouseMove={onHoverMove}
+          onMouseLeave={onHoverLeave}
         />
         <ZoomSelection box={zoom.selection} />
       </div>
