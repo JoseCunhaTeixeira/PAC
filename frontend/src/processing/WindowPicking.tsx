@@ -25,9 +25,9 @@ const PICKED = { auto: "Automatic", hand: "By hand" } as const;
 // The longest wavelength Auto-pick keeps, as set on the page (NaN: no limit), kept for the tab.
 const REACH_KEY = "pac.picking.reach";
 
-/** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's mode 0 picked
- * by sigpipe's tracker, up to the longest wavelength set beside it (sigpipe's until changed);
- * waiting while that field is wrong. */
+/** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's mode 0 found by
+ * sigpipe's tracker, up to the longest wavelength set beside it (sigpipe's until changed), and
+ * picked along it as a lasso picks; waiting while that field is wrong. */
 function AutoPick({
   disabled,
   picking,
@@ -216,9 +216,9 @@ export function WindowPicking({
     onPicked();
   }
 
-  // The window's mode 0 picked automatically, as the workflow picks it: by sigpipe's tracker with
-  // `picking` (sigpipe's defaults for what it leaves out), its own mode 0 replaced, its other
-  // curves kept.
+  // The window's mode 0 picked automatically: found as the workflow finds it, by sigpipe's tracker
+  // with `picking` (sigpipe's defaults for what it leaves out), then picked along it as a lasso
+  // picks; its own mode 0 replaced, its other curves kept.
   function handleAutoPick(picking: Partial<Picking>) {
     if (!current) return;
     const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };

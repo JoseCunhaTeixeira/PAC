@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from paco.jobs import JOBS, Job
 from pydantic import ValidationError
+from sigpipe.algorithms.dispersion.picking.corridor import pick_corridor
 from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.profile.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
@@ -812,13 +813,17 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto").json()
 
-    # Its mode 0 replaced by the tracker's (sigpipe's pick_modes with its Picking, as PACo's
-    # workflow picks it), its mode 1 a person picked kept; the window said picked automatically.
+    # Its mode 0 replaced by Auto-pick's (the tracker's, sigpipe's pick_modes with its Picking, as
+    # PACo's workflow finds it, picked along its corridor as a lasso picks), its mode 1 a person
+    # picked kept; the window said picked automatically.
     window = PROCESSING_DIR / folder / "xmid_5.50"
-    expected = _mode_0(window, Picking())
+    expected = _auto_mode_0(window, Picking())
     mode_0, mode_1 = auto["curves"]
     assert mode_0["mode"] == 0
     assert mode_0["frequencies_hz"] == pytest.approx(expected.frequencies_hz.tolist(), abs=1e-3)
+    assert mode_0["velocities_m_per_s"] == pytest.approx(
+        expected.velocities_m_per_s.tolist(), abs=1e-3
+    )
     assert mode_0["frequencies_hz"] != hand["curves"][0]["frequencies_hz"]
     assert mode_1 == hand["curves"][1]
     by_position = client.get(f"/dispersion/{folder}/picked").json()
@@ -832,11 +837,14 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     assert client.post(f"/dispersion/{folder}/windows/9.5/picks/auto").status_code == 404
 
 
-def _mode_0(window: Path, picking: Picking) -> DispersionCurve:
-    """Window folder `window`'s mode 0 as sigpipe's tracker picks it with `picking`."""
-    curves = pick_modes(load_image(window), picking)
+def _auto_mode_0(window: Path, picking: Picking) -> DispersionCurve:
+    """Window folder `window`'s mode 0 as Auto-pick picks it with `picking`: found by sigpipe's
+    tracker, then picked along its corridor (`picking.corridor` on each side) as a lasso picks."""
+    image = load_image(window)
+    curves = pick_modes(image, picking)
     assert curves is not None
-    return next(curve for curve in curves.curves if curve.mode == 0)
+    tracked = next(curve for curve in curves.curves if curve.mode == 0)
+    return pick_corridor(image, tracked, picking.corridor)
 
 
 def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:
@@ -853,8 +861,8 @@ def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:
     auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto", json=asked).json()
 
     within = Picking(max_wavelength_in_window_lengths=REACH_IN_WINDOW_LENGTHS)
-    expected = _mode_0(window, within)
-    unlimited = _mode_0(window, Picking())
+    expected = _auto_mode_0(window, within)
+    unlimited = _auto_mode_0(window, Picking())
     (mode_0,) = [one for one in auto["curves"] if one["mode"] == 0]
     assert mode_0["frequencies_hz"] == pytest.approx(expected.frequencies_hz.tolist(), abs=1e-3)
     assert min(mode_0["frequencies_hz"]) > unlimited.frequencies_hz.min()  # longer waves left out

@@ -1,7 +1,8 @@
 """The Dispersion picking page's routes: a run's windows (by their middles), the modes picked
 along it and what each window holds picked, every window's curves, a mode's pseudo-section; a
-window's image and its picks, a curve picked in it (with the lasso, a box or automatically, by
-sigpipe's tracker, the page starting from its picking's defaults) and a mode's curve deleted."""
+window's image and its picks, a curve picked in it (with the lasso, a box or automatically: found
+by sigpipe's tracker, the page starting from its picking's defaults, then picked along its
+corridor as a lasso picks) and a mode's curve deleted."""
 
 from collections.abc import Callable
 
@@ -131,8 +132,9 @@ def pick_box(run: RunPath, xmid_m: float, bounds: Box) -> WindowPicks:
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/auto")
 def pick_auto(run: RunPath, xmid_m: float, picking: Picking | None = None) -> WindowPicks:
-    """The window's mode 0 picked automatically by sigpipe's tracker with `picking` (none given:
-    its defaults), replacing its own; a setting sigpipe refuses refused (a 422 naming it)."""
+    """The window's mode 0 picked automatically (io.auto_pick: found by sigpipe's tracker with
+    `picking`, none given its defaults, then picked along its corridor as a lasso picks), replacing
+    its own; a setting sigpipe refuses refused (a 422 naming it)."""
     return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m, picking or Picking()))
 
 
