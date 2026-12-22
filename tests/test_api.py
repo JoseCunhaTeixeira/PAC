@@ -21,10 +21,9 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from paco.assistant.profile import picked_mode_0
 from paco.jobs import JOBS, Job
 from pydantic import ValidationError
-from sigpipe.algorithms.dispersion.picking.corridor import pick_corridor
-from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.profile.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
 from sigpipe.applications.profile.inversion import RESULT_FILE
@@ -813,9 +812,9 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto").json()
 
-    # Its mode 0 replaced by Auto-pick's (the tracker's, sigpipe's pick_modes with its Picking, as
-    # PACo's workflow finds it, picked along its corridor as a lasso picks), its mode 1 a person
-    # picked kept; the window said picked automatically.
+    # Its mode 0 replaced by Auto-pick's (sigpipe's tracker with its Picking, as PACo's workflow
+    # picks it: the same curve), its mode 1 a person picked kept; the window said picked
+    # automatically.
     window = PROCESSING_DIR / folder / "xmid_5.50"
     expected = _auto_mode_0(window, Picking())
     mode_0, mode_1 = auto["curves"]
@@ -838,13 +837,11 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
 
 def _auto_mode_0(window: Path, picking: Picking) -> DispersionCurve:
-    """Window folder `window`'s mode 0 as Auto-pick picks it with `picking`: found by sigpipe's
-    tracker, then picked along its corridor (`picking.corridor` on each side) as a lasso picks."""
-    image = load_image(window)
-    curves = pick_modes(image, picking)
-    assert curves is not None
-    tracked = next(curve for curve in curves.curves if curve.mode == 0)
-    return pick_corridor(image, tracked, picking.corridor)
+    """Window folder `window`'s mode 0 as PACo's workflow picks it with `picking` (picked_mode_0),
+    which Auto-pick's must be."""
+    curve = picked_mode_0(load_image(window), picking)
+    assert curve is not None
+    return curve
 
 
 def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:

@@ -8,7 +8,6 @@ from typing import Any
 
 from pydantic import ValidationError
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
-from sigpipe.algorithms.dispersion.picking.corridor import pick_corridor
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
 from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.applications.profile.folder import (
@@ -181,23 +180,21 @@ class NoCurveFound(ValueError):
 
 
 def auto_pick(folder: str, xmid_m: float, picking: Picking) -> DispersionCurve:
-    """The window's mode 0 picked automatically: found by sigpipe's tracker with `picking`
-    (pick_modes) as PACo's workflow finds it, then picked along its corridor (`picking.corridor`
-    on each side) as a lasso drawn along it picks (pick_corridor), so that it follows the image's
-    own peaks as the user's lasso does (the user's ask). The window's mode 0 is replaced (the user
-    asked it), its other curves stay as they are; the curve marked picked automatically, and what
-    the replaced one led to forgotten (as a hand edit does). The curve saved; raises NoCurveFound
-    when the tracker finds no mode 0: the window's curves stay as they are."""
+    """The window's mode 0 picked automatically by sigpipe's tracker with `picking` (pick_modes),
+    as PACo's workflow picks it: the image's own peaks along the ridge, as the user's lasso picks
+    them (the user's ask). The window's mode 0 is replaced (the user asked it), its other curves
+    stay as they are; the curve marked picked automatically, and what the replaced one led to
+    forgotten (as a hand edit does). The curve saved; raises NoCurveFound when the tracker finds
+    no mode 0: the window's curves stay as they are."""
     image = load_dispersion_image(folder, xmid_m)
     window = window_path(folder, xmid_m)
     run_folder = window.parent
     picked = pick_modes(image, picking)
-    tracked = next((one for one in picked.curves if one.mode == 0), None) if picked else None
-    if tracked is None:
+    curve = next((one for one in picked.curves if one.mode == 0), None) if picked else None
+    if curve is None:
         raise NoCurveFound(
             f"Auto-pick found no {mode_name(image.wave_type, 0)} at {xmid_text(xmid_m)}."
         )
-    curve = pick_corridor(image, tracked, picking.corridor)
     with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
         save_pick(window, image, curve)
