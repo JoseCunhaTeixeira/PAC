@@ -2918,6 +2918,7 @@ button.run-issue.wrong:hover {
   }
 
   button,
+  .button,
   select,
   textarea,
   summary,
@@ -2927,6 +2928,7 @@ button.run-issue.wrong:hover {
   }
 
   button,
+  .button,
   [role="tab"] {
     min-width: 40px;
   }
@@ -2957,12 +2959,35 @@ button.run-issue.wrong:hover {
     min-height: 0;
   }
 
-  [data-tip],
+  [data-tip]:not(input, select, textarea),
   canvas,
   svg,
   .rail {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+
+  /* A field's text selectable and its menu (paste) kept, a tip's element around it or not: an older
+     iPhone types only where it can select. */
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  /* A quick second tap acts again (− and +), never zooms the page (iOS's double tap). */
+  button,
+  a,
+  [role="tab"],
+  summary,
+  label {
+    touch-action: manipulation;
+  }
+
+  /* What a mouse sees on hover, shown: a finger hovers nothing. */
+  .layer-actions {
+    opacity: 1;
   }
 }

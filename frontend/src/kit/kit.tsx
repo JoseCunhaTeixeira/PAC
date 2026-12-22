@@ -914,7 +914,6 @@ export interface Step {
   name: string;
 }
 
-/** The arrows to the units before and after (← and → too, as the page steps them). */
 /** − and + change a plot's own scale (a record's traces, the waves' motion) by this factor. */
 export const SCALE_STEP = 1.25;
 
@@ -935,6 +934,7 @@ export function ScaleSteps({ onScale }: { onScale: (factor: number) => void }) {
   );
 }
 
+/** The arrows to the units before and after (← and → too, as the page steps them). */
 export function StepArrows({
   before,
   after,

@@ -19,7 +19,7 @@ import { holds, useZoom, visibleCells, type PlotRect, type View } from "./useZoo
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaPetroGrid as PetroGrid } from "../schema";
-import { useLeastWidth, usePlotRoom } from "../kit/media";
+import { panelHeight, useLeastWidth, usePlotRoom } from "../kit/media";
 
 /** What a soil's N is, as both apps' hovers say it (sigpipe's coordination_number). */
 export const COORDINATION_NUMBER_TIP = "Contacts per grain (coordination number)";
@@ -67,7 +67,7 @@ export function PetroSectionCanvas({
   // As wide as its card, the text at its own size.
   const TOTAL_W = Math.max(useLeastWidth(480), Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - SECTION_MARGINS.left - SECTION_MARGINS.right;
-  const PLOT_H = Math.min(PANEL_H, Math.floor((usePlotRoom() - sectionHeight(panels(PLOT_W, 0))) / 2));
+  const PLOT_H = panelHeight(PANEL_H, usePlotRoom(), sectionHeight(panels(PLOT_W, 0)), 2);
   const PANELS = panels(PLOT_W, PLOT_H);
   const TOTAL_H = sectionHeight(PANELS);
   const scale = 1;

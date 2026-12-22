@@ -350,6 +350,13 @@
   stroke-linecap: butt;
 }
 
+/* A finger's reach around a dry water table (touch screens alone draw it): a hold there says its
+   hint, as a mouse's hover does. */
+.modeling .section .interface .reach {
+  stroke: transparent;
+  stroke-width: 24;
+}
+
 .modeling .section .interface.drawn-surface.chosen .ink,
 .modeling .section .interface.water-table.chosen .ink {
   stroke: var(--accent);

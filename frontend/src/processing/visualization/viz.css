@@ -531,9 +531,10 @@
   font-size: var(--fs-small);
 }
 
-/* A phone (kit/media.ts's PHONE_QUERY): the paired plots each their column's width, never their
-   own (a column as wide as its plots grew with them, the page sideways). */
-@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
+/* A touch screen (kit/media.ts's TOUCH_QUERY: a phone, a 7-inch tablet's one column): the paired
+   plots each their column's width, never their own (a column as wide as its plots grew with them,
+   the page sideways). */
+@media (pointer: coarse) {
   .viz-plots-2 > * {
     min-width: 0;
   }

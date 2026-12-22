@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ClientPoint, type Finger, type Gesture, HOLD_MS, nextGesture } from "./fingers";
+import { cancelledGesture, type ClientPoint, type Finger, fingerReader, type Gesture, HOLD_MS, nextGesture } from "./fingers";
 
 // What fingers on a plot or a control do, step by step: each step the fingers then on the element
 // (a touch event's, or the hold's timer with them unchanged) at a time, with or without a tool.
@@ -182,5 +182,84 @@ describe("fingers' gestures", () => {
     ]);
     expect(second).toEqual({ gesture: { kind: "scrolled" }, happened: [], prevent: false });
     expect(lifted).toEqual({ gesture: NONE, happened: [], prevent: false });
+  });
+
+  // A finger whose element left the page lifts unseen (its touch's events go to that element alone):
+  // the next finger to land finds its gesture still going.
+  it("a hold whose finger lifted unseen ends as the next finger lands, which presses afresh", () => {
+    const [, held, next] = steps([
+      [[at(0, 100, 100)], 0],
+      [[at(0, 100, 100)], HOLD_MS],
+      [[at(1, 300, 300)], 2_000],
+    ]);
+    expect(held.gesture.kind).toBe("held");
+    expect(next).toEqual({
+      gesture: { kind: "pressed", id: 1, from: [300, 300], sinceMs: 2_000, tool: false },
+      happened: [{ type: "holdEnd" }],
+      prevent: false,
+    });
+  });
+
+  it("a drag whose finger lifted unseen ends as the next finger lands, which presses afresh", () => {
+    const [, dragged, next] = steps(
+      [
+        [[at(0, 100, 100)], 0],
+        [[at(0, 120, 100)], 100],
+        [[at(1, 300, 300)], 2_000],
+      ],
+      TOOL,
+    );
+    expect(dragged.gesture.kind).toBe("dragged");
+    expect(next).toEqual({
+      gesture: { kind: "pressed", id: 1, from: [300, 300], sinceMs: 2_000, tool: true },
+      happened: [{ type: "dragEnd" }],
+      prevent: false,
+    });
+  });
+
+  it("a finger its tool takes at once (a section's grab) is kept from the page's scroll inside the slop too", () => {
+    const movedWithin = (tool: () => boolean, atOnce: boolean) => {
+      const pressed = nextGesture(NONE, [at(0, 100, 100)], 0, tool, atOnce).gesture;
+      return nextGesture(pressed, [at(0, 100, 106)], 50, tool, atOnce);
+    };
+    expect(movedWithin(TOOL, true)).toEqual({ gesture: expect.objectContaining({ kind: "pressed" }), happened: [], prevent: true });
+    // A canvas's tool (dragging past the slop, its taps the browser's click), and a finger no tool
+    // takes: the page's as before.
+    expect(movedWithin(TOOL, false).prevent).toBe(false);
+    expect(movedWithin(NO_TOOL, true).prevent).toBe(false);
+  });
+});
+
+describe("a touch event's fingers", () => {
+  /** A touch event of `type` whose touches down are `down` (the browser's numbers), those landing `landing`. */
+  const touchEvent = (type: string, down: number[], landing: number[] = []) => {
+    const touch = (identifier: number) => ({ identifier, clientX: 10 * identifier, clientY: 5, target: null });
+    return { type, touches: down.map(touch), changedTouches: landing.map(touch) } as unknown as TouchEvent;
+  };
+
+  it("numbers a touch anew each time it lands, the browser's number used again for a new one", () => {
+    const read = fingerReader();
+    const [first] = read(touchEvent("touchstart", [0], [0]));
+    expect(read(touchEvent("touchmove", [0]))[0].id).toBe(first.id);
+    // Its lift unseen (its element gone from the page), a new touch under the same number.
+    const [next] = read(touchEvent("touchstart", [0], [0]));
+    expect(next.id).not.toBe(first.id);
+    expect(read(touchEvent("touchmove", [0]))[0].id).toBe(next.id);
+    // A second finger beside it: a number of its own, the first's kept.
+    const two = read(touchEvent("touchstart", [0, 1], [1]));
+    expect(two[0].id).toBe(next.id);
+    expect(two[1].id).not.toBe(next.id);
+    expect(two[1].at).toEqual([10, 5]);
+  });
+});
+
+describe("a touch the browser takes back (touchcancel: a system's gesture, a call)", () => {
+  it("drops what went on: a drag ends with nothing of it kept, a hold and a pinch end", () => {
+    const dropped = (gesture: Gesture) => cancelledGesture(gesture);
+    expect(dropped({ kind: "dragged", id: 1 })).toEqual({ gesture: NONE, happened: [{ type: "dragCancel" }], prevent: false });
+    expect(dropped({ kind: "held", id: 1 })).toEqual({ gesture: NONE, happened: [{ type: "holdEnd" }], prevent: false });
+    expect(dropped({ kind: "pinched", ids: [1, 2], from: [[0, 0], [9, 9]] })).toEqual({ gesture: NONE, happened: [{ type: "pinchEnd" }], prevent: false });
+    expect(dropped({ kind: "pressed", id: 1, from: [5, 5], sinceMs: 0, tool: true })).toEqual({ gesture: NONE, happened: [], prevent: false });
+    expect(dropped(NONE)).toEqual({ gesture: NONE, happened: [], prevent: false });
   });
 });

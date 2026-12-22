@@ -311,6 +311,8 @@ export function useSectionView(
   };
   useTouchGestures(touchScreen ? svg : null, {
     tool: (at) => everywhere || (touch?.grabs(svgPx(at)) ?? false),
+    // A grab drags at once (Section's pointer handlers): the page's scroll left out from its first move.
+    atOnce: true,
     onHappening: (happening) => {
       if (happening.type === "pinchStart") pinchFrom.current = view;
       else if (happening.type === "pinch" && pinchFrom.current) {
@@ -346,14 +348,17 @@ export interface ZoomBox {
 
 /** The section only looked at (Visualization's): a left drag does what its box's tool says (kit's
  * BoxTools), the pointer moving the view, the zoom drawing a box (`zoomBox`, SectionPlot's to draw)
- * the plot then shows; a middle or a Shift drag moves it too (kit/plotBox's dragKind). A finger reads
- * where it lands, its reading kept as it lifts (until a tap elsewhere: the browser's mouse leaving),
- * and draws the box with the Zoom alone (else the page scrolls); a second one (a pinch) drops the
- * box. The point under the pointer (`cursorM`, the world's; null off the plot), for the read-out, and
- * the tool's cursor. */
+ * the plot then shows; a middle or a Shift drag moves it too (kit/plotBox's dragKind). A touch
+ * screen's finger (a touch laptop's acts as the mouse) reads where it lands, its reading kept as it
+ * lifts (until a tap elsewhere: the browser's mouse leaving), and draws the box with the Zoom alone
+ * (else the page scrolls); a second one (a pinch) drops the box. The point under the pointer
+ * (`cursorM`, the world's; null off the plot), for the read-out, and the tool's cursor. */
 export function useLooked(plot: SectionView) {
   const box = usePlotBox();
   const tool: Tool = box && box.tool !== "lasso" ? box.tool : "select";
+  // A finger on a touch screen (a touch laptop's as main's mouse).
+  const touchScreen = useTouchScreen();
+  const byFinger = (event: ReactPointerEvent) => touchScreen && event.pointerType === "touch";
   const [drag, setDrag] = useState<({ kind: "pan"; view: View } | { kind: "box"; toPx: Point }) & { fromPx: Point } | null>(
     null,
   );
@@ -364,7 +369,7 @@ export function useLooked(plot: SectionView) {
   };
   const handlers: SVGProps<SVGSVGElement> = {
     onPointerDown: (event: ReactPointerEvent<SVGSVGElement>) => {
-      if (event.pointerType === "touch") {
+      if (byFinger(event)) {
         if (!event.isPrimary) {
           setDrag(null);
           return;
@@ -399,7 +404,7 @@ export function useLooked(plot: SectionView) {
     },
     onPointerCancel: () => setDrag(null),
     onPointerLeave: (event: ReactPointerEvent<SVGSVGElement>) => {
-      if (event.pointerType !== "touch") setCursorM(null);
+      if (!byFinger(event)) setCursorM(null);
     },
     onMouseLeave: () => setCursorM(null),
   };

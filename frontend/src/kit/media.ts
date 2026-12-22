@@ -41,10 +41,10 @@ export function usePhone(): boolean {
   return useMediaQuery(PHONE_QUERY);
 }
 
-/** A plot's least width, in CSS pixels: `px`, or none on a phone, where a plot is as wide as its
- * card. */
+/** A plot's least width, in CSS pixels: `px`, or none on a touch screen (a phone, a tablet down to
+ * 7 inches), where a plot is as wide as its card. */
 export function useLeastWidth(px: number): number {
-  return usePhone() ? 0 : px;
+  return useTouchScreen() ? 0 : px;
 }
 
 // The room between a phone's bars: the document's height (which a phone's browser bar, coming and
@@ -54,17 +54,36 @@ function roomBetweenBars(): number {
   return Math.floor(document.documentElement.clientHeight - height(".top-bar") - height(".run-bar"));
 }
 
-function followTurns(changed: () => void) {
+// The window's turns and resizes, and the bars' own changes: those there as a plot asks, and a run
+// bar drawn later or grown (a job's start, its outcome and links), the page's height then changing
+// (the bar in its flow).
+function followRoom(changed: () => void) {
+  const sizes = new ResizeObserver(changed);
+  for (const part of [document.documentElement, ...document.querySelectorAll(".top-bar, .run-bar")]) sizes.observe(part);
   window.addEventListener("resize", changed);
-  return () => window.removeEventListener("resize", changed);
+  return () => {
+    sizes.disconnect();
+    window.removeEventListener("resize", changed);
+  };
 }
 
 const followNothing = () => () => {};
 const unbounded = () => Infinity;
 
+/** A panel's least height, in CSS pixels, where a plot's panels share a phone's room: the three of a
+ * pseudo-section comparison still within the bars of a phone sideways 390 px tall; on a shorter
+ * room (its browser's bars, a keyboard) the plot then stands taller, the page scrolling through it. */
+export const LEAST_PANEL_H = 56;
+
+/** The height of each of `count` panels whose plot's axes take `axesPx` of the `roomPx` (the plot's
+ * room): the rest split evenly between them, at most `mostPx`, at least LEAST_PANEL_H. */
+export function panelHeight(mostPx: number, roomPx: number, axesPx: number, count: number): number {
+  return Math.max(LEAST_PANEL_H, Math.min(mostPx, Math.floor((roomPx - axesPx) / count)));
+}
+
 /** The most a plot stands tall, in CSS pixels: on a phone the room between its bars, so a plot is
  * seen whole between them; unbounded elsewhere (nothing read). */
 export function usePlotRoom(): number {
   const phone = usePhone();
-  return useSyncExternalStore(phone ? followTurns : followNothing, phone ? roomBetweenBars : unbounded);
+  return useSyncExternalStore(phone ? followRoom : followNothing, phone ? roomBetweenBars : unbounded);
 }

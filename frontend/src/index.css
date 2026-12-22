@@ -628,6 +628,13 @@ th {
 
 /* A phone (kit/media.ts's PHONE_QUERY): a bar on top in place of the sidebar, its ☰ opening the
    sidebar's content, named, over the page from the left (App.tsx). */
+/* A finger's size, in the phone's menu and a tablet's sidebar. */
+@media (pointer: coarse) {
+  .sidebar-link {
+    min-height: 40px;
+  }
+}
+
 @media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
   :root {
     --top-bar-h: 48px;

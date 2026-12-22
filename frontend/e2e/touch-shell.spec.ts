@@ -1,8 +1,8 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
-import { atThePicks, choosing, picking } from "./assistant";
+import { atThePicks, choosing, picking, say } from "./assistant";
 import { boxed, computed, inverted, modelProfile, seeded } from "./made";
-import { fingers, misfits, PHONE, SIDEWAYS, smallTargets, TABLET, WORDS } from "./touch";
+import { fingers, misfits, PHONE, SEVEN_INCH, SIDEWAYS, smallTargets, TABLET, WORDS } from "./touch";
 
 // PAC's shell by touch: on a phone (upright or sideways) a bar on top names the page and ☰ opens the
 // menu over it; a tablet keeps the sidebar. A page's head on a phone: its title whole.
@@ -229,10 +229,10 @@ test.describe("a phone upright, on what PAC made", () => {
     await context.close();
   }
 
-  test("every page fits a phone upright, sideways and a tablet: nothing sideways, every plot and control within its card", async ({ browser }) => {
-    test.setTimeout(300_000);
+  test("every page fits a phone upright, sideways, a tablet and a 7-inch one: nothing sideways, every plot and control within its card", async ({ browser }) => {
+    test.setTimeout(400_000);
     const found: Record<string, string[]> = {};
-    for (const [screenName, screen] of Object.entries({ phone: PHONE, sideways: SIDEWAYS, tablet: TABLET }))
+    for (const [screenName, screen] of Object.entries({ phone: PHONE, sideways: SIDEWAYS, tablet: TABLET, "7-inch": SEVEN_INCH }))
       await eachPage(browser, screen, async (page, name) => {
         const wrong = await misfits(page);
         if (wrong.length) found[`${screenName} ${name}`] = wrong;
@@ -284,7 +284,8 @@ test.describe("a phone upright, on what PAC made", () => {
     await context.close();
   });
 
-  test("every control a finger's size on every page", async ({ page }) => {
+  test("every control a finger's size on every page, the phone's menu open too, and on a tablet", async ({ page, browser }) => {
+    test.setTimeout(300_000);
     const found: Record<string, string[]> = {};
     for (const [name, address] of Object.entries(pages())) {
       await page.goto(address);
@@ -292,7 +293,95 @@ test.describe("a phone upright, on what PAC made", () => {
       const small = await smallTargets(page);
       if (small.length) found[name] = small;
     }
+    // The menu's links, open over the last page.
+    await page.locator(".top-bar").getByRole("button", { name: WORDS.menu }).tap();
+    const inMenu = await smallTargets(page);
+    if (inMenu.length) found.menu = inMenu;
+    await eachPage(browser, TABLET, async (tablet, name) => {
+      const small = await smallTargets(tablet);
+      if (small.length) found[`tablet ${name}`] = small;
+    });
     expect(found).toEqual({});
+  });
+
+  test("fields keep their text selectable on a touch screen (an older iPhone types only where it can select)", async ({ page }) => {
+    for (const address of [pages().active, pages().drawing]) {
+      await page.goto(address);
+      await page.waitForLoadState("networkidle");
+      const unselectable = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), textarea")]
+          .filter((field) => field.getBoundingClientRect().width > 0 && getComputedStyle(field).userSelect === "none")
+          .map((field) => field.getAttribute("aria-label") ?? field.id ?? field.tagName),
+      );
+      expect(unselectable, address).toEqual([]);
+    }
+  });
+
+  test("a quick second tap on a button does not zoom the page (iOS's double tap)", async ({ page }) => {
+    await page.goto(pages().drawing);
+    await page.waitForLoadState("networkidle");
+    const zoomable = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("button, a[href], [role=tab], summary, label")]
+        .filter((target) => target.getBoundingClientRect().width > 0 && getComputedStyle(target).touchAction !== "manipulation")
+        .map((target) => target.getAttribute("aria-label") ?? target.textContent?.trim().slice(0, 30) ?? target.tagName),
+    );
+    expect(zoomable).toEqual([]);
+  });
+
+  test("a tip's hold ended by a second finger landing leaves the console quiet", async ({ page }) => {
+    const said: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "warning" || message.type() === "error") said.push(message.text());
+    });
+    await page.goto(pages().drawing);
+    const receivers = page.getByRole("button", { name: "Receivers", exact: true });
+    await receivers.scrollIntoViewIfNeeded();
+    const box = (await receivers.boundingBox())!;
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await (await fingers(page)).holdThenSecond(middle, { x: middle.x + 120, y: middle.y + 200 });
+    await page.waitForTimeout(300);
+    expect(said.filter((text) => /preventDefault/i.test(text))).toEqual([]);
+  });
+
+  test("on a phone sideways, a plot follows the room as a run bar comes and grows", async ({ browser }) => {
+    const context = await browser.newContext({ ...SIDEWAYS, baseURL: test.info().project.use.baseURL });
+    const page = await context.newPage();
+    // The picking's image, still (the Waves tab, playing, draws again each frame).
+    await page.goto(pages().picking);
+    await page.waitForLoadState("networkidle");
+    const measured = () =>
+      page.evaluate(() => {
+        const bar = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+        return {
+          room: Math.floor(document.documentElement.clientHeight - bar(".top-bar") - bar(".run-bar")),
+          heights: [...document.querySelectorAll("canvas")].map((plot) => plot.getBoundingClientRect().height),
+        };
+      });
+    // The plots the room sizes: as tall as it (the picking's image).
+    const before = await measured();
+    const sized = before.heights.flatMap((height, i) => (Math.abs(height - before.room) <= 1 ? [i] : []));
+    expect(sized.length).toBeGreaterThan(0);
+    const over = async () => {
+      const now = await measured();
+      return Math.max(...sized.map((i) => now.heights[i] - now.room));
+    };
+    // A run bar drawn once the plots are (as a job's start draws it), then grown (its outcome, its
+    // links): the plots follow at once, not at PAC's next poll, seconds later (the image's least
+    // height, MIN_FIT_PLOT_H, below the room left).
+    await page.locator("section.card", { has: page.locator("canvas") }).first().evaluate((card) => {
+      const bar = document.createElement("div");
+      bar.className = "run-bar";
+      bar.style.height = "20px";
+      card.after(bar);
+    });
+    await page.waitForTimeout(300);
+    expect(await over()).toBeLessThanOrEqual(1);
+    await page.locator(".run-bar").evaluate((bar: HTMLElement) => {
+      bar.style.height = "30px";
+    });
+    await page.waitForTimeout(300);
+    expect(await over()).toBeLessThanOrEqual(1);
+    await context.close();
   });
 
   test("fields are 16 px on a touch screen, so a phone does not zoom into them", async ({ page }) => {
@@ -345,6 +434,20 @@ test.describe("a phone upright, on what PAC made", () => {
     expect(x).toBeLessThan((middle.x + middle.width / 2 + last.x + last.width / 2) / 2);
     await (await fingers(page)).tap({ x, y: middle.y + middle.height / 2 });
     await expect(page).toHaveURL(/xmid=5\.5/);
+  });
+
+  test("what a mouse sees on hover a touch screen shows: a layer's Copy and Remove, a conversation's Delete", async ({ page }) => {
+    await page.goto(pages().inversion);
+    await page.getByRole("button", { name: "Fixed", exact: true }).tap();
+    const actions = page.locator(".layer-actions").first();
+    await expect(actions.getByRole("button", { name: /^Copy / })).toBeVisible();
+    await expect.poll(() => actions.evaluate((shown) => getComputedStyle(shown).opacity)).toBe("1");
+    await page.goto(pages().agent);
+    await say(page, "Kept.");
+    await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+    await page.getByRole("button", { name: /Conversations/ }).tap();
+    const row = page.getByRole("menu", { name: "Conversations" }).locator(".chat-menu-row").filter({ hasText: "Kept." }).first();
+    await expect(row.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   });
 
   test("a text naming a mouse's click says a finger's words on a touch screen", async ({ page }) => {

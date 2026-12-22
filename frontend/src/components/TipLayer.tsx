@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { type Finger, type Gesture, HOLD_MS, nextGesture, TIP_STAYS_MS } from "../kit/fingers";
+import { cancelledGesture, fingerReader, type Gesture, HOLD_MS, nextGesture, TIP_STAYS_MS } from "../kit/fingers";
 import { TooltipLines } from "../kit/TipLines";
 
 // Every element with a `data-tip` says it on hover, and on a keyboard's focus (the field reached by
@@ -46,7 +46,7 @@ export function TipLayer() {
       showFor(target?.closest<HTMLElement>("[data-tip]") ?? null);
     }
     function showFor(element: HTMLElement | null) {
-      const text = element?.dataset.tip;
+      const text = element?.dataset.tip ?? element?.querySelector(":scope > title")?.textContent;
       if (!element || !text) {
         setShown(null);
         return;
@@ -79,42 +79,48 @@ export function TipLayer() {
     function focused(event: FocusEvent) {
       if (byKeyboard) show(event);
     }
-    // A finger's hold: the element it landed on, the gesture, the tip it shows (none elsewhere: a hold
-    // there does nothing), the hold's timer and the tip's once the finger lifts.
-    let landedOn: Element | null = null;
+    // A finger's hold: the fingers and the elements they landed on, the gesture, the tip it shows
+    // (none elsewhere: a hold there does nothing), the hold's timer and the tip's once the finger lifts.
+    const read = fingerReader();
+    let fingers: ReturnType<typeof read> = [];
     let gesture: Gesture = { kind: "none" };
-    let fingers: Finger[] = [];
     let holding: HTMLElement | null = null;
     let holdTimer = 0;
     let goneTimer = 0;
+    // The tip of the element the pressing or holding finger landed on: its data-tip, or the hint an
+    // svg part's <title> gives a mouse, the innermost.
+    const tipOf = () => {
+      const now = gesture;
+      const on = "id" in now ? fingers.find((finger) => finger.id === now.id)?.on : null;
+      return on instanceof Element ? on.closest<HTMLElement>("[data-tip], svg :has(> title)") : null;
+    };
     function step(event: TouchEvent | null) {
-      if (event) fingers = [...event.touches].map((touch) => ({ id: touch.identifier, at: [touch.clientX, touch.clientY] as const }));
-      const next = nextGesture(gesture, fingers, performance.now(), () => false);
+      // The hold's time come, the element landed on gone from the page: its finger lifted unseen
+      // (its touch's events go to that element alone), no hold.
+      fingers = event ? read(event) : fingers.filter(({ on }) => on instanceof Node && on.isConnected);
+      const next = event?.type === "touchcancel" ? cancelledGesture(gesture) : nextGesture(gesture, fingers, performance.now(), () => false);
       gesture = next.gesture;
       window.clearTimeout(holdTimer);
       if (gesture.kind === "pressed") holdTimer = window.setTimeout(() => step(null), HOLD_MS - (performance.now() - gesture.sinceMs));
       for (const happening of next.happened) {
         if (happening.type === "hold") {
-          holding = landedOn?.closest<HTMLElement>("[data-tip]") ?? null;
+          holding = tipOf();
           if (holding) {
             window.clearTimeout(goneTimer);
             showFor(holding);
           }
         } else if (happening.type === "holdEnd" && holding) {
-          // The lift's click: the hold chose nothing.
-          event?.preventDefault();
+          // The lift's click: the hold chose nothing (a lift's alone: a finger landing ends it too).
+          if (event?.type === "touchend") event.preventDefault();
           holding = null;
           goneTimer = window.setTimeout(hide, TIP_STAYS_MS);
         }
       }
     }
-    function touched(event: TouchEvent) {
-      if (gesture.kind === "none") landedOn = event.target instanceof Element ? event.target : null;
-      step(event);
-    }
+    const touched = (event: TouchEvent) => step(event);
     // A hold's menu (a phone's long press) over a tip left out: the tip says it.
     function menu(event: MouseEvent) {
-      if ((gesture.kind === "pressed" || gesture.kind === "held") && landedOn?.closest("[data-tip]")) event.preventDefault();
+      if ((gesture.kind === "pressed" || gesture.kind === "held") && tipOf()) event.preventDefault();
     }
     document.addEventListener("mouseover", show);
     document.addEventListener("mouseleave", hide);

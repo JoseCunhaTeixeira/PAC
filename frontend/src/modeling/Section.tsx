@@ -131,8 +131,10 @@ interface Props {
 }
 
 // How near a handle, a marker or an interface is to be picked: a receiver's ▽ above its tip (the
-// plot's RECEIVER_ROW_PX), a shot's ★ about its middle, where each stands.
+// plot's RECEIVER_ROW_PX), a shot's ★ about its middle, where each stands; by a finger (a touch
+// screen's), the nearest within its own reach, half a finger's 40 px pad.
 const NEAR_PX = 8;
+const FINGER_NEAR_PX = 20;
 // The tools that draw by clicking points, ended with Enter (a double click too).
 const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
 // The tools that draw wherever a finger lands: the page never scrolls under them.
@@ -153,8 +155,11 @@ type Drag =
 // tap: add, place or select, then (a mouse's) drag what it added or the view.
 type Press = { grab: () => Drag } | { tap: (double: boolean) => Drag | "pan" | null };
 
+// What presses: a finger on a touch screen, else the mouse (a touch laptop's finger as main's mouse).
+type By = "mouse" | "finger";
 // How far a pointer moves before it drags what it pressed: a finger farther (its touch's slop).
-const reachPx = (event: ReactPointerEvent) => (event.pointerType === "touch" ? SLOP_PX : DRAG_PX);
+const reachPx = (by: By) => (by === "finger" ? SLOP_PX : DRAG_PX);
+const nearPx = (by: By) => (by === "finger" ? FINGER_NEAR_PX : NEAR_PX);
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -231,11 +236,11 @@ export function Section(props: Props) {
     takenM,
     widest,
     touch: {
-      grabs: ([px, py]) => "grab" in (pressAt(px, py, false) ?? {}),
+      grabs: ([px, py]) => "grab" in (pressAt(px, py, "finger") ?? {}),
       everywhere: DRAWN_ANYWHERE.includes(tool),
       onHold: ([px, py]) => {
         tapped.current = null;
-        if (removeAt(px, py)) setDrag(null);
+        if (removeAt(px, py, "finger")) setDrag(null);
       },
     },
   });
@@ -287,21 +292,26 @@ export function Section(props: Props) {
     drawnInterfacesM && drawn.background == null ? layerAt(drawnInterfacesM, surfaceM, pointM) : -1;
   // The receiver or the shot (`kind`) whose mark is the nearest (px, py) within reach (-1: none),
   // and how far (px): a ▽ above its tip, a ★ about its middle.
-  const markerAt = (kind: "receiver" | "shot", px: number, py: number) => {
+  const markerAt = (kind: "receiver" | "shot", px: number, py: number, by: By) => {
     const [xsM, standingDepthsM, rowPx] =
       kind === "receiver" ? [receiverXsM, receiverStandingDepthsM, RECEIVER_ROW_PX] : [shotXsM, shotStandingDepthsM, 0];
     let [found, leastPx] = [-1, Infinity];
     xsM.forEach((xM, i) => {
       const [acrossPx, downPx] = [px - sx(xM), py - (sz(standingDepthsM[i]) - rowPx)];
       const farPx = Math.hypot(acrossPx, downPx);
-      if (Math.abs(acrossPx) <= NEAR_PX && Math.abs(downPx) <= NEAR_PX + 4 && farPx < leastPx) [found, leastPx] = [i, farPx];
+      if (Math.abs(acrossPx) <= nearPx(by) && Math.abs(downPx) <= nearPx(by) + 4 && farPx < leastPx) [found, leastPx] = [i, farPx];
     });
     return { index: found, farPx: leastPx };
   };
   // Where receiver or shot `index` stands along the profile (m).
   const xOf = (kind: "receiver" | "shot", index: number) => (kind === "receiver" ? receiverXsM : shotXsM)[index];
-  const handleAt = (px: number, py: number) =>
-    shownHandles.find(({ atM }) => Math.hypot(sx(atM[0]) - px, sz(atM[1]) - py) <= NEAR_PX);
+  // The handle pressed: the mouse's first within its reach (main's), a finger's the nearest within its own.
+  const handleAt = (px: number, py: number, by: By) => {
+    const farPx = ({ atM }: Handle) => Math.hypot(sx(atM[0]) - px, sz(atM[1]) - py);
+    if (by === "mouse") return shownHandles.find((handle) => farPx(handle) <= NEAR_PX);
+    const nearest = shownHandles.reduce<Handle | undefined>((best, handle) => (best && farPx(best) <= farPx(handle) ? best : handle), undefined);
+    return nearest && farPx(nearest) <= FINGER_NEAR_PX ? nearest : undefined;
+  };
   // How far (px) the interface `interfaceM` passes from (px, py).
   const distanceToInterface = (interfaceM: number[][], px: number, py: number) => {
     let leastPx = Infinity;
@@ -315,7 +325,7 @@ export function Section(props: Props) {
   };
   // The interface within reach of (px, py), the nearest: the water table, the surface, one between
   // two layers where one sees it, or anywhere along it where the selection shows it whole.
-  const interfaceAt = (px: number, py: number): InterfaceAt | null => {
+  const interfaceAt = (px: number, py: number, by: By): InterfaceAt | null => {
     const near: [InterfaceAt, number][] = [
       ...(waterTableM ? [[{ kind: "water_table" }, distanceToInterface(waterTableM, px, py)] as [InterfaceAt, number]] : []),
       ...(surfaceM ? [[{ kind: "surface" }, distanceToInterface(surfaceM, px, py)] as [InterfaceAt, number]] : []),
@@ -327,7 +337,7 @@ export function Section(props: Props) {
       ]),
     ];
     const [found, farPx] = near.reduce((nearest, one) => (one[1] < nearest[1] ? one : nearest), [null as InterfaceAt | null, Infinity]);
-    return farPx <= NEAR_PX ? found : null;
+    return farPx <= nearPx(by) ? found : null;
   };
   const selectionOf = (at: InterfaceAt): Selection => (at.kind === "interface" ? { kind: "interface", index: at.index } : { kind: at.kind });
   const sameInterface = (a: InterfaceAt | null, b: InterfaceAt) =>
@@ -400,17 +410,17 @@ export function Section(props: Props) {
   // What a right click or an Alt click removes at (px, py), and whether it did: a receiver or a
   // shot (their tools), a point of the selected shape's outline or of the chosen interface (the
   // pointer, Add points).
-  const removeAt = (px: number, py: number): boolean => {
+  const removeAt = (px: number, py: number, by: By): boolean => {
     if (tool === "receivers" || tool === "shots") {
       const kind = tool === "receivers" ? "receiver" : "shot";
-      const { index } = markerAt(kind, px, py);
+      const { index } = markerAt(kind, px, py, by);
       if (index < 0) return false;
       edit(kind === "receiver" ? removeReceiver(drawing, index) : removeShot(drawing, index, shotXsM), "new");
       props.onSelect(null);
       return true;
     }
     if (tool !== "select" && tool !== "point") return false;
-    const handle = handleAt(px, py);
+    const handle = handleAt(px, py, by);
     if (!handle) return false;
     if (selection?.kind === "shape") {
       if (handle.role !== "point") return false;
@@ -439,14 +449,14 @@ export function Section(props: Props) {
 
   // What a press at (px, py) does, the tool's way (null: nothing); `removing`, an Alt press, adds
   // nothing. Asked again where a finger lands: what it would grab.
-  const pressAt = (px: number, py: number, removing: boolean): Press | null => {
+  const pressAt = (px: number, py: number, by: By, removing = false): Press | null => {
     const atM = worldM(px, py);
     if (tool === "zoom") return { grab: () => ({ kind: "box", fromPx: [px, py], toPx: [px, py] }) };
     if (BY_POINTS.includes(tool))
       return {
         tap: (double) => {
           const placedM = place(atM);
-          if (tool === "outline" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= NEAR_PX)
+          if (tool === "outline" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= nearPx(by))
             finish(draftM);
           else if (double) finish([...draftM, placedM]);
           else setDraftM([...draftM, placedM]);
@@ -459,7 +469,7 @@ export function Section(props: Props) {
     }
     if (tool === "receivers" || tool === "shots") {
       const kind = tool === "receivers" ? "receiver" : "shot";
-      const { index } = markerAt(kind, px, py);
+      const { index } = markerAt(kind, px, py, by);
       if (index >= 0) return { grab: () => grabMarker(kind, index, atM) };
       if (removing) return null;
       return {
@@ -476,7 +486,7 @@ export function Section(props: Props) {
     }
     // select and point: a handle of the selected shape or interface, a marker, an interface, a shape, a
     // layer, or the ground.
-    const handle = handleAt(px, py);
+    const handle = handleAt(px, py, by);
     if (handle && selection?.kind === "shape") {
       const index = selection.index;
       return {
@@ -526,13 +536,13 @@ export function Section(props: Props) {
         },
       };
     // A receiver or a shot, the nearer where both are in reach: a shot pressed chosen too.
-    const [receiver, shot] = [markerAt("receiver", px, py), markerAt("shot", px, py)];
+    const [receiver, shot] = [markerAt("receiver", px, py, by), markerAt("shot", px, py, by)];
     const [marked, marker] =
       shot.farPx <= receiver.farPx ? (["shot", shot] as const) : (["receiver", receiver] as const);
     if (marker.index >= 0) return { grab: () => grabMarker(marked, marker.index, atM) };
     // An interface: the selected one is moved whole by a drag, another selected (a mouse's drag
     // panning).
-    const near = interfaceAt(px, py);
+    const near = interfaceAt(px, py, by);
     if (near && sameInterface(chosenInterfaceAt, near))
       return {
         grab: () => {
@@ -566,9 +576,11 @@ export function Section(props: Props) {
     };
   };
 
+  const pressedBy = (event: ReactPointerEvent): By => (touchScreen && event.pointerType === "touch" ? "finger" : "mouse");
+
   const down = (event: ReactPointerEvent<SVGSVGElement>) => {
     // A finger grabs at once, taps as it lifts; a second one (a pinch) drops what the first began.
-    if (event.pointerType === "touch") {
+    if (pressedBy(event) === "finger") {
       tapped.current = null;
       if (!event.isPrimary) {
         setDrag(null);
@@ -576,7 +588,7 @@ export function Section(props: Props) {
       }
       const [px, py] = svgPx(event);
       setCursorM(worldM(px, py));
-      const press = pressAt(px, py, false);
+      const press = pressAt(px, py, "finger");
       if (press && "grab" in press) begin(event, press.grab());
       else if (press) tapped.current = { pointerId: event.pointerId, atPx: [px, py] };
       return;
@@ -588,13 +600,13 @@ export function Section(props: Props) {
     if (event.button !== 0 && event.button !== 2) return;
     const [px, py] = svgPx(event);
     if (event.button === 2) {
-      removeAt(px, py);
+      removeAt(px, py, "mouse");
       return;
     }
     // An Alt click removes as a right click does, and adds nothing.
     const removing = event.altKey;
-    if (removing && removeAt(px, py)) return;
-    const press = pressAt(px, py, removing);
+    if (removing && removeAt(px, py, "mouse")) return;
+    const press = pressAt(px, py, "mouse", removing);
     if (!press) return;
     if ("grab" in press) {
       begin(event, press.grab());
@@ -634,7 +646,7 @@ export function Section(props: Props) {
       setDrag({ ...drag, toM: place(atM) });
       return;
     }
-    const far = Math.hypot((atM[0] - drag.fromM[0]) * view.xPxPerM, (atM[1] - drag.fromM[1]) * view.zPxPerM) > reachPx(event);
+    const far = Math.hypot((atM[0] - drag.fromM[0]) * view.xPxPerM, (atM[1] - drag.fromM[1]) * view.zPxPerM) > reachPx(pressedBy(event));
     if (!drag.moved && !far) return;
     const now = drawing;
     const byM = place([atM[0] - drag.fromM[0], atM[1] - drag.fromM[1]]);
@@ -674,13 +686,13 @@ export function Section(props: Props) {
     const tap = tapped.current;
     if (tap?.pointerId === event.pointerId) {
       tapped.current = null;
-      const press = pressAt(...tap.atPx, false);
+      const press = pressAt(...tap.atPx, "finger");
       if (press && "tap" in press) press.tap(false);
       return;
     }
     if (drag?.kind === "drawn") {
       const [fromM, toM] = [drag.fromM, drag.toM];
-      const tiny = Math.hypot((toM[0] - fromM[0]) * view.xPxPerM, (toM[1] - fromM[1]) * view.zPxPerM) <= reachPx(event);
+      const tiny = Math.hypot((toM[0] - fromM[0]) * view.xPxPerM, (toM[1] - fromM[1]) * view.zPxPerM) <= reachPx(pressedBy(event));
       const reachM = (endM - startM) / 20;
       const pointsM: Point[] = tiny
         ? drag.tool === "circle"
@@ -956,7 +968,7 @@ export function Section(props: Props) {
         },
         // A finger's reading kept as it lifts, until a tap elsewhere (the browser's mouse leaving).
         onPointerLeave: (event) => {
-          if (event.pointerType !== "touch") setCursorM(null);
+          if (pressedBy(event) === "mouse") setCursorM(null);
         },
         onMouseLeave: () => setCursorM(null),
       }}

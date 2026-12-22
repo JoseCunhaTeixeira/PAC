@@ -734,6 +734,13 @@
   visibility: visible;
 }
 
+/* A finger hovers nothing: the bin shown on every row. */
+@media (pointer: coarse) {
+  .chat-menu-delete {
+    visibility: visible;
+  }
+}
+
 .chat-menu-delete:hover {
   color: var(--danger-text);
   background: color-mix(in srgb, var(--danger-text) 12%, transparent);

@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
 import { boxed, computed, inverted, modelProfile, PROFILE } from "./made";
 import { inked } from "./plotTools";
-import { fingers, PHONE, type Point, WORDS } from "./touch";
+import { fingers, PHONE, type Point, SIDEWAYS, WORDS } from "./touch";
 
 // Plots by touch, on a phone: one finger scrolls the page past a plot; two fingers pinch and move its
 // view; the zoom tool's box drawn by a finger; a tap selects as a click does; a tap shows what the
@@ -58,6 +58,20 @@ test.describe("plots by touch, on a phone", () => {
   });
   const picking = () => `/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`;
   const inversion = () => `/processing/visualization?profile=${PROFILE}&run=${encodeURIComponent(run)}&tab=inversion`;
+
+  test.describe("a phone sideways, its browser's bars shown", () => {
+    test.use({ ...SIDEWAYS, viewport: { width: 844, height: 300 } });
+
+    test("the pseudo-sections' three panels keep their least height, the plot taller than the room", async ({ page }) => {
+      await page.goto(inversion());
+      const canvas = page.locator("section.card", { hasText: "Picked and modeled pseudo-sections" }).locator("canvas").first();
+      await canvas.scrollIntoViewIfNeeded();
+      await expect(canvas).toBeVisible();
+      // Three panels at kit/media.ts's LEAST_PANEL_H (56 px) and their axes (about 170 px), where the
+      // room (252 px) would leave each 27.
+      expect((await canvas.boundingBox())!.height).toBeGreaterThanOrEqual(3 * 56 + 150);
+    });
+  });
 
   /** Visualization's card of the Vs sections. */
   const sectionsCard = (page: Page) => page.locator("section.card", { hasText: "Vs, uncertainty and interface sections" });
@@ -133,6 +147,19 @@ test.describe("plots by touch, on a phone", () => {
     await section.scrollIntoViewIfNeeded();
     const box = await boxOf(section);
     await (await fingers(page)).pathThenSecond([at(box, 0.3, 0.35), at(box, 0.7, 0.75)], at(box, 0.5, 0.2));
+    await page.waitForTimeout(300);
+    await expect(card.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+  });
+
+  test("a touch the browser takes back drops the zoom tool's box", async ({ page }) => {
+    await page.goto(inversion());
+    const card = sectionsCard(page);
+    const section = card.locator("canvas").first();
+    await expect(section).toBeVisible();
+    await card.getByRole("button", { name: "Zoom", exact: true }).tap();
+    await section.scrollIntoViewIfNeeded();
+    const box = await boxOf(section);
+    await (await fingers(page)).pathThenCancel([at(box, 0.3, 0.35), at(box, 0.7, 0.75)]);
     await page.waitForTimeout(300);
     await expect(card.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
   });

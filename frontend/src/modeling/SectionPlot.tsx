@@ -9,6 +9,7 @@
 
 import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } from "react";
 import { Plot } from "../kit/kit";
+import { useTouchScreen } from "../kit/media";
 import { num } from "../kit/numbers";
 import { useBoxReset, useBoxScale } from "../kit/plotBox";
 import type { Readout } from "../kit/tips";
@@ -115,6 +116,7 @@ interface Props {
 export function SectionPlot(props: Props) {
   const { plot, spanM, depthM, pieces, wholesM = NONE, surfaceM, waterTable, chosenInterface = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
+  const touchScreen = useTouchScreen();
   // Its box's tools: the way back to the whole section while zoomed, and the true scale's switch
   // with the vertical exaggeration as shown (to two digits, as the switch writes it).
   useBoxReset(!isWhole, reset);
@@ -246,6 +248,8 @@ export function SectionPlot(props: Props) {
                 {!inSoils && <title>Elastic stays dry under the soils</title>}
                 <polyline points={points} className="halo" />
                 <polyline points={points} className="ink" />
+                {/* Its hint by a finger's hold (kit's TipLayer), within a finger's reach. */}
+                {!inSoils && touchScreen && <polyline points={points} className="reach" />}
               </g>
             ))}
             {props.above}

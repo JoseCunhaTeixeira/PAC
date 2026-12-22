@@ -25,10 +25,12 @@ const device = (width: number, height: number, isMobile: boolean) => ({
   isMobile,
   hasTouch: true,
 });
-/** A phone upright, sideways, and a tablet upright. */
+/** A phone upright, sideways, a tablet upright, and a 7-inch one (a tablet by PAC's rules, its cards
+ * narrower than a desktop's least plot). */
 export const PHONE = device(390, 844, true);
 export const SIDEWAYS = device(844, 390, true);
 export const TABLET = device(820, 1_180, false);
+export const SEVEN_INCH = device(600, 960, false);
 
 export interface Point {
   x: number;
@@ -41,7 +43,7 @@ const STEP_MS = 16;
 /** Fingers on `page`, in CSS px of its window. */
 export async function fingers(page: Page) {
   const client = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: Point[]) =>
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", points: Point[]) =>
     client.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: points.map((point, id) => ({ x: point.x, y: point.y, id, radiusX: 4, radiusY: 4, force: 1 })),
@@ -79,6 +81,25 @@ export async function fingers(page: Page) {
         }
       await wait(STEP_MS);
       await touch("touchStart", [points[points.length - 1], second]);
+      await wait(STEP_MS);
+      await touch("touchEnd", []);
+    },
+    /** One finger along `points`, then taken back by the browser (touchcancel: a system's gesture, a call). */
+    pathThenCancel: async (points: Point[]) => {
+      await touch("touchStart", [points[0]]);
+      for (let i = 1; i < points.length; i++)
+        for (let step = 1; step <= 12; step++) {
+          await wait(STEP_MS);
+          await touch("touchMove", [between(points[i - 1], points[i], step / 12)]);
+        }
+      await wait(STEP_MS);
+      await touch("touchCancel", []);
+    },
+    /** One finger held at `at` for `ms`, then a second landing at `second` before both lift. */
+    holdThenSecond: async (at: Point, second: Point, ms = 700) => {
+      await touch("touchStart", [at]);
+      await wait(ms);
+      await touch("touchStart", [at, second]);
       await wait(STEP_MS);
       await touch("touchEnd", []);
     },
