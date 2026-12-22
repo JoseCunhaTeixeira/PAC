@@ -812,7 +812,7 @@ test("a wrong reach holds Auto-pick back in the picking popup, as on the picking
   await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
   const autoPick = picking(page).getByRole("button", { name: "Auto-pick rayleigh_0" });
   const reach = picking(page).getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" });
-  await reach.fill("0");
+  await reach.fill("0.5");
   await expect(autoPick).toBeDisabled();
   await reach.fill("");
   await expect(autoPick).toBeEnabled();

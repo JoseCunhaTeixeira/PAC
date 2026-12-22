@@ -27,8 +27,8 @@ const REACH_KEY = "pac.picking.reach";
 
 /** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's mode 0 picked
  * by sigpipe's tracker as the workflow picks it (the image's peaks along the ridge, as a lasso
- * picks them), up to the longest wavelength set beside it (sigpipe's until changed); waiting while
- * that field is wrong. */
+ * picks them), up to the longest wavelength set beside it (sigpipe's until changed, at least a
+ * window length: the user's); waiting while that field is wrong. */
 function AutoPick({
   disabled,
   picking,
@@ -62,7 +62,7 @@ function AutoPick({
           <NumberInput
             value={reach}
             onChange={setKept}
-            gt={0}
+            min={1}
             optional="any"
             unit="window lengths"
             title={"Longest wavelength to pick\nEmpty means any"}

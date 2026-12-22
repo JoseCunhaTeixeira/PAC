@@ -665,13 +665,17 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
   await expectTools(page.locator(".pick-grid").getByRole("group", { name: "What a drag does" }), ["Lasso", ...TOOLS], "Lasso");
 
-  // Auto-pick keeps every wavelength, as sigpipe's picking does, until set otherwise; a wrong
-  // reach holds it back, an empty one is any.
+  // Auto-pick keeps every wavelength, as sigpipe's picking does, until set otherwise; a reach
+  // under a window length is wrong and holds it back (the user's: at least 1), an empty one is any.
   const autoPick = page.getByRole("button", { name: "Auto-pick rayleigh_0" });
   const reach = page.getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" });
   await expect(reach).toHaveValue("");
-  await reach.fill("0");
+  await reach.fill("0.5");
+  await reach.blur();
   await expect(autoPick).toBeDisabled();
+  await expect(reach).toHaveAttribute("data-tip", "≥ 1 window length");
+  await reach.fill("1");
+  await expect(autoPick).toBeEnabled();
   await reach.fill("");
   await expect(autoPick).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("auto-pick.png"), fullPage: true });
