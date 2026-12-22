@@ -1,10 +1,9 @@
 /* The Modeling app's pages, what PAC's kit does not give, on its theme. The Drawing page's
-   (ComputingPage.tsx): the editor's tool rail, section, model row and panel, the refusals, the layers'
+   (DrawingPage.tsx): the editor's tool rail, section, model row and panel, the refusals, the layers'
    and shapes' rows, the points' tables, the profile's file, the checks, the wavelet and the Par_file
-   entries; the modeled profile's records under the run bar. Visualization's (VisualizationPage.tsx): a
-   modeled profile's section in its card, its soils' legend, its runs' meshes, and a shot's waves played
-   beside its record. The section's lines and symbols take PAC's palettes, which it sets (--axis,
-   --section-ink, --section-muted). */
+   entries. Visualization's (VisualizationPage.tsx): a modeled profile's section in its card, its
+   soils' legend, its runs' meshes, and a shot's waves played beside its record. The section's lines
+   and symbols take PAC's palettes, which it sets (--axis, --section-ink, --section-muted). */
 
 /* One column as wide as the page, never its plots' first width: no sideways scroll. */
 .modeling {
@@ -1141,14 +1140,6 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
-}
-
-/* The modeled profile: its records, as Visualization shows a profile's. */
-
-.modeling .modeled-profile > h2 {
-  margin: 8px 0 12px;
-  font-size: var(--fs-h2);
-  font-weight: 650;
 }
 
 /* Visualization: each view a card, its section the screen's height but the page's head above it

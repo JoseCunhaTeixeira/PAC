@@ -18,15 +18,11 @@ import type {
 // A record's traces along the profile, and its spectrum (Gather), in the normalization chosen; the
 // profile from above in its own card (ProfileCard) and a record in its own (RecordCard), stepped
 // through: both apps', Processing's Visualization's profile no run has processed yet (RecordsOnly),
-// Modeling's modeled profile (the Drawing page's, Visualization's).
+// Modeling's Visualization's modeled profile.
 
-// What the records are called, and what their traces are said to be: a profile's records "as
-// recorded" (a run shows its own preprocessed); a modeled profile's shots (Modeling's) nothing, shown only
-// as modeled.
-const RECORD_WORDS = {
-  record: { none: "The profile's folder has no records.", traces: "as recorded" },
-  shot: { none: "The profile has no shots.", traces: null },
-};
+// What a record's traces are said to be: a profile's records' "as recorded" (a run shows its own
+// preprocessed); a modeled profile's shots (Modeling's) nothing, shown only as modeled.
+const TRACE_WORDS = { record: "as recorded", shot: null };
 
 /** A gather's normalization, which resets its traces' scale, and under it, while Ctrl and the
  * wheel changed that scale, the way back to it. */
@@ -82,7 +78,7 @@ export function Gather({
 }: {
   profile: string;
   file: string;
-  kind?: keyof typeof RECORD_WORDS;
+  kind?: keyof typeof TRACE_WORDS;
   spectrum?: boolean;
   timeS?: number | null;
   extent?: Range;
@@ -110,7 +106,7 @@ export function Gather({
   const extent = profileExtent ?? recordExtent;
   if (gather.error) return <Failed title="The traces could not be read">{gather.error}</Failed>;
   if (!data) return <Loading what="Reading the record's traces…" height={440} />;
-  const traces = RECORD_WORDS[kind].traces;
+  const traces = TRACE_WORDS[kind];
   return (
     <>
       <PlotBox>
@@ -197,7 +193,7 @@ export function RecordCard({
   geometry,
 }: {
   profile: string;
-  kind: keyof typeof RECORD_WORDS;
+  kind: keyof typeof TRACE_WORDS;
   files: string[];
   shown: string;
   onFile: (file: string) => void;
@@ -218,16 +214,13 @@ export function RecordCard({
 }
 
 /** A profile's records: the profile from above in its own card (ProfileCard), the record shown in its
- * own under it (RecordCard): Processing's Visualization's profile no run has processed yet, the
- * Drawing page's modeled profile (`kind` "shot": its records called its shots). */
+ * own under it (RecordCard): Processing's Visualization's profile no run has processed yet. */
 export function RecordsOnly({
   profile,
   file,
   onFile,
-  kind = "record",
 }: {
   profile: string;
-  kind?: keyof typeof RECORD_WORDS;
   /** The record shown, the profile's first when none or another's. */
   file: string | null;
   onFile: (file: string) => void;
@@ -235,12 +228,12 @@ export function RecordsOnly({
   const { read, files, geometry } = useProfileRecords(profile);
   if (read.error) return <Failed title="The records could not be listed">{read.error}</Failed>;
   if (!read.data) return <Loading what="Listing the profile's records…" height={200} />;
-  if (files.length === 0) return <Empty title={RECORD_WORDS[kind].none} />;
+  if (files.length === 0) return <Empty title="The profile's folder has no records." />;
   const shown = file !== null && files.includes(file) ? file : files[0];
   return (
     <>
       <ProfileCard profile={geometry} shown={shown} onShot={onFile} />
-      <RecordCard profile={profile} kind={kind} files={files} shown={shown} onFile={onFile} geometry={geometry} />
+      <RecordCard profile={profile} kind="record" files={files} shown={shown} onFile={onFile} geometry={geometry} />
     </>
   );
 }

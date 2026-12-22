@@ -57,20 +57,6 @@ const airRows = (page: Page) =>
     });
   });
 
-/** The fraction of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
- * that holds ink. */
-const inked = (canvas: Locator) =>
-  canvas.evaluate((element: HTMLCanvasElement) => {
-    const context = element.getContext("2d")!;
-    const ratio = window.devicePixelRatio || 1;
-    const [x0, y0] = [Math.ceil(88 * ratio), Math.ceil(30 * ratio)];
-    const [x1, y1] = [element.width - Math.ceil(20 * ratio), element.height - Math.ceil(50 * ratio)];
-    const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
-    let held = 0;
-    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) held++;
-    return held / ((x1 - x0) * (y1 - y0));
-  });
-
 /** The fraction of a canvas's pixels that are a curve's: opaque and blue (the series' colour, PAC's;
  * the band's shade is faint, the grid and the axes grey). */
 const curved = (canvas: Locator) =>
@@ -457,8 +443,8 @@ const SPECTRA = {
 
 // SPECFEM2D is a stand-in here, found and never run: the job modeling the profile of the drawing
 // `drawing` answered, done at once, and its modeled profile's records as PAC reads a profile's, the
-// page's own flow (its job followed, its records listed, drawn and stepped through, the profile opened
-// on the Active page) as it is. Until the job is posted, no profile has its name.
+// page's own flow (its job followed, the profile opened on the Active page) as it is. Until the job
+// is posted, no profile has its name.
 async function answerTheProfile(page: Page, drawing: string) {
   const job = { id: "e2e", kind: "modeling", target: drawing, stopping: false, error: null, errors: [] };
   let modeled = false;
@@ -736,8 +722,13 @@ test("a ground drawn, receivers placed, its profile modeled and opened on the Ac
   await tab(page, "Checks");
   await expect(failure).toHaveCount(0);
 
-  // The profile modeled by a PAC job, the drawing saved with it: the job followed in the run bar, then
-  // the modeled profile's records.
+  // The profile modeled by a PAC job, the drawing saved with it: the job followed in the run bar,
+  // then its links to the modeled profile; what the page asks of the profile watched.
+  const askedOfProfile: string[] = [];
+  page.on("request", (asked) => {
+    const path = new URL(asked.url()).pathname;
+    if (path === "/profiles/e2e" || path.startsWith("/profiles/e2e/")) askedOfProfile.push(path);
+  });
   await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText(/2\/2 SPECFEM2D runs modeled/)).toBeVisible({ timeout: 30_000 });
@@ -760,42 +751,12 @@ test("a ground drawn, receivers placed, its profile modeled and opened on the Ac
     expect(barBox.y - (cardBox.y + cardBox.height)).toBeCloseTo(16, 0);
   }).toPass();
   await page.setViewportSize(viewport);
-  // Its records under the profile from above, as every profile's: the record's traces the canvas
-  // after the profile's.
-  const records = page.getByLabel("The modeled profile's records");
-  await expect(records.getByRole("application", { name: "The profile from above" })).toBeVisible({ timeout: 30_000 });
-  const gather = records.locator("canvas").nth(1);
-  await expect(gather).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => inked(gather)).toBeGreaterThan(0.01);
-  const drawn = () => gather.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
-  // Ctrl and the wheel scale the traces; Global scales them all to the gather's peak; the next
-  // record is another shot's.
-  let shown = await drawn();
-  // Scrolled down to with the wheel, from the run bar, as one would: the wheel lets go of the
-  // button PAC held in place since it was pressed (stayPut), which would scroll the page back.
-  await page.mouse.wheel(0, 400);
-  await gather.scrollIntoViewIfNeeded();
-  const plot = (await gather.boundingBox())!;
-  await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2);
-  await page.keyboard.down("Control");
-  await page.mouse.wheel(0, -300);
-  await page.keyboard.up("Control");
-  await expect(records.getByRole("button", { name: "Reset scale" })).toBeVisible();
-  await expect.poll(drawn).not.toBe(shown);
-  shown = await drawn();
-  await records.getByRole("button", { name: "Global", exact: true }).click();
-  await expect.poll(drawn).not.toBe(shown);
-  shown = await drawn();
-  // The profile from above in its own card, the shot's in its own under it, titled as a run's record
-  // card: its name and where its shot stands.
-  await expect(records.locator(".card.viz-stage").getByRole("application", { name: "The profile from above" })).toBeVisible();
-  const record = records.locator(".viz-unit-title strong");
-  await expect(record).toHaveText(/^1\.mseed · shot at -?[\d.]+ m$/);
-  await records.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(record).toHaveText(/^2\.mseed · shot at -?[\d.]+ m$/);
-  await expect.poll(drawn).not.toBe(shown);
-  await page.screenshot({ path: test.info().outputPath("gathers.png") });
-  await records.screenshot({ path: test.info().outputPath("modeled-profile.png") });
+  // Its records shown on Visualization alone: none here, none asked (a moment given for them to
+  // come).
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole("application", { name: "The profile from above" })).toHaveCount(0);
+  expect(askedOfProfile).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("modeled.png") });
   await tab(page, "Profile");
   await expect(page.getByText("Receivers, 25")).toBeVisible();
 

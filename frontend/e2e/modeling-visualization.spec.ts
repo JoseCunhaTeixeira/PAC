@@ -104,6 +104,20 @@ async function starOn(profile: Locator, shotM: number) {
   return { x: 84 + ((shotM - 23.25) / (74.75 - 23.25)) * (width - 100), y: 28 };
 }
 
+/** The fraction of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
+ * that holds ink. */
+const inked = (canvas: Locator) =>
+  canvas.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext("2d")!;
+    const ratio = window.devicePixelRatio || 1;
+    const [x0, y0] = [Math.ceil(88 * ratio), Math.ceil(30 * ratio)];
+    const [x1, y1] = [element.width - Math.ceil(20 * ratio), element.height - Math.ceil(50 * ratio)];
+    const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+    let held = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) held++;
+    return held / ((x1 - x0) * (y1 - y0));
+  });
+
 const view = (page: Page, name: string) =>
   page.getByRole("tablist", { name: "Views" }).getByRole("tab", { name, exact: true });
 // The colour bar's title, left of its values.
@@ -541,9 +555,8 @@ test("a profile modeled, its model, meshes, records and waves played; a profile 
   await profile.click({ position: star });
   await expect(shotChosen).toHaveText("2.mseed · shot at 74 m");
   await expect(page).toHaveURL(/shot=2\.mseed/);
-  // The wheel over the traces zooms them along the profile, their spectrum with them (each box's
-  // reset), the traces' time alone. The spectrum is read once the shot's is drawn across its card:
-  // a new shot's is drawn a moment at a width of its own, until its card is measured.
+  // The shot's traces and their spectrum, read once the shot's is drawn across its card: a new
+  // shot's is drawn a moment at a width of its own, until its card is measured.
   const [traces, spectrum] = await page.locator(".modeled-profile-views canvas").all().then((all) => all.slice(1));
   await expect(page.getByText("2.mseed · its spectrum", { exact: true })).toBeVisible();
   const acrossItsCard = () =>
@@ -551,11 +564,30 @@ test("a profile modeled, its model, meshes, records and waves played; a profile 
   await expect.poll(acrossItsCard).toBe(true);
   const spectrumDrawn = () => spectrum.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   const spectrumBefore = await spectrumDrawn();
-  // At a point of the traces on the screen: the star's click holds the page where it is a moment
-  // (stayPut), so no scroll brings them up.
-  const tracesBox = (await traces.boundingBox())!;
+  // At a point of the traces on the screen: a click holds the page where it is a moment (stayPut),
+  // so no scroll brings them up.
   const screenHeightPx = page.viewportSize()!.height;
-  await page.mouse.move(tracesBox.x + tracesBox.width / 2, Math.min(tracesBox.y + tracesBox.height / 2, screenHeightPx - 20));
+  const overTheTraces = async () => {
+    const box = (await traces.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, Math.min(box.y + box.height / 2, screenHeightPx - 20));
+  };
+  // The traces drawn; Ctrl and the wheel scale them, Global scales them all to the gather's peak
+  // (the stand-in's fall as 1/√r from their shot).
+  await expect.poll(() => inked(traces)).toBeGreaterThan(0.01);
+  const tracesDrawn = () => traces.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  let tracesShown = await tracesDrawn();
+  await overTheTraces();
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up("Control");
+  await expect(page.locator(".modeled-profile-views").getByRole("button", { name: "Reset scale" })).toBeVisible();
+  await expect.poll(tracesDrawn).not.toBe(tracesShown);
+  tracesShown = await tracesDrawn();
+  await page.locator(".modeled-profile-views").getByRole("button", { name: "Global", exact: true }).click();
+  await expect.poll(tracesDrawn).not.toBe(tracesShown);
+  // The wheel over the traces zooms them along the profile, their spectrum with them (each box's
+  // reset), the traces' time alone.
+  await overTheTraces();
   await page.mouse.wheel(0, -300);
   await expect(page.locator(".modeled-profile-views").getByRole("button", { name: "Reset zoom" })).toHaveCount(2);
   await expect.poll(spectrumDrawn).not.toBe(spectrumBefore);
@@ -819,11 +851,17 @@ test("a modeled profile erased on Visualization: asked on the page, kept or eras
   await expect(page.getByRole("combobox", { name: "Drawing", exact: true }).getByRole("option", { name: "binned", exact: true })).toHaveCount(1);
 });
 
-test("a modeled profile's drawing opened by its address, and again after a reload: its bar says the profile is modeled, with its links", async ({
+test("a modeled profile's drawing opened by its address, and again after a reload: its bar says the profile is modeled, with its links, its records left to Visualization", async ({
   page,
   request,
 }) => {
   await modelProfile(request, "reloaded", () => {});
+  // What the page asks of the modeled profile: nothing, its records shown on Visualization alone.
+  const askedOfProfile: string[] = [];
+  page.on("request", (asked) => {
+    const path = new URL(asked.url()).pathname;
+    if (path === "/profiles/reloaded" || path.startsWith("/profiles/reloaded/")) askedOfProfile.push(path);
+  });
   await page.goto("/modeling/drawing?drawing=reloaded");
   const bar = page.locator(".run-bar");
   for (const pass of ["opened", "reloaded"]) {
@@ -832,6 +870,7 @@ test("a modeled profile's drawing opened by its address, and again after a reloa
     await expect(bar).toContainText("Profile modeled");
     await expect(bar.getByRole("link", { name: /Open in Visualization/ })).toHaveAttribute("href", "/modeling/visualization?profile=reloaded");
     await expect(bar.getByRole("button", { name: "Model again" })).toBeVisible();
+    expect(askedOfProfile, pass).toEqual([]);
     await page.reload();
   }
   expect((await request.delete(`${API_URL}/modeling/profiles/reloaded`)).ok()).toBe(true);

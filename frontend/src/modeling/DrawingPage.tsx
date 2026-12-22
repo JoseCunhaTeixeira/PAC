@@ -1,11 +1,12 @@
 // The Modeling app's Drawing page: a synthetic profile drawn, then modeled. The modeling folder's
 // drawings, one open (or a new one begun, or one erased once asked on the page; saved from the
 // page's head): its tools, its section, the model's frame and its panels (the ground, the profile,
-// SPECFEM2D and the checks), the run bar modeling its profile (a PAC job) and the modeled profile's records,
-// a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab
-// as PAC's pages keep their settings; the server samples its interfaces and paints its grid after each
-// edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last;
-// what it refuses is said where its field stands (on it, or atop its tab), counted on the run bar.
+// SPECFEM2D and the checks), and the run bar modeling its profile (a PAC job), then linking to the
+// modeled profile, a synthetic profile Visualization shows. The browser holds the drawing and its
+// history, its edit kept for the tab as PAC's pages keep their settings; the server samples its
+// interfaces and paints its grid after each edit, and lays out its chosen shot's domain, and its
+// mesh while shown, a moment after the last; what it refuses is said where its field stands (on
+// it, or atop its tab), counted on the run bar.
 
 import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -42,7 +43,6 @@ import { RunPanel, WorkersField } from "../components/RunPanel";
 import { live } from "../components/jobs";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { useAddress } from "../components/address";
-import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
 import { useAskedInTurn } from "../kit/askedInTurn";
 import { holdSaid, holdTone, useRunHold } from "../components/runHold";
@@ -86,7 +86,6 @@ import type {
   SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
   SchemaListedProfile as ListedProfile,
-  SchemaProfile as Profile,
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
@@ -540,12 +539,11 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const request = useMemo(() => ({ name, ...drawing, workers: cores }), [name, drawing, cores]);
   // What a Check of it answers (whichever shot is chosen).
   const checkAsked = useMemo(() => checkedRequest(request), [request]);
-  // The profile modeled again: its records read afresh.
+  // The profile modeled again: the profiles listed afresh.
   const [modeledCount, setModeledCount] = useState(0);
-  // The drawing's profile, read where one is modeled (listed as a synthetic profile): none asked else.
+  // Whether the drawing's profile is modeled: listed as a synthetic profile.
   const profiles = useJson<ListedProfile[]>(`${API}/profiles`, modeledCount);
   const profileModeled = (profiles.data ?? []).some((profile) => profile.name === name && profile.record_kind === "synthetic");
-  const modeledProfile = useJson<Profile>(profileModeled ? `${API}/profiles/${encodeURIComponent(name)}` : null, modeledCount);
   // Where a modeled profile goes next, once modeled now or before.
   const modeledLinks = (
     <span className="run-next">
@@ -557,7 +555,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       </Link>
     </span>
   );
-  const [recordShown, setRecordShown] = useState<string | null>(null);
   const dirty = unsaved(drawing, saved);
   // Only soils read the water table: its tool is offered where a layer or a shape is one. Over a
   // background, its ground stands in for the layers: no interface is drawn.
@@ -1008,7 +1005,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         }
         after={() => modeledLinks}
         made={
-          modeledProfile.data && (
+          profileModeled && (
             <>
               <span className="run-ok">
                 <CheckIcon size={15} />
@@ -1019,13 +1016,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           )
         }
       />
-
-      {modeledProfile.data && (
-        <section className="modeled-profile" aria-label="The modeled profile's records">
-          <h2>The modeled profile</h2>
-          <RecordsOnly key={modeledCount} profile={name} file={recordShown} onFile={setRecordShown} kind="shot" />
-        </section>
-      )}
     </>
   );
 }

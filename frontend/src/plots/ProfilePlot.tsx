@@ -23,14 +23,14 @@ import { num, POSITION_MARGIN_M, xmidText } from "../kit/numbers";
 import type { SchemaCell as Cell, SchemaShot as Shot, SchemaWindowSources as WindowSources } from "../schema";
 
 // The profile from above, in both apps: over a run (Processing's Visualization) and over a profile's
-// records (RecordsOnly: a profile no run has processed yet, a modeled profile's shots). Every shot (a
-// star) and receiver (an inverted triangle) along it, every window as a cell coloured by the
-// stage's state (where the profile has windows: their lane), and the selected window: its receivers,
-// the shots its image stacks (blue), those it leaves out (red, grey) and the reach it stacks them
-// within. On the records' stage, the cells are the shots themselves, and the windows that stack
-// the selected one are blue. What the pointer is on stands out, as on the computing pages, and is
-// said in a hover beside it. A click selects: no zoom of its own (no tools, no wheel), the
-// records' gathers' along the profile.
+// records (a profile no run has processed yet, a modeled profile's shots on Modeling's
+// Visualization). Every shot (a star) and receiver (an inverted triangle) along it, every window as
+// a cell coloured by the stage's state (where the profile has windows: their lane), and the
+// selected window: its receivers, the shots its image stacks (blue), those it leaves out (red,
+// grey) and the reach it stacks them within. On the records' stage, the cells are the shots
+// themselves, and the windows that stack the selected one are blue. What the pointer is on stands
+// out, as on the computing pages, and is said in a hover beside it. A click selects: no zoom of its
+// own (no tools, no wheel), the records' gathers' along the profile.
 
 // The lanes every profile plot shares (profileDraw.ts).
 const MARGIN_LEFT_PX = LANE.left;
