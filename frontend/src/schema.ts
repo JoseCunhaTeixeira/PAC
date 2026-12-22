@@ -628,8 +628,9 @@ export interface paths {
         put?: never;
         /**
          * Pick Auto
-         * @description The window's mode 0 picked automatically by sigpipe's tracker with `picking` (none given:
-         *     its defaults), replacing its own; a setting sigpipe refuses refused (a 422 naming it).
+         * @description The window's mode 0 picked automatically (io.auto_pick: found by sigpipe's tracker with
+         *     `picking`, none given its defaults, then picked along its corridor as a lasso picks), replacing
+         *     its own; a setting sigpipe refuses refused (a 422 naming it).
          */
         post: operations["pick_auto_dispersion__run__windows__xmid_m__picks_auto_post"];
         delete?: never;
