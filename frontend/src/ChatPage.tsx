@@ -25,7 +25,7 @@ import {
   TrashIcon,
 } from "./kit/icons";
 import { atBottom } from "./kit/following";
-import { AskDelete, PageHero } from "./kit/kit";
+import { AskInPlace, PageHero } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { QuestionDialog } from "./QuestionDialog";
 import { answeringOf, answerText } from "./question";
@@ -584,27 +584,28 @@ export default function ChatPage() {
                         {!one.busy && one.tokens && ` · ${counted(one.tokens.prompt_token_count + one.tokens.completion_token_count)} tokens`}
                       </span>
                     </button>
-                    <button
-                      className="chat-menu-delete"
-                      onClick={() => setDeleting(one.id)}
-                      aria-label="Delete"
-                      data-tip={
-                        "Delete\nA running answer is stopped first"
-                      }
+                    {/* Asked first, over its bin. */}
+                    <AskInPlace
+                      asked={deleting === one.id}
+                      question={one.busy ? "Delete this conversation? Its answer stops." : "Delete this conversation?"}
+                      removeLabel="Delete it"
+                      onKeep={() => setDeleting(null)}
+                      onRemove={() => {
+                        setDeleting(null);
+                        void remove(one.id);
+                      }}
                     >
-                      <TrashIcon size={14} />
-                    </button>
-                    {/* Asked first, under its title. */}
-                    {deleting === one.id && (
-                      <AskDelete
-                        question={one.busy ? "Delete this conversation? Its answer stops." : "Delete this conversation?"}
-                        onKeep={() => setDeleting(null)}
-                        onDelete={() => {
-                          setDeleting(null);
-                          void remove(one.id);
-                        }}
-                      />
-                    )}
+                      <button
+                        className="chat-menu-delete"
+                        onClick={() => setDeleting(one.id)}
+                        aria-label="Delete"
+                        data-tip={
+                          "Delete\nA running answer is stopped first"
+                        }
+                      >
+                        <TrashIcon size={14} />
+                      </button>
+                    </AskInPlace>
                   </div>
                 ))}
               </div>

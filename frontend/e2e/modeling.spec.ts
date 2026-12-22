@@ -163,20 +163,14 @@ async function expectNothingRefused(page: Page) {
 
 /** `asked`, the page's question, under its toolbar and above the editor, as Processing asks: its
  * title on one line, its buttons at its right; the section (`plot`) as large as `before`. */
-async function expectAskedOnThePage(page: Page, asked: Locator, plot: Locator, before: { width: number; height: number }) {
+/** A question asked over `control`, what asked it: its keeping button (`keep`) over the control, on
+ * its middle line; the page under it unmoved (the section as large as `before`). */
+async function expectAskedOver(asked: Locator, control: Locator, keep: string, plot: Locator, before: { width: number; height: number }) {
   const box = async (locator: Locator) => (await locator.boundingBox())!;
-  const [toolbar, question, editor, now] = [
-    await box(page.locator(".page-toolbar")),
-    await box(asked),
-    await box(page.locator(".modeling-editor")),
-    await box(plot),
-  ];
-  expect(question.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
-  expect(question.y + question.height).toBeLessThanOrEqual(editor.y);
+  const [kept, asker, now] = [await box(asked.getByRole("button", { name: keep, exact: true })), await box(control), await box(plot)];
+  expect(Math.abs(kept.y + kept.height / 2 - (asker.y + asker.height / 2))).toBeLessThanOrEqual(1);
+  expect(kept.x < asker.x + asker.width && kept.x + kept.width > asker.x).toBe(true);
   expect([now.width, now.height]).toEqual([before.width, before.height]);
-  const [title, action] = [await box(asked.locator(".callout-title")), await box(asked.locator(".callout-action"))];
-  expect(title.height).toBeLessThanOrEqual(24);
-  expect(action.x).toBeGreaterThan(title.x + title.width);
 }
 
 /** The profile file (every setting, as JSON), opened. */
@@ -1132,7 +1126,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expectNothingRefused(page);
 });
 
-test("a drawing left with changes not saved: asked on the page, kept or left", async ({ page }) => {
+test("a drawing left with changes not saved: asked over the Drawing field, kept or left", async ({ page }) => {
   await beginDrawing(page, "unsaved");
   // A layer split by icons, as every button.
   await expect(layersOf(page).getByRole("button", { name: "Split half-space" }).locator("svg")).toBeVisible();
@@ -1140,14 +1134,14 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await vs.fill("450");
   await vs.press("Enter");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
-  const asked = page.locator(".callout", { hasText: "unsaved has unsaved changes" });
-  // Asked under the toolbar, the section as large.
+  const asked = page.getByRole("group", { name: "unsaved has unsaved changes" });
+  // Asked over the field, Keep editing on it, the section as large.
   const plot = page.locator(".section-plot");
   const before = (await plot.boundingBox())!;
   // Kept: the drawing and its change stay.
   await drawing.selectOption("");
-  await expect(asked).toBeVisible();
-  await expectAskedOnThePage(page, asked, plot, before);
+  await expect(asked).toContainText("Leaving drops them. Save to keep them.");
+  await expectAskedOver(asked, drawing, "Keep editing", plot, before);
   await page.screenshot({ path: test.info().outputPath("unsaved.png") });
   await asked.getByRole("button", { name: "Keep editing" }).click();
   await expect(asked).toHaveCount(0);
@@ -1677,18 +1671,18 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   expect(second % 20).not.toBe(0);
 });
 
-test("a drawing erased: asked on the page, kept or erased, its folder gone and none open", async ({ page }) => {
+test("a drawing erased: asked over its bin, kept or erased, its folder gone and none open", async ({ page }) => {
   await beginDrawing(page, "erased");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
   const erase = page.getByRole("button", { name: "Erase erased", exact: true });
-  const asked = page.locator(".callout", { hasText: "Erase erased?" });
-  // Asked under the toolbar, the section as large.
+  const asked = page.getByRole("group", { name: "Erase erased?" });
+  // Asked over its bin, Keep it on it, the section as large.
   const plot = page.locator(".section-plot");
   const before = (await plot.boundingBox())!;
   // Kept: the drawing stays open.
   await erase.click();
   await expect(asked).toContainText("This permanently erases the drawing, its records and its waves from data/modeling.");
-  await expectAskedOnThePage(page, asked, plot, before);
+  await expectAskedOver(asked, erase, "Keep it", plot, before);
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);
   await expect(drawing).toHaveValue("erased");
@@ -1726,7 +1720,7 @@ test("a drawing that cannot be opened stays chosen, says why and can be erased",
   await expect(page.getByText(`Opening ${name}…`)).toHaveCount(0);
   // Erased from the page: none chosen, the drawings listed without it, its folder gone.
   await page.getByRole("button", { name: `Erase ${name}`, exact: true }).click();
-  await page.locator(".callout", { hasText: `Erase ${name}?` }).getByRole("button", { name: "Erase the drawing" }).click();
+  await page.getByRole("group", { name: `Erase ${name}?` }).getByRole("button", { name: "Erase the drawing" }).click();
   await expect(drawing).toHaveValue("");
   await expect(drawing.locator("option").filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0);
   expect(existsSync(new URL(`../.e2e/data/modeling/${name}`, import.meta.url))).toBe(false);

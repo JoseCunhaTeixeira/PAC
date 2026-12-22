@@ -3,7 +3,7 @@ import { API, fetchJson, messageOf, Refused } from "../api";
 import { DispersionImageCanvas } from "../plots/DispersionImageCanvas";
 import { DRAG_TOOLS, PICK_TOOLS } from "../kit/dragTools";
 import { ArrowRightIcon, CheckIcon, ImageIcon, SparklesIcon, SpectrumIcon, TrashIcon } from "../kit/icons";
-import { AskDelete, Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
+import { AskInPlace, Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { bringIntoView } from "../components/stayPut";
 import type { DragTool } from "../kit/plotBox";
@@ -415,27 +415,29 @@ export function WindowPicking({
                         {PICKED[shown.picks.picked_by[curve.mode]]}
                       </span>
                     </span>
-                    <button
-                      type="button"
-                      className="danger icon"
-                      aria-label={`Delete ${modeName(curve.wave_type, curve.mode)}`}
-                      data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
-                      disabled={!current || frozen}
-                      onClick={() => setDeleting({ folder: shown.folder, xmidM: shown.xmidM, mode: curve.mode })}
+                    {/* Asked first, over its bin, for this window's curve alone; gone while a job
+                        holds the run. */}
+                    <AskInPlace
+                      asked={!frozen && deleting?.mode === curve.mode && sameWindow(deleting, shown)}
+                      question="Delete this curve?"
+                      removeLabel="Delete it"
+                      onKeep={() => setDeleting(null)}
+                      onRemove={() => {
+                        setDeleting(null);
+                        handleDelete(curve.mode);
+                      }}
                     >
-                      <TrashIcon size={15} />
-                    </button>
-                    {/* Asked first, for this window's curve alone; gone while a job holds the run. */}
-                    {!frozen && deleting?.mode === curve.mode && sameWindow(deleting, shown) && (
-                      <AskDelete
-                        question="Delete this curve?"
-                        onKeep={() => setDeleting(null)}
-                        onDelete={() => {
-                          setDeleting(null);
-                          handleDelete(curve.mode);
-                        }}
-                      />
-                    )}
+                      <button
+                        type="button"
+                        className="danger icon"
+                        aria-label={`Delete ${modeName(curve.wave_type, curve.mode)}`}
+                        data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
+                        disabled={!current || frozen}
+                        onClick={() => setDeleting({ folder: shown.folder, xmidM: shown.xmidM, mode: curve.mode })}
+                      >
+                        <TrashIcon size={15} />
+                      </button>
+                    </AskInPlace>
                   </li>
                 ))}
               </ul>

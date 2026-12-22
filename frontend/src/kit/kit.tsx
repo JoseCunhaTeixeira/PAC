@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { DRAG_TOOLS } from "./dragTools";
 import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon, MinusIcon, PlusIcon } from "./icons";
 import { useTouchScreen } from "./media";
@@ -701,56 +701,130 @@ function useKeptOnEscape(onKeep: () => void) {
   }, [onKeep]);
 }
 
-/** A deletion asked where it was clicked: `question`, then Keep it (`onKeep`, Escape too) or
- * Delete it (`onDelete`), a line of its own under what it deletes. */
-export function AskDelete({ question, onKeep, onDelete }: { question: string; onKeep: () => void; onDelete: () => void }) {
-  useKeptOnEscape(onKeep);
+/** A removal asked over what asked it (`children`: a bin, or a field chosen in): once `asked`, Keep it
+ * (`keepLabel`, `onKeep`; Escape and a press elsewhere too) over it, so a second click there keeps,
+ * and beside it the removing button (`removeLabel`, `onRemove`), `question` beyond them; what the
+ * removal erases (`erases`), where it needs saying, under them. In a warning's colours, over what is
+ * around, which stays in place. */
+export function AskInPlace({
+  asked,
+  children,
+  ...ask
+}: {
+  asked: boolean;
+  question: string;
+  keepLabel?: string;
+  removeLabel: string;
+  erases?: ReactNode;
+  onKeep: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="ask-delete" role="group" aria-label={question}>
-      <span>{question}</span>
-      <button type="button" className="secondary" onClick={onKeep}>
-        Keep it
-      </button>
-      <button type="button" className="danger" onClick={onDelete}>
-        Delete it
-      </button>
+    <div className="ask-in-place">
+      {children}
+      {asked && <AskInPlaceBox {...ask} />}
     </div>
   );
 }
 
-/** An erasure asked on the page under what it erases: `title`, what it erases (`children`),
- * then Keep it (`onKeep`, Escape too) or the erasing button (`eraseLabel`, `onErase`). */
-export function AskErase({
-  title,
-  eraseLabel,
+// The room an asked removal keeps from the edge of what would hide it.
+const ASKED_MARGIN_PX = 8;
+// The least width its question is given beside the buttons; with less room on the bin's left, the
+// box reaches right.
+const ASKED_QUESTION_PX = 100;
+
+/** An AskInPlace's box, once asked: Keep it over the control that asked (`children`'s select, else its first
+ * element: the bin), the box reaching left of it (Keep it the last button), or right where it has no
+ * room on its left (Keep it the first, the question under the buttons); as wide as its words, within
+ * the room on that side up to the edge of what would hide it (a list scrolled in its box) or of the
+ * page. */
+function AskInPlaceBox({
+  question,
+  keepLabel = "Keep it",
+  removeLabel,
+  erases,
   onKeep,
-  onErase,
-  children,
+  onRemove,
 }: {
-  title: string;
-  eraseLabel: string;
+  question: string;
+  keepLabel?: string;
+  removeLabel: string;
+  erases?: ReactNode;
   onKeep: () => void;
-  onErase: () => void;
-  children: ReactNode;
+  onRemove: () => void;
 }) {
   useKeptOnEscape(onKeep);
-  return (
-    <Callout
-      tone="warn"
-      title={title}
-      action={
-        <>
-          <button type="button" className="secondary" onClick={onKeep}>
-            Keep it
-          </button>
-          <button type="button" className="danger" onClick={onErase}>
-            {eraseLabel}
-          </button>
-        </>
-      }
+  const box = useRef<HTMLDivElement>(null);
+  const buttons = useRef<HTMLSpanElement>(null);
+  const [reach, setReach] = useState<{ side: "left" | "right"; style: CSSProperties } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const place = box.current?.parentElement;
+      const control = place?.querySelector("select") ?? place?.firstElementChild;
+      if (!place || !control || !buttons.current) return;
+      let edge = place.parentElement;
+      while (edge && edge.tagName !== "MAIN" && getComputedStyle(edge).overflowX === "visible") edge = edge.parentElement;
+      const edges = edge ? edge.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth };
+      const [at, asker] = [place.getBoundingClientRect(), control.getBoundingClientRect()];
+      const leftPx = asker.right - edges.left - ASKED_MARGIN_PX;
+      const rightPx = edges.right - asker.left - ASKED_MARGIN_PX;
+      const left = leftPx >= buttons.current.getBoundingClientRect().width + ASKED_QUESTION_PX || leftPx >= rightPx;
+      setReach({
+        side: left ? "left" : "right",
+        style: {
+          "--ask-room": `${left ? leftPx : rightPx}px`,
+          "--ask-centre": `${asker.top + asker.height / 2 - at.top}px`,
+          "--ask-inset": `${left ? at.right - asker.right : asker.left - at.left}px`,
+        } as CSSProperties,
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  // A press elsewhere keeps.
+  useEffect(() => {
+    const pressed = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) onKeep();
+    };
+    document.addEventListener("pointerdown", pressed, true);
+    return () => document.removeEventListener("pointerdown", pressed, true);
+  }, [onKeep]);
+  const side = reach?.side ?? "left";
+  const keep = (
+    <button
+      key="keep"
+      type="button"
+      className="secondary"
+      // A double click on the bin asks: its second click, landing here, leaves the question asked.
+      onClick={(event) => {
+        if (event.detail < 2) onKeep();
+      }}
     >
-      {children}
-    </Callout>
+      {keepLabel}
+    </button>
+  );
+  const remove = (
+    <button key="remove" type="button" className="danger" onClick={onRemove}>
+      {removeLabel}
+    </button>
+  );
+  return (
+    <div
+      ref={box}
+      className="ask-in-place-box"
+      data-reach={side}
+      role="group"
+      aria-label={question}
+      style={reach?.style}
+    >
+      <strong>{question}</strong>
+      <span ref={buttons} className="ask-in-place-buttons">
+        {side === "left" ? [remove, keep] : [keep, remove]}
+      </span>
+      {erases && <p>{erases}</p>}
+    </div>
   );
 }
 

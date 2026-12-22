@@ -134,6 +134,95 @@
   height: calc(var(--fs-body) * 1.5 + 16px);
 }
 
+/* A removal asked over what asked it (AskInPlace): its place, which its box floats from, sized as
+   what it holds would be (its least width that one's: a bin's own, a toolbar field's 260 px). */
+.ask-in-place {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Its box, in a warning's colours, every removal's alike: over what is around, which stays in
+   place; Keep it over the control that asked (its middle --ask-centre down the place, its edge
+   --ask-inset in from the place's), the removing button beside it, the question beyond them, what
+   is erased under them. As wide as its words, within the room on its side (--ask-room). */
+.ask-in-place-box {
+  --ask-row: 28px;
+  --ask-pad: 4px;
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--ask-centre, 50%) - var(--ask-row) / 2 - var(--ask-pad));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: max-content;
+  max-width: min(30rem, var(--ask-room, 30rem));
+  border: 1px solid color-mix(in srgb, var(--warn-text) 25%, transparent);
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Reaching left, Keep it the last button: its right edge at the control's. */
+.ask-in-place-box[data-reach="left"] {
+  right: calc(var(--ask-inset, 0px) - var(--ask-pad));
+  padding: var(--ask-pad) var(--ask-pad) var(--ask-pad) 10px;
+}
+
+/* Reaching right, where the control has no room on its left: Keep it the first button, its left
+   edge at the control's, the question under the buttons. */
+.ask-in-place-box[data-reach="right"] {
+  left: calc(var(--ask-inset, 0px) - var(--ask-pad));
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  padding: var(--ask-pad) 10px var(--ask-pad) var(--ask-pad);
+}
+
+.ask-in-place-box[data-reach="right"] .ask-in-place-buttons {
+  order: -1;
+}
+
+.ask-in-place-box[data-reach="right"] strong,
+.ask-in-place-box[data-reach="right"] p {
+  padding-left: 6px;
+}
+
+.ask-in-place-box strong {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.ask-in-place-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.ask-in-place-buttons button {
+  height: var(--ask-row);
+  padding: 0 8px;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.ask-in-place-box p {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0 4px 3px 0;
+}
+
+/* A finger's buttons, as tall as every button a finger taps. */
+@media (pointer: coarse) {
+  .ask-in-place-box {
+    --ask-row: 40px;
+  }
+}
+
 /* The pages' artwork (PageArt.tsx): calm, and still for those who ask for less motion. */
 
 .art-ground {
@@ -2020,29 +2109,8 @@ button.pick-step:hover:not(:disabled) {
   border: 1px solid var(--border);
 }
 
-.curve-list li > button {
+.curve-list li > .ask-in-place {
   margin-left: auto;
-}
-
-/* A deletion asked where it was clicked (AskDelete): a line of its own under what it deletes. */
-.ask-delete {
-  display: flex;
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  padding: 6px 0 2px;
-  font-size: var(--fs-small);
-  color: var(--danger-text);
-}
-
-.ask-delete span {
-  margin-right: auto;
-}
-
-.ask-delete button {
-  padding: 3px 10px;
-  font-size: var(--fs-small);
 }
 
 .curve-dot {

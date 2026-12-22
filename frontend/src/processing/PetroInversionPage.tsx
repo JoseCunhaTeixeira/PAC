@@ -4,7 +4,7 @@ import { API, messageOf, fetchJson } from "../api";
 import { PROCESSING_PLACE, useAddress } from "../components/address";
 import { ArrowRightIcon, CpuIcon, OutcropIcon, TrashIcon } from "../kit/icons";
 import {
-  AskDelete,
+  AskInPlace,
   Callout,
   Card,
   Failed,
@@ -212,16 +212,25 @@ export default function PetroInversionPage() {
                   >
                     {importing ? "Importing…" : "Import a model"}
                   </button>
+                  {/* Its removal asked over its bin. */}
                   {chosenModel?.source === "imported" && (
-                    <button
-                      type="button"
-                      className="icon danger"
-                      aria-label="Remove this model"
-                      data-tip={"Remove this model\nIts imported copy is deleted from data/silex_models"}
-                      onClick={() => setRemoving(true)}
+                    <AskInPlace
+                      asked={removing}
+                      question="Remove this model?"
+                      removeLabel="Delete it"
+                      onKeep={() => setRemoving(false)}
+                      onRemove={() => removeModel(chosenModel.card.name)}
                     >
-                      <TrashIcon size={16} />
-                    </button>
+                      <button
+                        type="button"
+                        className="icon danger"
+                        aria-label="Remove this model"
+                        data-tip={"Remove this model\nIts imported copy is deleted from data/silex_models"}
+                        onClick={() => setRemoving(true)}
+                      >
+                        <TrashIcon size={16} />
+                      </button>
+                    </AskInPlace>
                   )}
                   <input
                     ref={modelFile}
@@ -243,9 +252,6 @@ export default function PetroInversionPage() {
                     {chosenModel.source === "imported" && " · imported"}
                     {modelName === covering.data && " · covers the most windows"}
                   </p>
-                )}
-                {removing && chosenModel?.source === "imported" && (
-                  <AskDelete question="Remove this model?" onKeep={() => setRemoving(false)} onDelete={() => removeModel(chosenModel.card.name)} />
                 )}
                 {notRemoved && <Failed title="This model was not removed">{notRemoved}</Failed>}
                 {importError && (

@@ -12,7 +12,7 @@ import { Link } from "react-router-dom";
 import { API, DRAWINGS, messageOf } from "../api";
 import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, TrashIcon, WavesIcon } from "../kit/icons";
-import { AskErase, Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
+import { AskInPlace, Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
 import { ProfileCard, RecordCard } from "../plots/Gather";
 import { useProfileRecords } from "../plots/useProfileRecords";
 import { useJson } from "../kit/useJson";
@@ -103,24 +103,31 @@ export default function ModelingVisualizationPage() {
                   </option>
                 ))}
               </SelectField>
-              <button
-                type="button"
-                className="icon danger toolbar-icon"
-                aria-label="Erase the profile shown"
-                data-tip={"Erase the profile shown\nIts records and waves are erased"}
-                onClick={() => setErasing(true)}
+              {/* Its erasure asked over its bin. */}
+              <AskInPlace
+                asked={erasing && profile !== null}
+                question={`Erase ${profile ?? ""}?`}
+                removeLabel="Erase the profile"
+                erases={erasedNote(drawings.data ? drawings.data.drawings.includes(profile ?? "") : null)}
+                onKeep={() => setErasing(false)}
+                onRemove={() => {
+                  if (profile !== null) erase(profile);
+                }}
               >
-                <TrashIcon size={16} />
-              </button>
+                <button
+                  type="button"
+                  className="icon danger toolbar-icon"
+                  aria-label="Erase the profile shown"
+                  data-tip={"Erase the profile shown\nIts records and waves are erased"}
+                  onClick={() => setErasing(true)}
+                >
+                  <TrashIcon size={16} />
+                </button>
+              </AskInPlace>
             </>
           )
         }
       >
-        {erasing && profile !== null && (
-          <AskErase title={`Erase ${profile}?`} eraseLabel="Erase the profile" onKeep={() => setErasing(false)} onErase={() => erase(profile)}>
-            {erasedNote(drawings.data ? drawings.data.drawings.includes(profile) : null)}
-          </AskErase>
-        )}
         {notErased && <Failed title="The profile was not erased">{notErased}</Failed>}
         {unknown && <Callout tone="warn">No profile {asked}. Choose another.</Callout>}
         {profiles.error && <Failed title="The modeled profiles could not be listed">{profiles.error}</Failed>}

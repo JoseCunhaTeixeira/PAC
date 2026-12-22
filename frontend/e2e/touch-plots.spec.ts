@@ -189,8 +189,11 @@ test.describe("plots by touch, on a phone", () => {
     const readout = page.locator(".pick-grid figure.plot").first().locator(".plot-readout");
     const box = await boxOf(image);
     const finger = await fingers(page);
-    await finger.tap(at(box, 0.4, 0.5));
-    await expect(readout).toContainText("Hz");
+    // Tapped again if the page, busy with another worker's job, lets a first tap pass.
+    await expect(async () => {
+      await finger.tap(at(box, 0.4, 0.5));
+      await expect(readout).toContainText("Hz", { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
     const before = await scrolled(page);
     const first = frequencyOf(await readout.textContent());
     const from = at(box, 0.3, 0.5);
@@ -262,16 +265,45 @@ test.describe("the picking's lasso by a finger, on a phone", () => {
   });
 });
 
+test.describe("a removal asked over its bin, on a phone", () => {
+  test.use(PHONE);
+
+  test("a curve's deletion: its box within the window, Keep it over the bin, its buttons a finger's size; Delete it deletes the curve", async ({
+    page,
+    request,
+  }) => {
+    const run = await computed(request);
+    await boxed(request, run, 2.5);
+    await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+    const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+    const binButton = curve.getByRole("button", { name: "Delete rayleigh_0", exact: true });
+    await binButton.scrollIntoViewIfNeeded();
+    const bin = at(await boxOf(binButton), 0.5, 0.5);
+    await page.touchscreen.tap(bin.x, bin.y);
+    const asked = curve.getByRole("group", { name: "Delete this curve?" });
+    await expect(asked).toBeVisible();
+    const box = await boxOf(asked);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    const [keep, remove] = ["Keep it", "Delete it"].map((name) => asked.getByRole("button", { name, exact: true }));
+    for (const button of [keep, remove]) expect((await boxOf(button)).height).toBeGreaterThanOrEqual(40);
+    expect(await keep.evaluate((shown, { x, y }) => shown.contains(document.elementFromPoint(x, y)), bin)).toBe(true);
+    await remove.tap();
+    await expect(curve).toHaveCount(0);
+  });
+});
+
 test.describe("a plot's own scale by − and +", () => {
   test.use(PHONE);
   test.beforeAll(async ({ playwright }) => {
     test.setTimeout(300_000);
     const request = await playwright.request.newContext();
     const { drawings } = await (await request.get(`${API_URL}/modeling/drawings`)).json();
-    if (!drawings.includes("touch-modeled")) await modelProfile(request, "touch-modeled", () => {});
+    // Its own profile: touch-shell's, made by another worker at the same time, would be refused.
+    if (!drawings.includes("touch-scaled")) await modelProfile(request, "touch-scaled", () => {});
     await request.dispose();
   });
-  const tab = (name: string) => `/modeling/visualization?profile=touch-modeled&tab=${name}`;
+  const tab = (name: string) => `/modeling/visualization?profile=touch-scaled&tab=${name}`;
 
   test("on a phone upright, a record's normalization, its − and + and the tools on one row", async ({ page }) => {
     await page.goto(tab("shots"));

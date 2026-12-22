@@ -783,7 +783,7 @@ test("Modeling's Visualization fits a 1 024 px window: nothing scrolls sideways,
   }
 });
 
-test("a modeled profile erased on Visualization: asked on the page, kept or erased, its drawing kept for the Drawing page", async ({
+test("a modeled profile erased on Visualization: asked over its bin, kept or erased, its drawing kept for the Drawing page", async ({
   page,
   request,
 }) => {
@@ -795,7 +795,7 @@ test("a modeled profile erased on Visualization: asked on the page, kept or eras
   // Asked first: kept.
   await bin.click();
   await expect(page.getByText("Erase binned?")).toBeVisible();
-  await expect(page.locator(".callout", { hasText: "Erase binned?" })).toContainText("Its drawing stays on the Drawing page");
+  await expect(page.getByRole("group", { name: "Erase binned?" })).toContainText("Its drawing stays on the Drawing page");
   await page.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByText("Erase binned?")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("binned");
@@ -859,7 +859,7 @@ test("a profile modeled without a drawing, as a library's, erased with its whole
   for (const drawn of ["drawing.json", "profile.yaml", "shot_mesh"]) rmSync(`${DATA}/modeling/scripted/${drawn}`, { recursive: true, force: true });
   await page.goto("/modeling/visualization?profile=scripted");
   await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("scripted");
-  const asked = page.locator(".callout", { hasText: "Erase scripted?" });
+  const asked = page.getByRole("group", { name: "Erase scripted?" });
   // Escape keeps it, as it closes every question.
   await page.getByRole("button", { name: "Erase the profile shown" }).click();
   await expect(asked).toBeVisible();

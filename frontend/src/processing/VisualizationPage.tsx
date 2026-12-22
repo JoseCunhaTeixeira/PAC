@@ -19,7 +19,7 @@ import { StageHead } from "./visualization/panel";
 import { Steady } from "./visualization/Steady";
 import { useJson } from "../kit/useJson";
 import { EyeIcon, TrashIcon } from "../kit/icons";
-import { AskErase, Callout, Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
+import { AskInPlace, Callout, Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { RailLegend, type LegendTone } from "./PositionRail";
 import { profileExtent } from "../plots/profile";
@@ -347,27 +347,32 @@ export default function VisualizationPage() {
                   });
                 }}
               />
-              {/* A run PAC reads, not while a job holds it: the job stopped or ended first. */}
+              {/* A run PAC reads, not while a job holds it: the job stopped or ended first. Its
+                  erasure asked over its bin. */}
               {entry && !entry.to_convert && !busy && (
-                <button
-                  type="button"
-                  className="icon danger toolbar-icon"
-                  aria-label="Erase the run shown"
-                  data-tip={"Erase the run shown\nIts windows and results are erased"}
-                  onClick={() => setErasing(true)}
+                <AskInPlace
+                  asked={erasing}
+                  question={`Erase ${entry.folder}?`}
+                  removeLabel="Erase the run"
+                  erases="This permanently erases the run's windows, picks, inversions and figures from data/processing."
+                  onKeep={() => setErasing(false)}
+                  onRemove={erase}
                 >
-                  <TrashIcon size={16} />
-                </button>
+                  <button
+                    type="button"
+                    className="icon danger toolbar-icon"
+                    aria-label="Erase the run shown"
+                    data-tip={"Erase the run shown\nIts windows and results are erased"}
+                    onClick={() => setErasing(true)}
+                  >
+                    <TrashIcon size={16} />
+                  </button>
+                </AskInPlace>
               )}
             </>
           )
         }
       >
-        {erasing && entry && (
-          <AskErase title={`Erase ${entry.folder}?`} eraseLabel="Erase the run" onKeep={() => setErasing(false)} onErase={erase}>
-            This permanently erases the run's windows, picks, inversions and figures from data/processing.
-          </AskErase>
-        )}
         {notErased && <Failed title="The run was not erased">{notErased}</Failed>}
         {runs.error && <Failed title="The runs could not be listed">{runs.error}</Failed>}
         {runs.loading && <Loading what="Listing the runs…" height={160} />}

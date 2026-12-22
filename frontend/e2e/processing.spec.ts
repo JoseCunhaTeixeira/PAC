@@ -1402,6 +1402,91 @@ test("a curve's deletion asked on the picking page: Escape keeps it, as Keep it 
   await expect(curve).toHaveCount(1);
 });
 
+/** The middle of what `element` shows. */
+async function centreOf(element: Locator) {
+  const box = (await element.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Whether `element` shows over `point`: a click there lands on it. */
+async function over(element: Locator, point: { x: number; y: number }) {
+  return element.evaluate((shown, { x, y }) => shown.contains(document.elementFromPoint(x, y)), point);
+}
+
+/** The colours `element` is shown in: its fill and its text's. */
+const coloursOf = (element: Locator) =>
+  element.evaluate((shown) => {
+    const style = getComputedStyle(shown);
+    return [style.backgroundColor, style.color];
+  });
+
+test("a curve's deletion asked over its bin: Keep it where the bin was, Delete it beside it, the curve's badge in place; Delete it deletes the curve", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  const badge = curve.getByText("By hand", { exact: true });
+  const bin = await centreOf(curve.getByRole("button", { name: "Delete rayleigh_0", exact: true }));
+  const badgeBefore = (await badge.boundingBox())!;
+  await page.mouse.click(bin.x, bin.y);
+  const asked = curve.getByRole("group", { name: "Delete this curve?" });
+  await expect(asked).toBeVisible();
+  // Keep it where the bin was, Delete it beside it, on its line.
+  const keep = asked.getByRole("button", { name: "Keep it", exact: true });
+  expect(await over(keep, bin)).toBe(true);
+  const remove = asked.getByRole("button", { name: "Delete it", exact: true });
+  expect(Math.abs((await centreOf(keep)).y - (await centreOf(remove)).y)).toBeLessThanOrEqual(0.5);
+  // The badge where it was.
+  const badgeAfter = (await badge.boundingBox())!;
+  expect(Math.abs(badgeAfter.x - badgeBefore.x)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(badgeAfter.y - badgeBefore.y)).toBeLessThanOrEqual(0.5);
+  await remove.click();
+  await expect(curve).toHaveCount(0);
+});
+
+test("a run's erasure asked over its bin as a curve's deletion is, in the same colours: Keep it where the bin was", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  await curve.getByRole("button", { name: "Delete rayleigh_0", exact: true }).click();
+  const curveColours = await coloursOf(curve.getByRole("group", { name: "Delete this curve?" }));
+  await page.getByRole("button", { name: "Keep it", exact: true }).click();
+
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}`);
+  const bin = await centreOf(page.getByRole("button", { name: "Erase the run shown" }));
+  await page.mouse.click(bin.x, bin.y);
+  const asked = page.getByRole("group", { name: /^Erase .+\?$/ });
+  await expect(asked).toContainText("This permanently erases the run's windows");
+  expect(await over(asked.getByRole("button", { name: "Keep it", exact: true }), bin)).toBe(true);
+  expect(await coloursOf(asked)).toEqual(curveColours);
+  // Kept by a click elsewhere, as by Keep it.
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(asked).toHaveCount(0);
+});
+
+test("a double click on a curve's bin asks and deletes nothing: its second click, on Keep it, leaves the question asked", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const deleted: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() === "DELETE") deleted.push(sent.url());
+  });
+  const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  await curve.getByRole("button", { name: "Delete rayleigh_0", exact: true }).dblclick();
+  await expect(curve.getByRole("group", { name: "Delete this curve?" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(deleted).toEqual([]);
+  await expect(curve).toHaveCount(1);
+});
+
 test("a run a job works on changes nowhere else until it ends: its picking frozen, its other inversion held; free again once it stops, without a reload", async ({
   page,
   request,
@@ -1567,7 +1652,7 @@ test("a run made by hand says so, its history its profile and your pick; no card
   await page.screenshot({ path: test.info().outputPath("checks-window.png"), fullPage: true });
 });
 
-test("a run erased on Visualization: asked on the page, kept or erased, gone from the picker and the processing folder", async ({
+test("a run erased on Visualization: asked over its bin, kept or erased, gone from the picker and the processing folder", async ({
   page,
   request,
 }) => {
@@ -1575,7 +1660,7 @@ test("a run erased on Visualization: asked on the page, kept or erased, gone fro
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}`);
   const picked = page.getByRole("combobox", { name: "Run", exact: true });
   const erase = page.getByRole("button", { name: "Erase the run shown" });
-  const asked = page.locator(".callout", { hasText: `Erase ${run}?` });
+  const asked = page.getByRole("group", { name: `Erase ${run}?` });
   await expect(picked).toHaveValue(run);
   // Kept: the run stays shown.
   await erase.click();

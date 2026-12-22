@@ -38,7 +38,7 @@ import {
   WaterTableIcon,
   ZoomIcon,
 } from "../kit/icons";
-import { AskErase, Badge, Callout, Card, Failed, Loading, NumberChecks, Page, PlotBox, Segmented, SelectField, Tabs } from "../kit/kit";
+import { AskInPlace, Badge, Callout, Card, Failed, Loading, NumberChecks, Page, PlotBox, Segmented, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { live } from "../components/jobs";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
@@ -250,8 +250,8 @@ export default function DrawingPage() {
       (failure) => setError({ title: `${drawing} was not erased`, reason: said(failure)[0] }),
     );
   };
-  // The drawing asked for while the one open has changes not saved: asked on the page first. Left,
-  // its changes go: read afresh when chosen again, none kept for the tab.
+  // The drawing asked for while the one open has changes not saved: asked over the field first.
+  // Left, its changes go: read afresh when chosen again, none kept for the tab.
   const [leaving, setLeaving] = useState<string | null>(null);
   const go = (next: string) => {
     setLeaving(null);
@@ -283,30 +283,6 @@ export default function DrawingPage() {
   // What the page asks or says, under its toolbar as Processing's pages ask: the editor below
   // keeps its size.
   const pageMessages = [
-    leaving !== null && open && (
-      <Callout
-        key="leaving"
-        tone="warn"
-        title={`${open.name} has unsaved changes`}
-        action={
-          <>
-            <button type="button" className="secondary" onClick={() => setLeaving(null)}>
-              Keep editing
-            </button>
-            <button type="button" className="danger" onClick={() => go(leaving)}>
-              Leave without saving
-            </button>
-          </>
-        }
-      >
-        Leaving drops them. Save to keep them.
-      </Callout>
-    ),
-    erasing && name && (
-      <AskErase key="erasing" title={`Erase ${name}?`} eraseLabel="Erase the drawing" onKeep={() => setErasing(false)} onErase={() => erase(name)}>
-        This permanently erases the drawing, its records and its waves from data/modeling. Its runs stay in Processing.
-      </AskErase>
-    ),
     error && (
       <Failed key="error" title={error.title}>
         {error.reason}
@@ -322,20 +298,32 @@ export default function DrawingPage() {
       art="drawing"
       actions={
         <>
-          <SelectField
-            label="Drawing"
-            value={name}
-            onChange={choose}
-            icon={<FolderIcon size={15} />}
-            disabled={running}
+          <AskInPlace
+            asked={leaving !== null && open !== null}
+            question={`${open?.name ?? ""} has unsaved changes`}
+            keepLabel="Keep editing"
+            removeLabel="Leave without saving"
+            erases="Leaving drops them. Save to keep them."
+            onKeep={() => setLeaving(null)}
+            onRemove={() => {
+              if (leaving !== null) go(leaving);
+            }}
           >
-            <option value="">New drawing…</option>
-            {listed?.drawings.map((drawing) => (
-              <option key={drawing} value={drawing}>
-                {drawing}
-              </option>
-            ))}
-          </SelectField>
+            <SelectField
+              label="Drawing"
+              value={name}
+              onChange={choose}
+              icon={<FolderIcon size={15} />}
+              disabled={running}
+            >
+              <option value="">New drawing…</option>
+              {listed?.drawings.map((drawing) => (
+                <option key={drawing} value={drawing}>
+                  {drawing}
+                </option>
+              ))}
+            </SelectField>
+          </AskInPlace>
           {open && (
             <button
               type="button"
@@ -347,20 +335,30 @@ export default function DrawingPage() {
               {saving ? "Saving…" : "Save"}
             </button>
           )}
+          {/* Its erasure asked over its bin. */}
           {name && (
-            <button
-              type="button"
-              className="icon danger toolbar-icon"
-              aria-label={`Erase ${name}`}
-              data-tip={`Erase ${name}`}
-              disabled={running}
-              onClick={() => {
-                setLeaving(null);
-                setErasing(true);
-              }}
+            <AskInPlace
+              asked={erasing}
+              question={`Erase ${name}?`}
+              removeLabel="Erase the drawing"
+              erases="This permanently erases the drawing, its records and its waves from data/modeling. Its runs stay in Processing."
+              onKeep={() => setErasing(false)}
+              onRemove={() => erase(name)}
             >
-              <TrashIcon size={16} />
-            </button>
+              <button
+                type="button"
+                className="icon danger toolbar-icon"
+                aria-label={`Erase ${name}`}
+                data-tip={`Erase ${name}`}
+                disabled={running}
+                onClick={() => {
+                  setLeaving(null);
+                  setErasing(true);
+                }}
+              >
+                <TrashIcon size={16} />
+              </button>
+            </AskInPlace>
           )}
         </>
       }

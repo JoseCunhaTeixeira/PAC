@@ -656,11 +656,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* Its deletion asked under its title. */
-.chat-menu-row .ask-delete {
-  padding: 0 10px 8px;
-}
-
 .chat-menu-row:hover {
   background: var(--surface-hover);
 }
