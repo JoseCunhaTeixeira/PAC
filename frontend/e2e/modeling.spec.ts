@@ -1551,12 +1551,36 @@ test("an edit kept by an earlier PAC, of another shape, is never read: the drawi
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });
 
-test("the tools stand whole, without a scroll bar, on a short screen too", async ({ page }) => {
+test("the tools stand whole, without a scroll bar, on a short screen too; on a tall one, spread down the whole rail", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await beginDrawing(page, "tools");
   const rail = page.getByRole("toolbar", { name: "Tools" });
   const [contentPx, shownPx] = await rail.evaluate((nav) => [nav.scrollHeight, nav.clientHeight]);
   expect(contentPx).toBeLessThanOrEqual(shownPx);
+  // On a tall screen, the rail's room shared between its tools and rules: the first tool at its
+  // top, the last at its foot, the tools of a group as far apart as any two.
+  await page.setViewportSize({ width: 1_440, height: 1_200 });
+  await expect(async () => {
+    const { ends, gaps } = await rail.evaluate((nav) => {
+      const style = getComputedStyle(nav);
+      const box = nav.getBoundingClientRect();
+      const [top, bottom] = [
+        box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+        box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+      ];
+      const parts = [...nav.children].map((part) => ({ button: part.tagName === "BUTTON", ...part.getBoundingClientRect().toJSON() }));
+      const inGroup = parts.slice(1).filter((part, i) => part.button && parts[i].button);
+      return {
+        ends: [parts[0].top - top, bottom - parts.at(-1)!.bottom],
+        gaps: inGroup.map((part) => part.top - parts[parts.indexOf(part) - 1].bottom),
+      };
+    });
+    expect(ends[0]).toBeCloseTo(0, 0);
+    expect(ends[1]).toBeCloseTo(0, 0);
+    expect(Math.min(...gaps)).toBeGreaterThan(8);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+  }).toPass({ timeout: 10_000 });
+  await rail.screenshot({ path: test.info().outputPath("rail-tall.png") });
 });
 
 test("the section keeps its size whatever the tool and wherever the pointer; no tool writes a hint under it", async ({ page }) => {

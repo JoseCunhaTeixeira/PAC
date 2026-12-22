@@ -58,11 +58,13 @@
 }
 
 /* The tools in a column, whole in the editor (scrolled down only if it were ever shorter), never
-   sideways: a thin bar leaves the buttons their width. */
+   sideways: a thin bar leaves the buttons their width. Spread down the whole rail: the first tool
+   at its top, the last at its foot, the room between shared out evenly. */
 .modeling .tool-rail {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: space-between;
   gap: 1px;
   padding: 8px 0;
   overflow: hidden auto;
