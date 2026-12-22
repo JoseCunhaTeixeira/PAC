@@ -2774,3 +2774,64 @@ button.run-issue.wrong:hover {
   display: inline-flex;
   gap: 4px;
 }
+
+/* A phone (kit/media.ts's PHONE_QUERY): the page's sides narrow, its head as tall as its words (the
+   title whole, its line whole, no art); sideways, the head compact. */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
+  .page {
+    padding: 14px 12px 80px;
+  }
+
+  .page-hero {
+    height: auto;
+    margin-bottom: 14px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .page-hero-text {
+    max-width: none;
+    gap: 12px;
+  }
+
+  .page-hero h1 {
+    font-size: 1.35rem;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+
+  .page-hero .page-sub {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: none;
+    line-clamp: none;
+  }
+
+  .page-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .page-hero-art {
+    display: none;
+  }
+
+  @media (max-height: 499px) {
+    .page-hero {
+      padding: 10px 16px;
+    }
+
+    .page-hero h1 {
+      font-size: 1.15rem;
+    }
+
+    .page-hero .page-sub {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+  }
+}

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { type APIRequestContext, expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads, hoverInView, pointerDrag } from "./plotTools";
 import { API_URL } from "../playwright.config";
+import { seeded } from "./made";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
 // frame.
@@ -1163,18 +1164,6 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await page.reload();
   await expect(vs).toHaveValue("400");
 });
-
-// A drawing `name` begun and saved with its profile through the API: four receivers, a shot a spacing
-// past each end (two runs).
-async function seeded(request: APIRequestContext, name: string) {
-  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
-  expect(begun.status(), await begun.text()).toBe(201);
-  const { drawing, profile } = await begun.json();
-  profile.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
-  profile.shots = { ...profile.shots, positions_m: null, end_spacing_count: 1 };
-  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, profile, shot: 0 } });
-  expect(saved.status(), await saved.text()).toBe(204);
-}
 
 // The drawing `name` opened on the Drawing page, its two shots drawn.
 async function opened(page: Page, name: string) {

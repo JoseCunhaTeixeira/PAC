@@ -28,10 +28,13 @@ export default defineConfig({
   // Modeling's Computing page would list and, while its profile is modeled, open: its tests run once
   // the others have.
   projects: [
-    { name: "pages", testIgnore: /(modeling-visualization|assistant)\.spec\.ts$/ },
+    { name: "pages", testIgnore: /(modeling-visualization|assistant|touch-.*)\.spec\.ts$/ },
     { name: "modeled profiles", testMatch: /modeling-visualization\.spec\.ts$/, dependencies: ["pages"] },
     // The assistant's sessions work on the profile the pages' tests compute and pick: after them.
     { name: "assistant", testMatch: /assistant\.spec\.ts$/, dependencies: ["pages"] },
+    // Phones and tablets, by touch: last, as they make runs and drawings of their own the others
+    // must not see.
+    { name: "touch", testMatch: /touch-.*\.spec\.ts$/, dependencies: ["modeled profiles", "assistant"] },
   ],
   webServer: [
     {

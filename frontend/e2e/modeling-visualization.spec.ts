@@ -1,40 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
 import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, pointerDrag, TOOLS } from "./plotTools";
+import { modelProfile } from "./made";
 
 // Modeling's Visualization. Profiles modeled with their waves, and a shot's run modeled again for its
 // waves, by PAC's own jobs, or a profile modeled by code (e2e/by_code.py), SPECFEM2D's runs stood in for
 // (e2e/backend.py): the profile's model, meshes, records and waves as PAC's routes give them, the
 // waves played from their frames.
 // Answered here: a rerun to stop (the stand-in's run ends too soon).
-
-// A drawing as PAC's routes give it: its interfaces, its layers (the half-space last) and the
-// shapes over them, the top one first.
-type Drawing = { span_m: [number, number]; interfaces: object[]; layers: object[]; shapes: object[]; [part: string]: unknown };
-/** The drawing begun blank (one layer, the half-space, over 0 to 100 m and 25 m down), `drawn`
- * into, its profile placed (24 receivers 2 m apart from x 26 m, an end shot a spacing past each end;
- * its edges `edges` where given, else the new profile's C-PML) and modeled by PAC's job. */
-async function modelProfile(request: APIRequestContext, name: string, drawn: (drawing: Drawing) => void, edges?: "stacey" | "none") {
-  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
-  expect(begun.status(), await begun.text()).toBe(201);
-  const drawing = await begun.json();
-  drawn(drawing.drawing);
-  drawing.profile.receivers = { positions_m: Array.from({ length: 24 }, (_, i) => 26 + 2 * i), spacing_m: 2 };
-  drawing.profile.shots = { ...drawing.profile.shots, positions_m: null, end_spacing_count: 1 };
-  if (edges) drawing.profile.specfem2d.absorbing_boundary = edges;
-  const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { name, ...drawing, workers: 1 } });
-  expect(posted.status(), await posted.text()).toBe(202);
-  let job = await posted.json();
-  // Queued behind the job that runs (PAC runs one at a time), then running.
-  for (const deadline = Date.now() + 90_000; job.state === "queued" || job.state === "running"; ) {
-    expect(Date.now(), "the profile modeled in time").toBeLessThan(deadline);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json();
-  }
-  expect(job.state, job.error ?? "").toBe("succeeded");
-}
 
 /** Profile `name` modeled by code (e2e/by_code.py): the blank drawing's ground, its profile placed as
  * modelProfile places it, each shot's run spun about it (sigpipe's axisymmetric runs, which the

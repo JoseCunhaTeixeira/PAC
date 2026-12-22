@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Routes, Route, NavLink, Link, Navigate, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import HomePage from "./HomePage";
 import ActiveComputingPage from "./processing/ActiveComputingPage";
@@ -15,6 +15,8 @@ import AgentSettingsPopup from "./AgentSettingsPopup";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { appOf, type AppName, FIRST_PAGES, pageToOpen, tabAppOf } from "./components/apps";
 import { useStayPut } from "./components/stayPut";
+import { useMediaQuery, usePhone } from "./kit/media";
+import { useModal } from "./kit/modal";
 import { TabAppContext } from "./kit/pageTitle";
 import { useStoredState } from "./kit/stored";
 import { TipLayer } from "./components/TipLayer";
@@ -24,9 +26,11 @@ import { SettingsPopupContext } from "./components/agentSettings";
 import { applyTheme, getInitialTheme, ThemeContext, type Theme } from "./theme";
 import {
   ActiveIcon,
+  CrossIcon,
   CrosshairIcon,
   DepthIcon,
   EyeIcon,
+  MenuIcon,
   MoonIcon,
   OutcropIcon,
   PassiveActiveIcon,
@@ -109,22 +113,32 @@ const LAST_PAGES_KEY = "pac.apps.last_pages";
 // Whether the sidebar shows its icons alone, kept for every visit.
 const SIDEBAR_COLLAPSED_KEY = "pac.sidebar.collapsed";
 // A window too narrow for the sidebar's names: its icons alone, whatever was chosen.
-const NARROW_WINDOW = window.matchMedia("(max-width: 900px)");
-
-/** Whether the window is too narrow for the sidebar's names, followed as it resizes. */
-function useNarrowWindow(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      NARROW_WINDOW.addEventListener("change", changed);
-      return () => NARROW_WINDOW.removeEventListener("change", changed);
-    },
-    () => NARROW_WINDOW.matches,
-  );
-}
+const NARROW_WINDOW = "(max-width: 900px)";
 
 // The agent's news on its menu row: a new answer.
 function NewsMark() {
   return <i className="sidebar-news" aria-label="New answer" data-tip="New answer" />;
+}
+
+/** A phone's menu: the sidebar's content, named, over the page from its left, closed by ✕, Escape,
+ * a tap beside it, or a page chosen in it. */
+function MenuPanel({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  const modal = useModal(open, onClose);
+  return (
+    <dialog
+      {...modal}
+      className="menu-panel"
+      aria-label="Menu"
+      onClick={(event) => {
+        if (event.target === event.currentTarget || (event.target as Element).closest("a")) onClose();
+      }}
+    >
+      <button type="button" className="ghost menu-close" aria-label="Close" onClick={onClose}>
+        <CrossIcon size={18} />
+      </button>
+      {children}
+    </dialog>
+  );
 }
 
 export default function App() {
@@ -139,7 +153,17 @@ export default function App() {
   const [lastPages, setLastPages] = useStoredState<Partial<Record<AppName, string>>>(LAST_PAGES_KEY, {});
   if (app !== null && lastPages[app] !== page) setLastPages({ ...lastPages, [app]: page });
   const [collapsed, setCollapsed] = useStoredState(SIDEBAR_COLLAPSED_KEY, false, "local");
-  const narrow = useNarrowWindow();
+  const narrow = useMediaQuery(NARROW_WINDOW);
+  // A phone: a bar on top in place of the sidebar, its ☰ opening the menu over the page.
+  const phone = usePhone();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPath, setMenuPath] = useState(location.pathname);
+  // Closed once a page is opened, and where the screen is no longer a phone's.
+  if (menuPath !== location.pathname) {
+    setMenuPath(location.pathname);
+    setMenuOpen(false);
+  }
+  if (menuOpen && !phone) setMenuOpen(false);
   // The sidebar's icons alone, each page named on its hover: as chosen, or in a narrow window.
   const iconsOnly = collapsed || narrow;
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
@@ -158,6 +182,117 @@ export default function App() {
     const runs = runsAt(to, running);
     return { runs, told: to === "/processing/agent" && !runs && news };
   }
+
+  // The sidebar's content: in the sidebar, or named in a phone's menu (no toggle there).
+  const sidebarContent = (namesHidden: boolean, toggle: boolean) => (
+    <>
+      <Link to="/" className="sidebar-brand">
+        <img src={theme === "dark" ? logoDeepWaveDark : logoDeepWaveLight} alt="DeepWave logo" />
+        <div>
+          <strong>PAC</strong>
+          <small>Surface-wave imaging</small>
+        </div>
+      </Link>
+
+      <div className="app-switch" role="group" aria-label="App">
+        {APPS.map((one) => {
+          // An app's rows, hidden while it is not shown: their marks on its segment.
+          const hidden = one.app === app ? [] : NAV[one.app].flatMap((group) => group.items.map((item) => marksOf(item.to)));
+          const runs = hidden.some((marks) => marks.runs);
+          const told = !runs && hidden.some((marks) => marks.told);
+          return (
+            <button
+              key={one.app}
+              type="button"
+              aria-label={one.label}
+              data-tip={namesHidden ? one.label : undefined}
+              aria-pressed={app === one.app}
+              className={app === one.app ? "active" : ""}
+              onClick={() => {
+                if (one.app !== app) navigate(pageToOpen(one.app, lastPages[one.app]));
+              }}
+            >
+              {one.icon}
+              <span>{one.label}</span>
+              {runs && <i className="sidebar-running" aria-label="Running" data-tip="Running" />}
+              {told && <NewsMark />}
+            </button>
+          );
+        })}
+      </div>
+
+      <nav className="sidebar-nav">
+        {(app === null ? [] : NAV[app]).map((group) => {
+          return (
+            <div key={group.label} className="sidebar-group">
+              <div className="sidebar-group-label">{group.label}</div>
+              {group.items.map((item) => {
+                const { runs, told } = marksOf(item.to);
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
+                    }
+                    aria-label={namesHidden ? item.label : undefined}
+                    data-tip={namesHidden ? item.label : undefined}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                    {runs && (
+                      <i
+                        className="sidebar-running"
+                        aria-label="Running"
+                        data-tip={item.to === "/processing/agent" ? "Answering" : "Running"}
+                      />
+                    )}
+                    {told && <NewsMark />}
+                  </NavLink>
+                );
+              })}
+            </div>
+          );
+        })}
+      </nav>
+
+      {/* Its foot's buttons say what they do by their icons alone: no hover. */}
+      <div className="sidebar-footer">
+        {toggle && (
+          <button
+            type="button"
+            className="sidebar-toggle"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <SidebarIcon size={16} />
+          </button>
+        )}
+        <span>v{packageJson.version}</span>
+        <div className="theme-switch" role="group" aria-label="Theme">
+          <button
+            type="button"
+            aria-label="Light mode"
+            aria-pressed={theme === "light"}
+            className={theme === "light" ? "active" : ""}
+            onClick={() => setTheme("light")}
+          >
+            <SunIcon size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Dark mode"
+            aria-pressed={theme === "dark"}
+            className={theme === "dark" ? "active" : ""}
+            onClick={() => setTheme("dark")}
+          >
+            <MoonIcon size={15} />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+  const pageName = app === null ? "PAC" : (NAV[app].flatMap((group) => group.items).find((item) => item.to === location.pathname)?.label ?? "PAC");
 
   useEffect(() => {
     applyTheme(theme);
@@ -178,113 +313,27 @@ export default function App() {
     <ThemeContext.Provider value={theme}>
       <SettingsPopupContext.Provider value={popup}>
       <div className="app">
-        {/* Every hover in it opens beside its element, the icons' too where they show alone. */}
-        <aside className={iconsOnly ? "sidebar collapsed" : "sidebar"} data-tip-place="right">
-          <Link to="/" className="sidebar-brand">
-            <img src={theme === "dark" ? logoDeepWaveDark : logoDeepWaveLight} alt="DeepWave logo" />
-            <div>
-              <strong>PAC</strong>
-              <small>Surface-wave imaging</small>
-            </div>
-          </Link>
-
-          <div className="app-switch" role="group" aria-label="App">
-            {APPS.map((one) => {
-              // An app's rows, hidden while it is not shown: their marks on its segment.
-              const hidden = one.app === app ? [] : NAV[one.app].flatMap((group) => group.items.map((item) => marksOf(item.to)));
-              const runs = hidden.some((marks) => marks.runs);
-              const told = !runs && hidden.some((marks) => marks.told);
-              return (
-                <button
-                  key={one.app}
-                  type="button"
-                  aria-label={one.label}
-                  data-tip={iconsOnly ? one.label : undefined}
-                  aria-pressed={app === one.app}
-                  className={app === one.app ? "active" : ""}
-                  onClick={() => {
-                    if (one.app !== app) navigate(pageToOpen(one.app, lastPages[one.app]));
-                  }}
-                >
-                  {one.icon}
-                  <span>{one.label}</span>
-                  {runs && <i className="sidebar-running" aria-label="Running" data-tip="Running" />}
-                  {told && <NewsMark />}
-                </button>
-              );
-            })}
-          </div>
-
-          <nav className="sidebar-nav">
-            {(app === null ? [] : NAV[app]).map((group) => {
-              return (
-                <div key={group.label} className="sidebar-group">
-                  <div className="sidebar-group-label">{group.label}</div>
-                  {group.items.map((item) => {
-                    const { runs, told } = marksOf(item.to);
-                    return (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        className={({ isActive }) =>
-                          "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
-                        }
-                        aria-label={iconsOnly ? item.label : undefined}
-                        data-tip={iconsOnly ? item.label : undefined}
-                      >
-                        {item.icon}
-                        <span>{item.label}</span>
-                        {runs && (
-                          <i
-                            className="sidebar-running"
-                            aria-label="Running"
-                            data-tip={item.to === "/processing/agent" ? "Answering" : "Running"}
-                          />
-                        )}
-                        {told && <NewsMark />}
-                      </NavLink>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </nav>
-
-          {/* Its foot's buttons say what they do by their icons alone: no hover. */}
-          <div className="sidebar-footer">
-            {!narrow && (
-              <button
-                type="button"
-                className="sidebar-toggle"
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                onClick={() => setCollapsed(!collapsed)}
-              >
-                <SidebarIcon size={16} />
+        {phone ? (
+          <>
+            <header className="top-bar">
+              <Link to="/" className="top-bar-brand">
+                <img src={theme === "dark" ? logoDeepWaveDark : logoDeepWaveLight} alt="DeepWave logo" />
+              </Link>
+              <span className="top-bar-page">{pageName}</span>
+              <button type="button" className="ghost top-bar-menu" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+                <MenuIcon size={22} />
               </button>
-            )}
-            <span>v{packageJson.version}</span>
-            <div className="theme-switch" role="group" aria-label="Theme">
-              <button
-                type="button"
-                aria-label="Light mode"
-                aria-pressed={theme === "light"}
-                className={theme === "light" ? "active" : ""}
-                onClick={() => setTheme("light")}
-              >
-                <SunIcon size={15} />
-              </button>
-              <button
-                type="button"
-                aria-label="Dark mode"
-                aria-pressed={theme === "dark"}
-                className={theme === "dark" ? "active" : ""}
-                onClick={() => setTheme("dark")}
-              >
-                <MoonIcon size={15} />
-              </button>
-            </div>
-          </div>
-        </aside>
+            </header>
+            <MenuPanel open={menuOpen} onClose={() => setMenuOpen(false)}>
+              <div className="sidebar">{sidebarContent(false, false)}</div>
+            </MenuPanel>
+          </>
+        ) : (
+          // Every hover in it opens beside its element, the icons' too where they show alone.
+          <aside className={iconsOnly ? "sidebar collapsed" : "sidebar"} data-tip-place="right">
+            {sidebarContent(iconsOnly, !narrow)}
+          </aside>
+        )}
 
         <TipLayer />
         <main className="app-main">

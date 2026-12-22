@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
 import {
   expectArrowsOnTitles,
@@ -15,6 +15,7 @@ import {
   TOOLS,
   wheelToMiddle,
 } from "./plotTools";
+import { boxed, computed, inverted, PROFILE } from "./made";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -22,8 +23,6 @@ import {
 // the windows are stepped (each pick saved on, and shown over, the window whose image is shown),
 // its curves inverted, and the run reviewed in Visualization. The run and the window worked on
 // are the address's, shared by the picking and inversion pages.
-
-const PROFILE = "shots";
 
 const profileField = (page: Page) => page.getByRole("combobox", { name: "Profile", exact: true });
 const windowTitle = (page: Page) => page.locator(".pick-grid h2").first();
@@ -81,31 +80,6 @@ async function lasso(page: Page, button: "left" | "right" = "left") {
   await page.mouse.down({ button });
   for (const corner of corners.slice(1)) await page.mouse.move(...corner, { steps: 6 });
   await page.mouse.up({ button });
-}
-
-/** A run of the stored profile computed through the backend, as the Active page posts it: the
- * preset's processing, 6 receivers a window, every 3 (windows at 2.5, 5.5 and 8.5 m). */
-async function computed(request: APIRequestContext): Promise<string> {
-  const { processing } = await (await request.get(`${API_URL}/presets/active`)).json();
-  const windowing = { ...processing.windowing, receiver_count: 6, receiver_step: 3 };
-  const posted = await request.post(`${API_URL}/jobs/processing`, {
-    data: { profile: PROFILE, processing: { ...processing, windowing }, workers: 1 },
-  });
-  let job = await posted.json();
-  // Queued behind the job that runs (PAC runs one at a time), then running.
-  await expect
-    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 60_000 })
-    .not.toMatch(/^(queued|running)$/);
-  expect(job.state).toBe("succeeded");
-  return job.run;
-}
-
-/** Mode 0 picked on the window at `xmidM` of run `run`, by a box around its ridge, as PAC's tests
- * pick it (tests/test_quality.py's BOX). */
-async function boxed(request: APIRequestContext, run: string, xmidM: number) {
-  const box = { min_frequency_hz: 10, max_frequency_hz: 60, min_velocity_m_per_s: 100, max_velocity_m_per_s: 400, mode: 0 };
-  const picked = await request.post(`${API_URL}/dispersion/${encodeURIComponent(run)}/windows/${xmidM}/picks/box`, { data: box });
-  expect(picked.ok()).toBe(true);
 }
 
 /** A run of the backend's processing folder made of run `run`, as sigpipe's profile runner leaves it
@@ -1601,26 +1575,8 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   const run = await computed(request);
   await boxed(request, run, 2.5);
   await boxed(request, run, 5.5);
-  const prior = {
-    kind: "fixed",
-    layers: [
-      { max_shear_velocity_m_per_s: 400, max_thickness_m: 5 },
-      { max_shear_velocity_m_per_s: 400, min_thickness_m: null, max_thickness_m: null },
-    ],
-  };
-  const sampling = { iteration_count: 1_000, burn_in_count: 100, chain_count: 2 };
-  const invert = async (positionsM: number[]) => {
-    const posted = await request.post(`${API_URL}/jobs/inversion`, {
-      data: { folder: run, positions_m: positionsM, workers: 1, modes: [0], prior, sampling },
-    });
-    let job = await posted.json();
-    await expect
-      .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 120_000 })
-      .not.toMatch(/^(queued|running)$/);
-    expect(job.state).toBe("succeeded");
-  };
   // One window inverted, no section yet: the button waits, saying for what.
-  await invert([2.5]);
+  await inverted(request, run, [2.5]);
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=inversion`);
   const model = page.getByRole("button", { name: "Model this section" });
   await expect(model).toHaveAttribute("data-tip", "Needs 2 inverted windows.", { timeout: 10_000 });
@@ -1644,7 +1600,7 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   await card.getByRole("button", { name: "Begin the drawing" }).click();
   await expect(card.locator(".callout.error")).toContainText("Needs 2 inverted windows.");
   await expect(page).toHaveURL(/\/modeling\/drawing$/);
-  await invert([5.5]);
+  await inverted(request, run, [5.5]);
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=inversion`);
   // A job holding the run: the button waits for its end.
   await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
