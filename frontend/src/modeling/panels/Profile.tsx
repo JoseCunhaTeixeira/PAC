@@ -7,6 +7,7 @@ import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
 import { Failed, NumberField, NumberInput, Refusals, SegmentedField, Toggle } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
+import { useTouchScreen } from "../../kit/media";
 import { samplingCaution } from "../cautions";
 import { receiverSpacingM } from "../../components/records";
 import { isWithin, refusedAt } from "../api";
@@ -45,6 +46,7 @@ interface Props {
 }
 
 export function ProfilePanel({ name, drawing, preview, selection, refusals, onSelect, onEdit }: Props) {
+  const touch = useTouchScreen();
   const profile = drawing.profile;
   const set = (changes: Partial<ProfileFile>) => onEdit(editProfile(drawing, changes));
   const receiverXsM = receiverPositionsM(profile.receivers);
@@ -75,7 +77,7 @@ export function ProfilePanel({ name, drawing, preview, selection, refusals, onSe
   return (
     <div className="inspector">
       <Refusals reasons={atop} />
-      <Group title={`Receivers, ${receiverXsM.length}`} note="Place a row, or click with the receiver tool.">
+      <Group title={`Receivers, ${receiverXsM.length}`} note={touch ? "Place a row, or tap with the receiver tool." : "Place a row, or click with the receiver tool."}>
         {receiverXsM.length === 0 && <p className="note">No receivers yet.</p>}
         <NumberField
           title="Position of the first receiver"
@@ -143,7 +145,7 @@ export function ProfilePanel({ name, drawing, preview, selection, refusals, onSe
         />
         {byHand ? (
           <>
-            {shotXsM.length === 0 && <p className="note">No shots. Click with the shot tool to place one.</p>}
+            {shotXsM.length === 0 && <p className="note">{touch ? "No shots. Tap with the shot tool to place one." : "No shots. Click with the shot tool to place one."}</p>}
             {shotXsM.length > 0 && (
               <Places
                 what="Shot"

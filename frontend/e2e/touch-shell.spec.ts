@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { fingers, PHONE, SIDEWAYS, TABLET, WORDS } from "./touch";
+import { API_URL } from "../playwright.config";
+import { boxed, computed, inverted, modelProfile, seeded } from "./made";
+import { fingers, PHONE, SIDEWAYS, smallTargets, TABLET, WORDS } from "./touch";
 
 // PAC's shell by touch: on a phone (upright or sideways) a bar on top names the page and ☰ opens the
 // menu over it; a tablet keeps the sidebar. A page's head on a phone: its title whole.
@@ -102,5 +104,113 @@ test.describe("a tablet", () => {
     await expect(sidebar).toBeVisible();
     expect((await sidebar.boundingBox())!.width).toBeLessThan(100);
     await expect(page.getByRole("button", { name: WORDS.menu })).toHaveCount(0);
+  });
+});
+
+test.describe("a phone upright, on what PAC made", () => {
+  test.use(PHONE);
+  // A run computed, picked at 2.5 and 5.5 m and inverted there; a drawing seeded; a profile modeled
+  // (made again by the worker a failure restarts: the drawings once).
+  let run = "";
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(300_000);
+    const request = await playwright.request.newContext();
+    run = await computed(request);
+    await boxed(request, run, 2.5);
+    await boxed(request, run, 5.5);
+    await inverted(request, run, [2.5, 5.5]);
+    const { drawings } = await (await request.get(`${API_URL}/modeling/drawings`)).json();
+    if (!drawings.includes("touch-sized")) await seeded(request, "touch-sized");
+    if (!drawings.includes("touch-modeled")) await modelProfile(request, "touch-modeled", () => {});
+    await request.dispose();
+  });
+  const pages = () => {
+    const at = encodeURIComponent(run);
+    return {
+      home: "/",
+      active: "/processing/active?profile=shots",
+      passive: "/processing/passive?profile=noise",
+      "passive-active": "/processing/passive-active?profile=noise",
+      picking: `/processing/dispersion-picking?run=${at}&xmid=2.5`,
+      inversion: `/processing/seismic-inversion?run=${at}`,
+      petro: `/processing/petro-inversion?run=${at}`,
+      ...Object.fromEntries(["records", "dispersion", "inversion", "petro"].map((tab) => [`visualization ${tab}`, `/processing/visualization?profile=shots&run=${at}&tab=${tab}`])),
+      agent: "/processing/agent",
+      drawing: "/modeling/drawing?drawing=touch-sized",
+      ...Object.fromEntries(["model", "meshes", "shots", "waves"].map((tab) => [`modeling ${tab}`, `/modeling/visualization?profile=touch-modeled&tab=${tab}`])),
+    };
+  };
+
+  test("every control a finger's size on every page", async ({ page }) => {
+    const found: Record<string, string[]> = {};
+    for (const [name, address] of Object.entries(pages())) {
+      await page.goto(address);
+      await page.waitForLoadState("networkidle");
+      const small = await smallTargets(page);
+      if (small.length) found[name] = small;
+    }
+    expect(found).toEqual({});
+  });
+
+  test("fields are 16 px on a touch screen, so a phone does not zoom into them", async ({ page }) => {
+    for (const address of [pages().active, pages().drawing]) {
+      await page.goto(address);
+      await page.waitForLoadState("networkidle");
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea")]
+          .filter((field) => field.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(field).fontSize) < 16)
+          .map((field) => `${field.getAttribute("aria-label") ?? field.id ?? field.tagName} ${getComputedStyle(field).fontSize}`),
+      );
+      expect(small, address).toEqual([]);
+    }
+  });
+
+  test("a hold on a control shows its tip, gone 2 s after the finger lifts; a tap acts without one", async ({ page }) => {
+    await page.goto(pages().drawing);
+    const receivers = page.getByRole("button", { name: "Receivers", exact: true });
+    const shots = page.getByRole("button", { name: "Shots", exact: true });
+    await receivers.scrollIntoViewIfNeeded();
+    const finger = await fingers(page);
+    const middle = async (button: typeof receivers) => {
+      const box = (await button.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    await finger.hold(await middle(receivers), 700);
+    const tip = page.getByRole("tooltip");
+    await expect(tip).toContainText(WORDS.tipPlace);
+    await page.waitForTimeout(1_000);
+    await expect(tip).toBeVisible();
+    await page.waitForTimeout(1_500);
+    await expect(tip).toHaveCount(0);
+    await expect(receivers).toHaveAttribute("aria-pressed", "false");
+    await finger.tap(await middle(shots));
+    await expect(shots).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(500);
+    await expect(tip).toHaveCount(0);
+  });
+
+  test("a tap between the windows' rail's cells opens the nearest window", async ({ page }) => {
+    await page.goto(pages().picking);
+    const cells = page.getByRole("listbox", { name: "Windows along the profile" }).getByRole("option");
+    await expect(cells).toHaveCount(3);
+    const [middle, last] = [(await cells.nth(1).boundingBox())!, (await cells.nth(2).boundingBox())!];
+    // In the gap after the middle cell, past the finger's reach (Chromium moves a tap a few px onto a
+    // button by itself), nearer the middle cell than the last.
+    const gap = last.x - (middle.x + middle.width);
+    expect(gap).toBeGreaterThan(20);
+    const x = middle.x + middle.width + 10;
+    expect(x).toBeLessThan((middle.x + middle.width / 2 + last.x + last.width / 2) / 2);
+    await (await fingers(page)).tap({ x, y: middle.y + middle.height / 2 });
+    await expect(page).toHaveURL(/xmid=5\.5/);
+  });
+
+  test("a text naming a mouse's click says a finger's words on a touch screen", async ({ page }) => {
+    await page.goto(pages().drawing);
+    await expect(page.getByRole("button", { name: "Add points", exact: true })).toHaveAttribute("data-tip", new RegExp(WORDS.tipPoint));
+    await expect(page.getByRole("button", { name: "Outline", exact: true })).toHaveAttribute("data-tip", new RegExp(WORDS.tipOutline));
+    await expect(page.getByRole("button", { name: "Receivers", exact: true })).toHaveAttribute("data-tip", new RegExp(WORDS.tipPlace));
+    await expect(page.getByRole("button", { name: "Shots", exact: true })).toHaveAttribute("data-tip", new RegExp(WORDS.tipPlace));
+    await page.goto(pages().picking);
+    await expect(page.locator(".card-title", { hasText: "Windows" })).toHaveAttribute("data-tip", WORDS.pickingOne);
   });
 });

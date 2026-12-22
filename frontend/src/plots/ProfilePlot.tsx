@@ -16,6 +16,7 @@ import {
 } from "./profileDraw";
 import { Plot } from "../kit/kit";
 import { TipLines } from "../kit/TipLines";
+import { useTouchScreen } from "../kit/media";
 import type { Tip } from "../kit/tips";
 import { profileExtent, type ProfileGeometry } from "./profile";
 import { vizPalette } from "./palette";
@@ -82,6 +83,9 @@ export function ProfilePlot({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
+  // A tap's words on a touch screen.
+  const touch = useTouchScreen();
+  const press = touch ? "tap" : "click";
   const axes = canvasPalette(theme);
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
@@ -170,14 +174,14 @@ export function ProfilePlot({
           : {
               title: shot.name,
               values: `${num(shot.positionM, 4)} m`,
-              notes: [ringed.has(shot.name) ? "shown under the profile" : "click to show it"],
+              notes: [ringed.has(shot.name) ? "shown under the profile" : `${press} to show it`],
             };
       }
       const use = shotUse.get(shot.name);
       const notes: string[] = [];
       if (use) notes.push(use.why);
       else if (selectedWindow) notes.push(`${num(Math.abs(shot.positionM - selectedWindow.xmid_m), 4)} m from the window's center`);
-      if (onShot) notes.push("click to open its record");
+      if (onShot) notes.push(`${press} to open its record`);
       return { title: `Shot ${shot.name}`, values: `${num(shot.positionM, 4)} m`, notes };
     }
     if (hit.row === "receiver") {
@@ -191,14 +195,14 @@ export function ProfilePlot({
         title: xmidText(window.xmid_m),
         notes: [
           stacked.has(window.key) ? "stacks the selected record" : "does not stack it",
-          ...(onWindow ? ["click to open its dispersion"] : []),
+          ...(onWindow ? [`${press} to open its dispersion`] : []),
         ],
       };
     }
     const cell = windowCells.find((one) => one.key === window.key);
     if (!cell) return { title: xmidText(window.xmid_m) };
     return cellTip(cell.hover);
-  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, profile, ringed, stacked, windowCells, onShot, onWindow]);
+  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, profile, ringed, stacked, windowCells, onShot, onWindow, press]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -44,6 +44,7 @@ import { live } from "../components/jobs";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { useAddress } from "../components/address";
 import { useJson } from "../kit/useJson";
+import { useTouchScreen } from "../kit/media";
 import { useAskedInTurn } from "../kit/askedInTurn";
 import { holdSaid, holdTone, useRunHold } from "../components/runHold";
 import { useRuns } from "../components/runs";
@@ -92,17 +93,25 @@ import type {
 import { plural, unfilled, useWrongCount } from "../kit/numbers";
 
 // The tools down the rail, in their groups: each its name, what it does (on hover, after its key)
-// where its name does not say it, its key and its icon. The view's tools (the pointer, the zoom)
-// bare, as on every plot: no hover. The pointer's drag on the ground moves the view.
-const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: ReactNode }[][] = [
+// where its name does not say it, its key and its icon; on a touch screen, a finger's words and no
+// key. The view's tools (the pointer, the zoom) bare, as on every plot: no hover. The pointer's drag
+// on the ground moves the view.
+const TOOLS: { tool: Tool; label: string; tip?: string; touchTip?: string; key: string; icon: ReactNode }[][] = [
   [{ tool: "zoom", label: "Zoom", key: "z", icon: <ZoomIcon /> }],
   [
     { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
-    { tool: "point", label: "Add points", tip: "Click to add, right-click to remove", key: "p", icon: <AddPointIcon /> },
+    {
+      tool: "point",
+      label: "Add points",
+      tip: "Click to add, right-click to remove",
+      touchTip: "Tap to add, hold to remove",
+      key: "p",
+      icon: <AddPointIcon />,
+    },
   ],
   [
     { tool: "interface", label: "Interface", tip: "Splits a layer, drawn left to right", key: "i", icon: <InterfaceIcon /> },
-    { tool: "outline", label: "Outline", tip: "Click points, Enter closes it", key: "o", icon: <OutlineIcon /> },
+    { tool: "outline", label: "Outline", tip: "Click points, Enter closes it", touchTip: "Tap points, Done closes it", key: "o", icon: <OutlineIcon /> },
     { tool: "circle", label: "Circle", key: "c", icon: <CircleIcon /> },
     { tool: "ellipse", label: "Ellipse", key: "e", icon: <EllipseIcon /> },
     { tool: "rectangle", label: "Rectangle", key: "r", icon: <RectangleIcon /> },
@@ -112,8 +121,22 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
     { tool: "water_table", label: "Water table", tip: "Drawn left to right", key: "w", icon: <WaterTableIcon /> },
   ],
   [
-    { tool: "receivers", label: "Receivers", tip: "Click to place, right-click to remove", key: "g", icon: <ReceiversIcon /> },
-    { tool: "shots", label: "Shots", tip: "Click to place, right-click to remove", key: "s", icon: <ShotsIcon /> },
+    {
+      tool: "receivers",
+      label: "Receivers",
+      tip: "Click to place, right-click to remove",
+      touchTip: "Tap to place, hold to remove",
+      key: "g",
+      icon: <ReceiversIcon />,
+    },
+    {
+      tool: "shots",
+      label: "Shots",
+      tip: "Click to place, right-click to remove",
+      touchTip: "Tap to place, hold to remove",
+      key: "s",
+      icon: <ShotsIcon />,
+    },
   ],
 ];
 
@@ -147,6 +170,8 @@ interface Opened {
 }
 
 export default function DrawingPage() {
+  // Save's tip, its key, left out on a touch screen.
+  const touch = useTouchScreen();
   // The drawing open, in the address as each page keeps what it shows; opened from the menu, the
   // one this tab had. None open: none kept either, so that none comes back.
   const [params, update] = useAddress(PLACE_KEY);
@@ -315,7 +340,7 @@ export default function DrawingPage() {
             <button
               type="button"
               className="secondary"
-              data-tip="Save (Ctrl+S)"
+              data-tip={touch ? undefined : "Save (Ctrl+S)"}
               disabled={!dirty || saving || running}
               onClick={() => void save()}
             >
@@ -505,6 +530,8 @@ interface EditorProps {
 }
 
 function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRunning, onFound, shownAsked, onShown }: EditorProps) {
+  // A finger's words, and no keys, on a touch screen.
+  const touch = useTouchScreen();
   const drawing = history.present;
   const [tool, setTool] = useState<Tool>("select");
   const [snap, setSnap] = useState(false);
@@ -772,7 +799,11 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                   data-tip={
                     VIEW_TOOLS.includes(one.tool)
                       ? undefined
-                      : [`${one.label} (${one.key.toUpperCase()})`, one.tip, offered(one.tool) ? undefined : notOffered(one.tool)]
+                      : [
+                          touch ? one.label : `${one.label} (${one.key.toUpperCase()})`,
+                          (touch && one.touchTip) || one.tip,
+                          offered(one.tool) ? undefined : notOffered(one.tool),
+                        ]
                           .filter(Boolean)
                           .join("\n")
                   }
@@ -790,7 +821,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             type="button"
             aria-pressed={meshShown}
             aria-label="Show the mesh"
-            data-tip="Show the chosen shot's mesh (M)"
+            data-tip={touch ? "Show the chosen shot's mesh" : "Show the chosen shot's mesh (M)"}
             data-tip-place="right"
             onClick={() => setMeshShown(!meshShown)}
           >
@@ -828,7 +859,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                     className="icon ghost"
                     aria-pressed={snap}
                     aria-label="Snap to grid lines"
-                    data-tip="Snap to the grid lines (N)"
+                    data-tip={touch ? "Snap to the grid lines" : "Snap to the grid lines (N)"}
                     onClick={() => setSnap(!snap)}
                   >
                     <SnapIcon size={16} />
@@ -838,7 +869,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                     type="button"
                     className="icon ghost"
                     aria-label="Undo"
-                    data-tip="Undo (Ctrl+Z)"
+                    data-tip={touch ? "Undo" : "Undo (Ctrl+Z)"}
                     disabled={!history.past.length}
                     onClick={() => travel(undo(history))}
                   >
@@ -848,7 +879,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                     type="button"
                     className="icon ghost"
                     aria-label="Redo"
-                    data-tip="Redo (Ctrl+Shift+Z)"
+                    data-tip={touch ? "Redo" : "Redo (Ctrl+Shift+Z)"}
                     disabled={!history.future.length}
                     onClick={() => travel(redo(history))}
                   >

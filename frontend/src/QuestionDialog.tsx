@@ -3,6 +3,7 @@ import { API } from "./api";
 import { CheckIcon, CrossIcon } from "./kit/icons";
 import { Badge, Callout, Failed, Segmented } from "./kit/kit";
 import { useModal } from "./kit/modal";
+import { useTouchScreen } from "./kit/media";
 import { xmidText } from "./kit/numbers";
 import { useStoredState } from "./kit/stored";
 import { useJson } from "./kit/useJson";
@@ -221,6 +222,7 @@ function Picks({
   onPickByHand: (xmidM: number) => void;
   version: number;
 }) {
+  const touch = useTouchScreen();
   const run = question.run ?? "";
   const [row] = question.rows;
   const { xmidsM, modeCounts } = useRun(run, version);
@@ -296,8 +298,8 @@ function Picks({
           const clicking = curveless.has(place)
             ? ["Left out", "Pick it by hand to invert it"]
             : out
-              ? ["Left out", "Click to invert it again"]
-              : ["Click to leave it out"];
+              ? ["Left out", touch ? "Tap to invert it again" : "Click to invert it again"]
+              : [touch ? "Tap to leave it out" : "Click to leave it out"];
           return (
             <figure key={xmidM} className={out ? "question-window left-out" : "question-window"}>
               {picture ? (
@@ -362,6 +364,7 @@ export function QuestionDialog({
   onAnswer?: (answer: Answer) => void;
   kept?: number | null;
 }) {
+  const touch = useTouchScreen();
   const readOnly = onAnswer === undefined;
   const modal = useModal(open, onClose);
   const titleId = useId();
@@ -451,7 +454,9 @@ export function QuestionDialog({
                 ? "As it was asked. The row kept is marked."
                 : set
                   ? "Keep one row for the whole profile. Its images run along the profile, left to right."
-                  : "Click a window to leave it out. Pick by hand to change its curve."}
+                  : touch
+                    ? "Tap a window to leave it out. Pick by hand to change its curve."
+                    : "Click a window to leave it out. Pick by hand to change its curve."}
             </p>
             {/* The steps kept, each a way back to it (a remark, sent as the user sends it), then
                 the step asked. */}

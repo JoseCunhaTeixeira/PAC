@@ -2835,3 +2835,62 @@ button.run-issue.wrong:hover {
     }
   }
 }
+
+/* A touch screen (kit/media.ts's TOUCH_QUERY): every control a finger's size, 40 px at least
+   (plots' tools too), fields' text 16 px (a phone zooms into smaller), the windows' rail taller
+   (its cells keep the profile's scale: a tap opens the nearest, PositionRail.tsx), and nothing a
+   finger holds selected or offered to copy. */
+@media (pointer: coarse) {
+  :root {
+    --tool-height: 40px;
+  }
+
+  button,
+  select,
+  textarea,
+  summary,
+  [role="tab"],
+  input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 40px;
+  }
+
+  button,
+  [role="tab"] {
+    min-width: 40px;
+  }
+
+  summary {
+    align-content: center;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .rail-lane {
+    height: 44px;
+  }
+
+  button.rail-cell {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  [data-tip],
+  canvas,
+  svg,
+  .rail {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}

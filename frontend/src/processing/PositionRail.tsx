@@ -3,6 +3,7 @@ import { cellMetres, cellWidth, COUNT_MIN_W } from "../plots/profileDraw";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { capitalized } from "../kit/tips";
 import { xmidText } from "../kit/numbers";
+import { useTouchScreen } from "../kit/media";
 
 // The windows along the profile as a rail of cells across the card, each at its window's middle (a
 // window missing, a gap), a receiver's spacing wide whatever the windows' step (a larger step,
@@ -124,6 +125,9 @@ export function PositionRail({
   const [railRef, width] = useContainerWidth<HTMLDivElement>();
   // What the drag sets the cells it crosses to, while the button is held.
   const painting = useRef<boolean | null>(null);
+  // On a touch screen a tap anywhere on the rail takes the nearest window: the cells keep the
+  // profile's scale, narrower than a finger.
+  const touch = useTouchScreen();
   useEffect(() => {
     const stop = () => {
       painting.current = null;
@@ -146,6 +150,24 @@ export function PositionRail({
               role="listbox"
               aria-label="Windows along the profile"
               aria-multiselectable={onPaint ? true : undefined}
+              onClick={
+                touch
+                  ? (event) => {
+                      if (event.target !== event.currentTarget) return;
+                      const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+                      const nearest = cells
+                        .filter((cell) => cell.tone !== "off")
+                        .reduce<RailCell | null>(
+                          (best, cell) =>
+                            best && Math.abs(left(best.xmidM) + cellWidthPx / 2 - x) <= Math.abs(left(cell.xmidM) + cellWidthPx / 2 - x) ? best : cell,
+                          null,
+                        );
+                      if (!nearest) return;
+                      if (onPaint) onPaint(nearest.xmidM, !isActive(nearest.xmidM));
+                      else onClick?.(nearest.xmidM);
+                    }
+                  : undefined
+              }
             >
               {cells.map((cell) => {
                 // How many modes were picked in it, when more than one (a cell wide enough).

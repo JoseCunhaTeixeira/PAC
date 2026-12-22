@@ -1245,3 +1245,11 @@
     overflow-y: visible;
   }
 }
+
+/* A touch screen (kit/media.ts's TOUCH_QUERY): the tools 44 px. */
+@media (pointer: coarse) {
+  .modeling .tool-rail button {
+    width: 44px;
+    height: 44px;
+  }
+}

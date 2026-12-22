@@ -3,6 +3,7 @@ import { PROCESSING_PLACE, useAddress } from "../components/address";
 import { CrosshairIcon, RulerIcon, StrataIcon } from "../kit/icons";
 import { Badge, Callout, Card, Empty, Failed, Loading, Page, Segmented } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
+import { useTouchScreen } from "../kit/media";
 import { RunSelect, RunsLoading } from "../components/RunSelect";
 import { PickedSection } from "./visualization/PickedSection";
 import { pickingCell, type WindowAt, sameXmid } from "./picking";
@@ -22,6 +23,7 @@ const CURVE_TONES: [RailTone, string][] = [
 ];
 
 export default function DispersionPickingPage() {
+  const touch = useTouchScreen();
   // The run and the window: the address's, shared with the inversion pages.
   const [params, update] = useAddress(PROCESSING_PLACE);
   const folder = params.get("run") ?? "";
@@ -87,7 +89,7 @@ export default function DispersionPickingPage() {
           <Card
             icon={<RulerIcon size={17} />}
             title="Windows"
-            hint="Click one, or ← →."
+            hint={touch ? "Tap one, or ← →." : "Click one, or ← →."}
             aside={
               <RailLegend groups={legend} modes={picked.some((position) => position.modes.length > 1)}>
                 <Badge
@@ -131,7 +133,7 @@ export default function DispersionPickingPage() {
             <Card
               icon={<StrataIcon size={17} />}
               title="Pseudo-sections"
-              hint="Click a column to open its window."
+              hint={touch ? "Tap a column to open its window." : "Click a column to open its window."}
               plots
               aside={
                 <Segmented

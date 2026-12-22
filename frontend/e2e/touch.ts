@@ -126,7 +126,8 @@ export async function misfits(page: Page): Promise<string[]> {
     };
     const shown = [...document.querySelectorAll("canvas, svg, button, input, select, textarea, a[href], [role=tab]")].filter((element) => {
       const box = element.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0 || getComputedStyle(element).visibility === "hidden") return false;
+      // Seen: not in a closed fold, not hidden.
+      if (box.width === 0 || box.height === 0 || !element.checkVisibility({ visibilityProperty: true })) return false;
       // An icon in a control goes with its control; a plot's svg is one at least 100 px across.
       if (element.tagName.toLowerCase() === "svg") return !element.closest("button, a, svg *") && box.width >= 100;
       return true;
@@ -144,8 +145,9 @@ export async function misfits(page: Page): Promise<string[]> {
   });
 }
 
-/** The controls a finger would miss: those under `minPx` across or tall (a checkbox or a radio by the
- * label it is in), named with their size. */
+/** The controls a finger would miss: those seen under `minPx` across or tall (a checkbox or a radio
+ * by the label it is in), named with their size. The windows' rail's cells are left out: they keep the
+ * profile's scale, a tap on the rail opening the nearest. */
 export async function smallTargets(page: Page, minPx = 40): Promise<string[]> {
   return page.evaluate((least) => {
     const found: string[] = [];
@@ -153,8 +155,9 @@ export async function smallTargets(page: Page, minPx = 40): Promise<string[]> {
       if (element instanceof HTMLInputElement && element.type === "hidden") continue;
       const target =
         element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio") ? (element.closest("label") ?? element) : element;
+      if (element.closest(".rail-cells")) continue;
       const box = target.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0 || getComputedStyle(target).visibility === "hidden") continue;
+      if (box.width === 0 || box.height === 0 || !target.checkVisibility({ visibilityProperty: true })) continue;
       if (box.width >= least && box.height >= least) continue;
       const label = element.getAttribute("aria-label") ?? element.textContent ?? element.tagName;
       found.push(`${element.tagName.toLowerCase()} "${label.trim().replace(/\s+/g, " ").slice(0, 30)}" ${Math.round(box.width)}×${Math.round(box.height)}`);

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { type Finger, type Gesture, HOLD_MS, nextGesture, TIP_STAYS_MS } from "../kit/fingers";
 import { TooltipLines } from "../kit/TipLines";
 
 // Every element with a `data-tip` says it on hover, and on a keyboard's focus (the field reached by
@@ -11,6 +12,8 @@ import { TooltipLines } from "../kit/TipLines";
 // tip in it: the collapsed sidebar's), `data-tip-tone="danger"` says what is wrong (a number
 // field's issue) in red. A tip that would leave the window's bottom opens over its element. An
 // element's in a modal dialog is drawn in that dialog: the browser shows the dialog over the page.
+// On a touch screen a finger's hold says it (kit/fingers.ts): shown while held and a moment after the
+// lift, the lift choosing nothing.
 
 interface Shown {
   lines: string[];
@@ -40,7 +43,9 @@ export function TipLayer() {
     let byKeyboard = false;
     function show(event: Event) {
       const target = event.target instanceof Element ? event.target : null;
-      const element = target?.closest<HTMLElement>("[data-tip]") ?? null;
+      showFor(target?.closest<HTMLElement>("[data-tip]") ?? null);
+    }
+    function showFor(element: HTMLElement | null) {
       const text = element?.dataset.tip;
       if (!element || !text) {
         setShown(null);
@@ -74,6 +79,43 @@ export function TipLayer() {
     function focused(event: FocusEvent) {
       if (byKeyboard) show(event);
     }
+    // A finger's hold: the element it landed on, the gesture, the tip it shows (none elsewhere: a hold
+    // there does nothing), the hold's timer and the tip's once the finger lifts.
+    let landedOn: Element | null = null;
+    let gesture: Gesture = { kind: "none" };
+    let fingers: Finger[] = [];
+    let holding: HTMLElement | null = null;
+    let holdTimer = 0;
+    let goneTimer = 0;
+    function step(event: TouchEvent | null) {
+      if (event) fingers = [...event.touches].map((touch) => ({ id: touch.identifier, at: [touch.clientX, touch.clientY] as const }));
+      const next = nextGesture(gesture, fingers, performance.now(), () => false);
+      gesture = next.gesture;
+      window.clearTimeout(holdTimer);
+      if (gesture.kind === "pressed") holdTimer = window.setTimeout(() => step(null), HOLD_MS - (performance.now() - gesture.sinceMs));
+      for (const happening of next.happened) {
+        if (happening.type === "hold") {
+          holding = landedOn?.closest<HTMLElement>("[data-tip]") ?? null;
+          if (holding) {
+            window.clearTimeout(goneTimer);
+            showFor(holding);
+          }
+        } else if (happening.type === "holdEnd" && holding) {
+          // The lift's click: the hold chose nothing.
+          event?.preventDefault();
+          holding = null;
+          goneTimer = window.setTimeout(hide, TIP_STAYS_MS);
+        }
+      }
+    }
+    function touched(event: TouchEvent) {
+      if (gesture.kind === "none") landedOn = event.target instanceof Element ? event.target : null;
+      step(event);
+    }
+    // A hold's menu (a phone's long press) over a tip left out: the tip says it.
+    function menu(event: MouseEvent) {
+      if ((gesture.kind === "pressed" || gesture.kind === "held") && landedOn?.closest("[data-tip]")) event.preventDefault();
+    }
     document.addEventListener("mouseover", show);
     document.addEventListener("mouseleave", hide);
     document.addEventListener("focusin", focused);
@@ -81,6 +123,11 @@ export function TipLayer() {
     window.addEventListener("keydown", keyed, true);
     window.addEventListener("scroll", hide, true);
     window.addEventListener("mousedown", pointed, true);
+    document.addEventListener("touchstart", touched, { capture: true, passive: true });
+    document.addEventListener("touchmove", touched, { capture: true, passive: true });
+    document.addEventListener("touchend", touched, { capture: true, passive: false });
+    document.addEventListener("touchcancel", touched, { capture: true, passive: true });
+    document.addEventListener("contextmenu", menu, true);
     return () => {
       document.removeEventListener("mouseover", show);
       document.removeEventListener("mouseleave", hide);
@@ -89,6 +136,13 @@ export function TipLayer() {
       window.removeEventListener("keydown", keyed, true);
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("mousedown", pointed, true);
+      document.removeEventListener("touchstart", touched, true);
+      document.removeEventListener("touchmove", touched, true);
+      document.removeEventListener("touchend", touched, true);
+      document.removeEventListener("touchcancel", touched, true);
+      document.removeEventListener("contextmenu", menu, true);
+      window.clearTimeout(holdTimer);
+      window.clearTimeout(goneTimer);
     };
   }, []);
 
