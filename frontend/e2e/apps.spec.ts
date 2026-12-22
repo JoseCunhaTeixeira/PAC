@@ -229,6 +229,33 @@ test("the sidebar collapses to its icons and expands, as chosen on every visit, 
   await again.menu.screenshot({ path: test.info().outputPath("narrow-sidebar.png") });
 });
 
+test("a page takes the whole room beside the sidebar: its margins the same on both sides, the sidebar expanded or collapsed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1_920, height: 1_080 });
+  await page.goto("/processing/active?profile=shots");
+  const card = page.locator(".card").first();
+  const MARGIN_PX = 1; // Two margins the same: under a pixel apart.
+  // From the left of the room the page is given (beside the sidebar) to the card's, and from the
+  // card's right to the room's (its scroll bar left out).
+  const margins = async () => {
+    const box = (await card.boundingBox())!;
+    const room = await page.locator(".page").first().evaluate((shown) => {
+      const parent = shown.parentElement!;
+      const left = parent.getBoundingClientRect().left + parent.clientLeft;
+      return { left, right: left + parent.clientWidth };
+    });
+    return [box.x - room.left, room.right - (box.x + box.width)];
+  };
+  const expanded = await margins();
+  expect(Math.abs(expanded[0] - expanded[1])).toBeLessThan(MARGIN_PX);
+  await sidebar(page).getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(sidebar(page)).toHaveCSS("width", "72px");
+  const collapsed = await margins();
+  expect(Math.abs(collapsed[0] - expanded[0])).toBeLessThan(MARGIN_PX);
+  expect(Math.abs(collapsed[1] - expanded[1])).toBeLessThan(MARGIN_PX);
+});
+
 test("every page's title and subtitle show whole in a 1 024 px window", async ({ page }) => {
   await page.setViewportSize({ width: 1_024, height: 768 });
   const paths = ["/processing/agent", "/processing/active", "/processing/passive-active", "/processing/passive", "/processing/dispersion-picking", "/processing/seismic-inversion", "/processing/petro-inversion", "/processing/visualization", "/modeling/drawing", "/modeling/visualization", "/modeling/soils", "/modeling/wavelets"];

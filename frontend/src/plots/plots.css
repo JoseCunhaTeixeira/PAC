@@ -17,9 +17,16 @@
   display: flex;
 }
 
-/* Its − and + (a touch screen's, kit's ScaleSteps) after it, a tools' gap apart. */
+/* Its − and + (a touch screen's, kit's ScaleSteps) after it, a tools' gap apart (a phone's
+   narrower, as its tools', kit.css). */
 .normalization .scale-steps {
   margin-left: 8px;
+}
+
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
+  .normalization .scale-steps {
+    margin-left: 6px;
+  }
 }
 
 /* A gather's time line: the frame of a shot's waves shown beside it. */

@@ -50,7 +50,6 @@
   --sidebar-w: 264px;
   --sidebar-collapsed-w: 72px;
   --sidebar-padding-x: 12px;
-  --page-w: 1280px;
   --font-mono: "JetBrains Mono Variable", monospace;
 
   /* The states' colours, on every page (the canvases' too, theme.ts's tokens): within limits,

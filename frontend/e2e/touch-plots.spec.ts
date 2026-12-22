@@ -225,6 +225,14 @@ test.describe("a plot's own scale by − and +", () => {
   });
   const tab = (name: string) => `/modeling/visualization?profile=touch-modeled&tab=${name}`;
 
+  test("on a phone upright, a record's normalization, its − and + and the tools on one row", async ({ page }) => {
+    await page.goto(tab("shots"));
+    const views = page.locator(".modeled-profile-views");
+    const groups = ["Normalization", "Scale", "What a drag does"].map((name) => views.getByRole("group", { name }).first());
+    const tops = await Promise.all(groups.map(async (group) => (await boxOf(group)).y));
+    for (const top of tops) expect(Math.abs(top - tops[0])).toBeLessThanOrEqual(1);
+  });
+
   test("− and + scale a record's traces and the waves' motion on a touch screen", async ({ page, browser }) => {
     // A shot's record: its traces' ink.
     await page.goto(tab("shots"));

@@ -1,10 +1,8 @@
 /* The page kit (kit.tsx). */
 
-/* Every page the same width. */
+/* Every page the whole room it is given, its margins the same whatever the left menu's width. */
 .page {
-  max-width: var(--page-w);
-  margin: 0 auto;
-  padding: 34px 40px 96px;
+  padding: 24px 24px 96px;
 }
 
 /* Every page's header the same height, its art drawn alike: its title one line, its subtitle one
@@ -419,7 +417,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
-  padding: 20px 22px;
+  padding: 16px;
 }
 
 .card + .card,
@@ -2775,12 +2773,25 @@ button.run-issue.wrong:hover {
   gap: 4px;
 }
 
-/* A phone (kit/media.ts's PHONE_QUERY): the page's sides narrow, its head as tall as its words (the
-   title whole, its line whole, no art); the run bar across the screen's foot, packed; a popup the
-   whole screen. Sideways, the head compact and the run bar on one line. */
+/* A phone (kit/media.ts's PHONE_QUERY): the page's and the cards' sides narrow, a plot's buttons
+   closer (a records plot's three groups on one row on a phone 380 px wide and more), its head as
+   tall as its words (the title whole, its line whole, no art); the run bar across the screen's foot,
+   packed; a popup the whole screen. Sideways, the head compact and the run bar on one line. */
 @media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
   .page {
     padding: 14px 12px 80px;
+  }
+
+  .card {
+    padding: 14px 12px;
+  }
+
+  .plot-tools {
+    gap: 6px;
+  }
+
+  .plot-tools .segmented button {
+    padding: 3px 8px;
   }
 
   .page-hero {
