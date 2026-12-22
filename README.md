@@ -13,13 +13,17 @@ PAC runs entirely **on your own computer**. You start it once, then use it throu
 - **Automated dispersion analysis:** extracts and visualizes dispersion images and curves.
 - **Seismic inversion:** turns dispersion curves into shear-wave velocity profiles by Bayesian inversion (sigpipe). The number of layers is chosen by the data, or set by you; each model's dispersion curve is computed by sigpipe's compiled core (surf96, in Rust).
 - **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex): the model bundled with sigpipe, or your site's own, imported on the page as a zip of its folder.
+- **Modeling:** draw a ground (layers, shapes, soils), place receivers and shots, and model its records with SPECFEM2D.
 - **User-friendly interface:** streamlined workflow with visualization capabilities.
 - **Agent:** PACo, an AI assistant that takes a profile through its processing with you, step by step (you choose among dispersion images at each step, check the picks, and it inverts the profile), and answers in plain words about MASW or how to use PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
 
 ## Overview
-<img width="1643" height="1738" alt="pac-home" src="https://github.com/user-attachments/assets/c060f45f-52aa-4c34-a6b5-7689c2f9b046" />
-<img width="1641" height="1740" alt="pac-visu" src="https://github.com/user-attachments/assets/0f791ee5-b1af-4260-982a-3f644b9b7ae1" />
-<img width="1672" height="735" alt="pac-agent" src="https://github.com/user-attachments/assets/d80f84a2-fec0-4d74-b6a8-181ef914b10b" />
+<img alt="Active computing: a profile's shots, receivers and MASW windows" src="docs/readme/active.png" />
+<img alt="Dispersion picking: a window's dispersion image and its picked curve" src="docs/readme/picking.png" />
+<img alt="Visualization: the profile's Vs, uncertainty and interface sections" src="docs/readme/inversion.png" />
+<img alt="AI agent: PACo answering a question about the profile's inversion" src="docs/readme/agent.png" />
+<img alt="Drawing: a ground drawn with its receivers and shots, ready to model" src="docs/readme/drawing.png" />
+<img alt="Modeling's Visualization: a modeled shot's waves through the ground and its record" src="docs/readme/waves.png" />
 
 ## Running the app
 
