@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { API, fetchJson, messageOf, Refused } from "../api";
 import { DispersionImageCanvas } from "../plots/DispersionImageCanvas";
 import { DRAG_TOOLS, PICK_TOOLS } from "../kit/dragTools";
-import { ArrowRightIcon, CheckIcon, ImageIcon, SparklesIcon, SpectrumIcon, TrashIcon } from "../kit/icons";
+import { ArrowRightIcon, CheckIcon, ImageIcon, LassoIcon, SparklesIcon, SpectrumIcon, TrashIcon } from "../kit/icons";
 import { AskInPlace, Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { bringIntoView } from "../components/stayPut";
@@ -46,38 +46,41 @@ function AutoPick({
   const changed = kept === null ? {} : { max_wavelength_in_window_lengths: Number.isNaN(kept) ? null : kept };
   return (
     <span className="pick-auto">
-      or
-      <button
-        type="button"
-        className="tinted"
-        onClick={() => onPick(changed)}
-        disabled={disabled || picking || wrong}
-        data-tip={`Pick ${modeName(WAVE_TYPE, 0)} on this window's image\nReplaces the current one, keeps your other picks`}
-      >
-        <SparklesIcon size={14} /> {picking ? "Picking…" : `Auto-pick ${modeName(WAVE_TYPE, 0)}`}
-      </button>
-      {reach !== null && (
-        <label className="pick-reach">
-          λ ≤
-          <NumberInput
-            value={reach}
-            onChange={setKept}
-            min={1}
-            optional="any"
-            unit="window lengths"
-            title={"Longest wavelength to pick\nEmpty means any"}
-            aria-label="Longest wavelength Auto-pick keeps"
-          />
-          window lengths
-        </label>
-      )}
+      <span className="pick-or">or</span>
+      <span className="pick-auto-row">
+        <button
+          type="button"
+          className="tinted"
+          onClick={() => onPick(changed)}
+          disabled={disabled || picking || wrong}
+          data-tip={`Pick ${modeName(WAVE_TYPE, 0)} on this window's image\nReplaces the current one, keeps your other picks`}
+        >
+          <SparklesIcon size={14} /> {picking ? "Picking…" : `Auto-pick ${modeName(WAVE_TYPE, 0)}`}
+        </button>
+        {reach !== null && (
+          <label className="pick-reach">
+            λ ≤
+            <NumberInput
+              value={reach}
+              onChange={setKept}
+              min={1}
+              optional="any"
+              unit="window lengths"
+              title={"Longest wavelength to pick\nEmpty means any"}
+              aria-label="Longest wavelength Auto-pick keeps"
+            />
+            window lengths
+          </label>
+        )}
+      </span>
     </span>
   );
 }
 
 /** A run's window picked, as the Dispersion picking page and the assistant's picking popup pick
- * it: its image with the lasso (its mode, Pick, Clear lasso), Auto-pick and the arrows to the
- * windows `xmidsM` beside it (← → too), then its picked curves, each deletable. `onWindow` asks
+ * it: its image with the arrows to the windows `xmidsM` (← → too); beside it, above its picked
+ * curves (each deletable), the lasso's steps (its mode, Pick, Clear lasso) and Auto-pick (the
+ * user's: on the right, over the list). `onWindow` asks
  * another window; `onPicked` runs after each pick, Auto-pick and deletion. While `frozen` (a job
  * holds the run), its window seen, nothing on it changed: no lasso, its controls greyed. Read
  * again at each `version`, its picks alone at each `picksVersion` (another tab's picks). */
@@ -333,6 +336,11 @@ export function WindowPicking({
               dragMode={tool}
               maxHeightPx={maxImageHeightPx}
             />
+          </Card>
+          </PlotBox>
+
+          <div className="stack pick-side">
+          <Card icon={<LassoIcon size={17} />} title="Pick a new curve">
             <fieldset className="frozen" disabled={frozen}>
             <div className="pick-bar" aria-label="Pick a new curve">
               <button
@@ -367,21 +375,23 @@ export function WindowPicking({
                 />
               </label>
               <ArrowRightIcon size={14} />
-              <button
-                type="button"
-                onClick={handlePick}
-                disabled={!current || !pendingPolygon || mode === null || lassoPicking}
-              >
-                <span className="pick-number">3</span> Pick
-              </button>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setLasso(null)}
-                disabled={!pendingPolygon}
-              >
-                Clear lasso
-              </button>
+              <span className="pick-row">
+                <button
+                  type="button"
+                  onClick={handlePick}
+                  disabled={!current || !pendingPolygon || mode === null || lassoPicking}
+                >
+                  <span className="pick-number">3</span> Pick
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setLasso(null)}
+                  disabled={!pendingPolygon}
+                >
+                  Clear lasso
+                </button>
+              </span>
               <AutoPick disabled={!current} picking={autoPicking} onPick={handleAutoPick} />
             </div>
             </fieldset>
@@ -397,7 +407,6 @@ export function WindowPicking({
               </Callout>
             )}
           </Card>
-          </PlotBox>
 
           <Card icon={<SpectrumIcon size={17} />} title="Picked curves">
             {shown.picks.curves.length === 0 ? (
@@ -449,6 +458,7 @@ export function WindowPicking({
               </div>
             )}
           </Card>
+          </div>
         </div>
       )}
     </>

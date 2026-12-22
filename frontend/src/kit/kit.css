@@ -1984,30 +1984,70 @@ button.rail-cell:active {
   transition: opacity 0.2s ease 0.15s;
 }
 
+/* The lasso's steps and Auto-pick, beside the image over the picked curves (the user's): one under
+   another; a row under the image where the page is one column and wide enough. */
 .pick-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }
 
+/* One under another, the steps' numbers say their order: arrows only in a row. */
 .pick-bar > svg {
+  display: none;
   color: var(--text-faint);
 }
 
-/* The automatic pick, with its "or": apart from the lasso's steps, a line of its own when they
-   leave no room. */
-.pick-auto {
-  display: inline-flex;
+/* Pick, and Clear lasso beside it. */
+.pick-row {
+  display: flex;
   align-items: center;
   gap: 10px;
-  margin-left: 26px;
-  font-size: var(--fs-small);
-  color: var(--text-faint);
+}
+
+.pick-row > :first-child {
+  flex: 1;
+}
+
+/* The automatic pick, set apart from the lasso's steps by its "or" across the card (the user's:
+   the two told apart at a glance). */
+.pick-auto {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pick-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 6px;
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.pick-or::before,
+.pick-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border-strong);
+}
+
+/* Auto-pick and its longest wavelength: one under the other beside the image. */
+.pick-auto-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pick-auto-row .pick-reach {
+  align-self: center;
 }
 
 /* Auto-pick's longest wavelength, beside its button, worded as the lasso's steps. */
@@ -2021,9 +2061,10 @@ button.rail-cell:active {
 }
 
 .pick-reach input {
-  /* Up to four characters ("any", "2.5") beside the browser's arrows. */
+  /* Up to four characters ("any", "2.5") beside the browser's arrows, centred. */
   width: calc(4ch + 38px);
   padding: 3px 8px;
+  text-align: center;
   font-family: var(--font-mono);
   font-weight: 600;
 }
@@ -2081,10 +2122,16 @@ button.pick-step:hover:not(:disabled) {
   color: var(--ok);
 }
 
+/* The mode's box within its step: the step no taller than the others. */
+.pick-step:has(> input) {
+  padding-block: 2px;
+}
+
 .pick-step input {
-  /* A mode's number: two digits. */
+  /* A mode's number: two digits, centred. */
   width: calc(2ch + 18px);
-  padding: 3px 8px;
+  padding: 3px 4px;
+  text-align: center;
   font-family: var(--font-mono);
   font-weight: 600;
 }
@@ -2159,6 +2206,36 @@ button.pick-step:hover:not(:disabled) {
   /* Its image as wide as the page, never its first width: no sideways scroll. */
   .pick-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1100px) {
+  /* Under the image, the page one column but wide (a tablet upright, a phone sideways): the steps
+     a row, then the "or" across, then Auto-pick's line. Narrower, one under another. */
+  .pick-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pick-bar > svg {
+    display: block;
+  }
+
+  .pick-row > :first-child {
+    flex: none;
+  }
+
+  .pick-auto {
+    flex-basis: 100%;
+  }
+
+  .pick-auto-row {
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
   }
 }
 

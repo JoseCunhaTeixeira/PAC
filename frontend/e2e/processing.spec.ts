@@ -572,6 +572,59 @@ test("an inversion whose every window failed is said as a failure: no check mark
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("the lasso's steps and Auto-pick beside the image, over the picked curves, an OR between them; under it on a phone", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  // Where each is, all at the same moment: the image's redraw after a resize moves what is under it.
+  const rects = async (...locators: Locator[]) => {
+    const elements = await Promise.all(locators.map((locator) => locator.elementHandle()));
+    return page.evaluate(
+      (all) =>
+        all.map((element) => {
+          const rect = element!.getBoundingClientRect();
+          return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+        }),
+      elements,
+    );
+  };
+  const image = page.locator(".pick-grid canvas").first();
+  const lasso = page.getByRole("button", { name: "Lasso a ridge" });
+  const inOrder = async () => {
+    const [step, or, autoPick, picked] = await rects(
+      lasso,
+      page.locator(".pick-or"),
+      page.getByRole("button", { name: "Auto-pick rayleigh_0" }),
+      page.getByRole("heading", { name: "Picked curves" }),
+    );
+    expect(step.y + step.height).toBeLessThanOrEqual(or.y);
+    expect(or.y + or.height).toBeLessThanOrEqual(autoPick.y);
+    expect(autoPick.y + autoPick.height).toBeLessThan(picked.y);
+  };
+  // On a desktop, beside the image (the user's), one under another: the lasso's steps, the OR,
+  // Auto-pick, then the picked curves.
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  await expect(image).toBeVisible();
+  const [wide, beside] = await rects(image, lasso);
+  expect(beside.x).toBeGreaterThan(wide.x + wide.width);
+  await inOrder();
+  // The small boxes' text centred.
+  for (const field of [
+    page.getByRole("textbox", { name: "Mode number" }),
+    page.getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" }),
+  ]) {
+    await expect(field).toHaveCSS("text-align", "center");
+  }
+  // On a phone, the page one column: under the image, still one under another.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".pick-grid")).toHaveCSS("grid-template-columns", /^[\d.]+px$/);
+  const [narrow, under] = await rects(image, lasso);
+  expect(under.y).toBeGreaterThan(narrow.y + narrow.height);
+  await inOrder();
+});
+
 test("a refused pick is said under the pick bar, in view, and goes with its window", async ({ page, request }) => {
   const run = await computed(request);
   await page.setViewportSize({ width: 1_024, height: 768 });
