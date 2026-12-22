@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
+import { atThePicks, choosing, picking } from "./assistant";
 import { boxed, computed, inverted, modelProfile, seeded } from "./made";
 import { fingers, PHONE, SIDEWAYS, smallTargets, TABLET, WORDS } from "./touch";
 
@@ -70,6 +71,64 @@ test.describe("a phone upright", () => {
     await expect(page.getByRole("button", { name: WORDS.menu })).toHaveCount(0);
   });
 
+  test("the run bar on a phone upright: packed at the screen's foot", async ({ page }) => {
+    await page.goto("/processing/active?profile=shots");
+    const bar = page.locator(".run-bar");
+    await expect(bar.getByRole("button", { name: "Compute" })).toBeVisible();
+    const box = (await bar.boundingBox())!;
+    expect(Math.abs(box.y + box.height - 844)).toBeLessThanOrEqual(2);
+    expect(box.height).toBeLessThanOrEqual(160);
+    for (const control of await bar.locator("button, input, a[href]").all()) {
+      const inside = (await control.boundingBox())!;
+      expect(inside.x).toBeGreaterThanOrEqual(0);
+      expect(inside.x + inside.width).toBeLessThanOrEqual(390);
+      expect(inside.y + inside.height).toBeLessThanOrEqual(844);
+    }
+  });
+
+  test("the chat on a phone: the conversation fills the screen, its box at the foot", async ({ page }) => {
+    await page.goto("/processing/agent");
+    const box = (await page.getByLabel("Your request").boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    expect(844 - (box.y + box.height)).toBeLessThanOrEqual(24);
+    const log = (await page.locator(".chat-scroll").boundingBox())!;
+    const bar = (await page.getByRole("banner").boundingBox())!;
+    expect(log.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(log.y + log.height).toBeLessThanOrEqual(box.y);
+    // Its head's title on one line, the agent's buttons under it where they do not fit beside it.
+    const title = page.locator(".chat-hero").getByRole("heading", { level: 1 });
+    expect(await title.evaluate((h1) => h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).fontSize))).toBeLessThan(2);
+    // The page itself still: the conversation scrolls, most of the screen.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    expect(log.height).toBeGreaterThanOrEqual((box.y - (bar.y + bar.height)) / 2);
+  });
+
+  test("a popup fills a phone's screen", async ({ page }) => {
+    const filling = async (dialog: Locator) => {
+      await expect(dialog).toBeVisible();
+      const box = (await dialog.boundingBox())!;
+      for (const [value, expected] of [
+        [box.x, 0],
+        [box.y, 0],
+        [box.width, 390],
+        [box.height, 844],
+      ])
+        expect(Math.abs(value - expected)).toBeLessThanOrEqual(1);
+      await expect(dialog.getByRole("button", { name: "Close", exact: true }).last()).toBeInViewport();
+    };
+    await page.goto("/processing/agent");
+    await page.getByRole("button", { name: /Scripted/ }).click();
+    const settings = page.locator("dialog.settings-dialog");
+    await filling(settings);
+    await settings.getByRole("button", { name: "Close", exact: true }).click();
+    // The assistant's choosing page, and over it a window's Pick by hand.
+    await atThePicks(page);
+    await filling(choosing(page));
+    const window = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).first();
+    await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+    await filling(picking(page));
+  });
+
   test("the fingers' helpers: a swipe scrolls a page", async ({ page }) => {
     await page.goto("/processing/active?profile=shots");
     await expect(page.getByText("Acquisition")).toBeVisible();
@@ -92,6 +151,20 @@ test.describe("a phone sideways", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
+  });
+});
+
+test.describe("a phone sideways, its run bar", () => {
+  test.use(SIDEWAYS);
+
+  test("the run bar on a phone sideways: its controls on one row", async ({ page }) => {
+    await page.goto("/processing/passive?profile=noise");
+    const bar = page.locator(".run-bar");
+    const main = bar.getByRole("button", { name: "Compute" });
+    await expect(main).toBeVisible();
+    const [button, info] = [(await main.boundingBox())!, (await bar.locator(".run-bar-next > *").first().boundingBox())!];
+    expect(Math.abs(button.y + button.height / 2 - (info.y + info.height / 2))).toBeLessThanOrEqual(8);
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(64);
   });
 });
 

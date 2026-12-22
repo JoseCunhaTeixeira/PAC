@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
+import { ASKED_MS, atThePicks, choosing, chooseButton, firstRowsKept, picking, picksButton, say, START, started, userMessages } from "./assistant";
 
 // The AI agent's assistant on the backend's stored profile "shots", in active mode: PACo's own
 // sets and questions, asked for the backend's scripted model (e2e/backend.py), which starts the
@@ -7,9 +8,6 @@ import { API_URL } from "../playwright.config";
 // questions open on the choosing page from the chat's button; the picks' windows open in a
 // picking popup over it.
 
-const START = "Take shots, active.";
-// The longest a set or the profile takes to come, on a slow runner.
-const ASKED_MS = 120_000;
 
 // The agent's model settings, its assistant's choices and its workers, as the backend holds them.
 async function agentState(api: APIRequestContext) {
@@ -41,11 +39,6 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-const chooseButton = (page: Page) => page.getByRole("button", { name: "Choose", exact: true });
-const picksButton = (page: Page) => page.getByRole("button", { name: "Check the picks", exact: true });
-const choosing = (page: Page) => page.locator("dialog.question-dialog");
-const picking = (page: Page) => page.locator("dialog.picking-popup");
-const userMessages = (page: Page) => page.locator('[data-kind="user"]');
 // A window of the picks: its picture, a click on which leaves it out (or back in).
 const windowPictures = (dialog: Locator) => dialog.locator(".question-window-picture");
 // The picks' windows with a picture, which PACo's checks judge as the backend's stand-in does
@@ -53,41 +46,6 @@ const windowPictures = (dialog: Locator) => dialog.locator(".question-window-pic
 const judgedWindows = (page: Page) =>
   choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") });
 
-async function say(page: Page, text: string) {
-  const box = page.getByLabel("Your request");
-  await box.fill(text);
-  await box.press("Enter");
-}
-
-/** The chat, a profile started: its first set asked, the chat's button there. */
-async function started(page: Page) {
-  await page.goto("/processing/agent");
-  await say(page, START);
-  await expect(chooseButton(page)).toBeVisible({ timeout: ASKED_MS });
-}
-
-/** Each set's first row kept until the picks are asked: each set's button, as it read. */
-async function firstRowsKept(page: Page): Promise<string[]> {
-  await started(page);
-  const words: string[] = [];
-  while (!(await picksButton(page).isVisible())) {
-    await chooseButton(page).click();
-    await choosing(page).getByRole("radio").first().check();
-    const button = choosing(page).locator(".question-foot").getByRole("button");
-    words.push((await button.textContent()) ?? "");
-    await button.click();
-    await expect(userMessages(page)).toHaveCount(words.length + 1);
-    await expect(chooseButton(page).or(picksButton(page))).toBeVisible({ timeout: ASKED_MS });
-  }
-  return words;
-}
-
-/** The picks asked, open on the choosing page. */
-async function atThePicks(page: Page) {
-  await firstRowsKept(page);
-  await picksButton(page).click();
-  await expect(choosing(page)).toBeVisible();
-}
 
 /** A lasso drawn around most of the popup's window image, its ridges inside. */
 async function lasso(page: Page) {

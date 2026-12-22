@@ -34,6 +34,7 @@ import type {
   SchemaWindowSummary as WindowSummary,
   SchemaWindowing as Windowing,
 } from "../schema";
+import { usePhone } from "../kit/media";
 
 // The profile a computing page will process, from above: its shots (stars), its receivers
 // (inverted triangles) and the windows the MASW settings make (a cell at each middle), and the
@@ -80,7 +81,8 @@ export function GeometryPlot({
   const axes = canvasPalette(theme);
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  const width = Math.max(360, Math.floor(containerWidth || 900));
+  // As wide as its card on a phone; at least 360 px elsewhere.
+  const width = Math.max(usePhone() ? 0 : 360, Math.floor(containerWidth || 900));
   const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
 
   // Read via a ref: a parent often passes a fresh inline callback, which would otherwise

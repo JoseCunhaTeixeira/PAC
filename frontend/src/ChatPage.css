@@ -762,3 +762,36 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* A phone (kit/media.ts's PHONE_QUERY): the page the screen under the top bar, its box at the foot;
+   the head's buttons under its words where they do not fit beside them; the box's hint on one line,
+   the keys' hint left out (a phone's return key sends). */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
+  .chat-page {
+    height: calc(100dvh - var(--top-bar-h));
+    padding: 12px 12px 0;
+  }
+
+  .chat-hero {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .chat-hero .chat-header-actions {
+    margin-left: 0;
+  }
+
+  .chat-composer textarea::placeholder {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .chat-composer-wrap {
+    padding: 8px 0 10px;
+  }
+
+  .chat-hint {
+    display: none;
+  }
+}

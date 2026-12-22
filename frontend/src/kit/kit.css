@@ -2776,7 +2776,8 @@ button.run-issue.wrong:hover {
 }
 
 /* A phone (kit/media.ts's PHONE_QUERY): the page's sides narrow, its head as tall as its words (the
-   title whole, its line whole, no art); sideways, the head compact. */
+   title whole, its line whole, no art); the run bar across the screen's foot, packed; a popup the
+   whole screen. Sideways, the head compact and the run bar's controls on one row. */
 @media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
   .page {
     padding: 14px 12px 80px;
@@ -2818,9 +2819,51 @@ button.run-issue.wrong:hover {
     display: none;
   }
 
+  /* The bar at the foot from side to side; the page's end at the bar's. */
+  .page:has(.run-bar) {
+    padding-bottom: 0;
+  }
+
+  .run-bar {
+    bottom: 0;
+    margin: 14px -12px 0;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    gap: 8px 12px;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+
+  .run-bar-lines {
+    gap: 4px;
+  }
+
+  .run-bar-next,
+  .run-bar-last {
+    gap: 4px 12px;
+  }
+
+  dialog.modal {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+
   @media (max-height: 499px) {
     .page-hero {
       padding: 10px 16px;
+    }
+
+    .run-bar {
+      flex-wrap: nowrap;
+      padding-block: 4px calc(4px + env(safe-area-inset-bottom));
+    }
+
+    .run-bar-next {
+      flex-wrap: nowrap;
     }
 
     .page-hero h1 {
