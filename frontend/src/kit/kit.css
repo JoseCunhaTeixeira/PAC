@@ -2777,7 +2777,7 @@ button.run-issue.wrong:hover {
 
 /* A phone (kit/media.ts's PHONE_QUERY): the page's sides narrow, its head as tall as its words (the
    title whole, its line whole, no art); the run bar across the screen's foot, packed; a popup the
-   whole screen. Sideways, the head compact and the run bar's controls on one row. */
+   whole screen. Sideways, the head compact and the run bar on one line. */
 @media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
   .page {
     padding: 14px 12px 80px;
@@ -2862,7 +2862,25 @@ button.run-issue.wrong:hover {
       padding-block: 4px calc(4px + env(safe-area-inset-bottom));
     }
 
-    .run-bar-next {
+    /* What will run, then the last run's outcome and links, on one line: one too long for the
+       screen scrolls within the bar, its button kept in view. */
+    .run-bar-info {
+      flex: 1;
+      flex-wrap: nowrap;
+      min-width: 0;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .run-bar-lines {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .run-bar-next,
+    .run-bar-last,
+    .run-next {
       flex-wrap: nowrap;
     }
 

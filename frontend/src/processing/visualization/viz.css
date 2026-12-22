@@ -530,3 +530,11 @@
   padding: 1px 8px;
   font-size: var(--fs-small);
 }
+
+/* A phone (kit/media.ts's PHONE_QUERY): the paired plots each their column's width, never their
+   own (a column as wide as its plots grew with them, the page sideways). */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
+  .viz-plots-2 > * {
+    min-width: 0;
+  }
+}

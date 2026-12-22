@@ -12,7 +12,7 @@ import { metresNumber } from "../kit/numbers";
 import { alongProfile } from "./profile";
 import { vizPalette } from "./palette";
 import type { SchemaTraceSpectra as TraceSpectra } from "../schema";
-import { usePhone } from "../kit/media";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 /** A record's spectra on a light page: their map reversed, the strongest dark. */
 const spectraOnLight = (t: number) => COLOR_MAPS.spectral_amplitude(1 - t);
@@ -144,10 +144,9 @@ export function SpectrumCanvas({
   const pass = vizPalette(theme).status.pass;
   const colour = theme === "dark" ? COLOR_MAPS.spectral_amplitude : spectraOnLight;
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  // As wide as its card on a phone; at least 420 px elsewhere.
-  const TOTAL_W = Math.max(usePhone() ? 0 : 420, Math.round(containerWidth || BASE_W));
+  const TOTAL_W = Math.max(useLeastWidth(420), Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
-  const PLOT_H = Math.round(Math.min(420, Math.max(260, PLOT_W * 0.45)));
+  const PLOT_H = Math.round(Math.min(420, Math.max(260, PLOT_W * 0.45), usePlotRoom() - MARGIN_TOP_PX - MARGIN_BOTTOM_PX));
   const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
   const PLOTS: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(1);

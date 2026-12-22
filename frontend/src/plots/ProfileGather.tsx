@@ -11,7 +11,7 @@ import { alongProfile } from "./profile";
 import { laneHalfWidthPx, wiggleOffsetPx } from "./wiggle";
 import { vizPalette } from "./palette";
 import type { SchemaRecordGather as RecordGather } from "../schema";
-import { usePhone } from "../kit/media";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 // A record's traces as wiggles, each at its receiver's position along the profile, under the profile
 // plot and aligned with it (the same margins, the same zoom along the profile): the shot a star
@@ -56,7 +56,7 @@ export function ProfileGather({
   extent,
   xZoom,
   onXZoom,
-  height = 440,
+  height: askedHeight = 440,
   mute,
   gain = 1,
   onGain,
@@ -85,8 +85,9 @@ export function ProfileGather({
   const axes = canvasPalette(theme);
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  // As wide as its card on a phone; at least 320 px elsewhere.
-  const width = Math.max(usePhone() ? 0 : 320, Math.floor(containerWidth || 800));
+  const width = Math.max(useLeastWidth(320), Math.floor(containerWidth || 800));
+  // As tall as asked, within a phone's room.
+  const height = Math.min(askedHeight, usePlotRoom());
   const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);

@@ -12,6 +12,7 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { modeName, WAVE_TYPE } from "./modes";
 import { metresNumber } from "../kit/numbers";
 import type { SchemaPseudoSection as PseudoSection } from "../schema";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 const BASE_W = 820; // the drawing's width until its card is measured
 // The pseudo-section's values, as its colour bar names them.
@@ -62,10 +63,10 @@ export function PseudoSectionCanvas({
   const palette = useMemo(() => canvasPalette(theme), [theme]);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size.
-  const TOTAL_W = Math.max(480, Math.round(containerWidth || BASE_W));
+  const TOTAL_W = Math.max(useLeastWidth(480), Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - SECTION_MARGINS.left - SECTION_MARGINS.right;
   const scale = 1;
-  const PLOT_H = height;
+  const PLOT_H = Math.min(height, usePlotRoom() - SECTION_MARGINS.top - SECTION_MARGINS.bottom);
   const PANELS = sectionPanels(PLOT_W, 1, PLOT_H);
   const TOTAL_H = sectionHeight(PANELS);
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);

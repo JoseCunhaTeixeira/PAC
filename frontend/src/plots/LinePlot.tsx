@@ -8,6 +8,7 @@ import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { num } from "../kit/numbers";
 import { alongProfile } from "./profile";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 // One plot of lines, points and shaded areas against two axes, sized to its column: the plots
 // of a selected window's card (its Vs against depth, its curve against the model's, its soil
@@ -57,7 +58,7 @@ export function LinePlot({
   xLabel,
   yLabel,
   yDown = false,
-  height = 300,
+  height: askedHeight = 300,
   xRange,
   yRange,
   resetKey,
@@ -93,7 +94,9 @@ export function LinePlot({
   const theme = useTheme();
   const palette = canvasPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  const width = Math.max(minWidth, Math.floor(containerWidth || 360));
+  const width = Math.max(useLeastWidth(minWidth), Math.floor(containerWidth || 360));
+  // As tall as asked, within a phone's room.
+  const height = Math.min(askedHeight, usePlotRoom());
   const marginLeftPx = yAxis ? MARGIN_LEFT_PX : 6;
   const plotW = width - marginLeftPx - MARGIN_RIGHT_PX;
   const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;

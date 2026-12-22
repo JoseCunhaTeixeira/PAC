@@ -19,6 +19,7 @@ import { holds, useZoom, visibleCells, type PlotRect, type View } from "./useZoo
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaPetroGrid as PetroGrid } from "../schema";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 /** What a soil's N is, as both apps' hovers say it (sigpipe's coordination_number). */
 export const COORDINATION_NUMBER_TIP = "Contacts per grain (coordination number)";
@@ -31,12 +32,11 @@ function coordinationNumberText(coordinationNumber: number | null): string {
 }
 
 const PANEL_GAP = 40;
-const PLOT_H = 170;
+const PANEL_H = 170; // a panel's height, but on a phone where the two share the room between its bars
 const BASE_W = 830; // the drawing's width until its card is measured
 // The two panels share their axes: a zoom in one zooms both. Each has its
 // elevation ticks on the left; the position ticks are under the lower one only.
-const panels = (plotW: number): PlotRect[] => sectionPanels(plotW, 2, PLOT_H, PANEL_GAP, true);
-const TOTAL_H = sectionHeight(panels(0));
+const panels = (plotW: number, plotH: number): PlotRect[] => sectionPanels(plotW, 2, plotH, PANEL_GAP, true);
 
 // Soil-type and N-value depth section, like sigpipe's
 // plot_petro_models_section (two stacked panels, water table as a dashed
@@ -65,9 +65,11 @@ export function PetroSectionCanvas({
   const palette = useMemo(() => canvasPalette(theme), [theme]);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size.
-  const TOTAL_W = Math.max(480, Math.round(containerWidth || BASE_W));
+  const TOTAL_W = Math.max(useLeastWidth(480), Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - SECTION_MARGINS.left - SECTION_MARGINS.right;
-  const PANELS = panels(PLOT_W);
+  const PLOT_H = Math.min(PANEL_H, Math.floor((usePlotRoom() - sectionHeight(panels(PLOT_W, 0))) / 2));
+  const PANELS = panels(PLOT_W, PLOT_H);
+  const TOTAL_H = sectionHeight(PANELS);
   const scale = 1;
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
 
@@ -99,7 +101,7 @@ export function PetroSectionCanvas({
 
     const { positions_m: positionsM, elevations_m: elevationsM } = section;
 
-    const [top1, top2] = panels(PLOT_W).map((panel) => panel.top);
+    const [top1, top2] = panels(PLOT_W, PLOT_H).map((panel) => panel.top);
 
     let panel: "soil" | "n";
     let top: number;
@@ -128,7 +130,7 @@ export function PetroSectionCanvas({
         ? section.soil_names[positionIndex]?.[elevationIndex] || "—"
         : `N ${coordinationNumberText(section.coordination_numbers[positionIndex]?.[elevationIndex] ?? null)}`,
     ];
-  }, [hoverPos, section, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, extent]);
+  }, [hoverPos, section, PLOT_W, PLOT_H, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, extent]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -239,7 +241,7 @@ export function PetroSectionCanvas({
       ctx!.restore();
     }
 
-    const [panel1, panel2] = panels(PLOT_W);
+    const [panel1, panel2] = panels(PLOT_W, PLOT_H);
     const [top1, top2] = [panel1.top, panel2.top];
     drawWaterTable(drawCategoricalPanel(panel1, soilNames, (soil) => soilColors[soil] ?? "#999999", false));
     drawWaterTable(
@@ -256,7 +258,7 @@ export function PetroSectionCanvas({
 
     drawAxisTitles(ctx, panel2, TOTAL_H, { x: AXES.position }, palette.title);
 
-  }, [section, soilNames, soilColors, palette, scale, TOTAL_W, PLOT_W, coordinationNumberColors, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
+  }, [section, soilNames, soilColors, palette, scale, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H, coordinationNumberColors, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
 
   // Under the sections: each soil's colour, each N's (the highest first), and the water table.
   const legend = (

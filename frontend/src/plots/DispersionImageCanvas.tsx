@@ -12,11 +12,12 @@ import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { CURVE_COLORS, modeName, VELOCITY_AXES } from "./modes";
 import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 // The top margin holds the colour bar.
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;
 const BASE_W = 716; // the drawing's width until its card is measured
-const MIN_FIT_PLOT_H = 240; // the plot's height at least, in a popup's room (maxHeightPx)
+const MIN_FIT_PLOT_H = 240; // the plot's height at least, in a popup's room (maxHeightPx) or a phone's
 const FONT = CANVAS_FONT;
 
 export function DispersionImageCanvas({
@@ -35,7 +36,8 @@ export function DispersionImageCanvas({
   onLassoComplete?: (polygon: [number, number][]) => void;
   /** What a drag does, with a lasso: the picking's tools (a box's tool in Visualization). */
   dragMode?: DragTool;
-  /** The drawing's height at most (a popup's room); its plot never under MIN_FIT_PLOT_H. */
+  /** The drawing's height at most (a popup's room; a phone's, the room between its bars, as well);
+   * its plot never under MIN_FIT_PLOT_H. */
   maxHeightPx?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -46,9 +48,10 @@ export function DispersionImageCanvas({
   const palette = canvasPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size; the height follows, within bounds.
-  const TOTAL_W = Math.max(420, Math.round(containerWidth || BASE_W));
+  const TOTAL_W = Math.max(useLeastWidth(420), Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
-  const fitH = maxHeightPx === undefined ? Infinity : Math.max(MIN_FIT_PLOT_H, maxHeightPx - MARGIN_TOP_PX - MARGIN_BOTTOM_PX);
+  const mostH = Math.min(maxHeightPx ?? Infinity, usePlotRoom());
+  const fitH = mostH === Infinity ? Infinity : Math.max(MIN_FIT_PLOT_H, mostH - MARGIN_TOP_PX - MARGIN_BOTTOM_PX);
   const PLOT_H = Math.round(Math.min(540, Math.max(360, PLOT_W * 0.6), fitH));
   const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
   // The axis strips take the whole margins under and left of the plot.

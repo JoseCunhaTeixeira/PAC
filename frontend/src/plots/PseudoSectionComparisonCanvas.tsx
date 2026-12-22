@@ -11,6 +11,7 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import { metresNumber } from "../kit/numbers";
 import type { SchemaComparisonGrids as ComparisonGrids } from "../schema";
+import { useLeastWidth, usePlotRoom } from "../kit/media";
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
 function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
@@ -30,13 +31,12 @@ function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
 }
 
 const PANEL_GAP = 50;
-const PLOT_H = 130;
+const PANEL_H = 130; // a panel's height, but on a phone where the three share the room between its bars
 const BASE_W = 830; // the drawing's width until its card is measured
 // The three panels share their axes: a zoom in one zooms them all. Each has
 // its own ticks, in the gap under it and the margin left of it, and its colour
 // bar above it, in the gap over it.
-const panels = (plotW: number): PlotRect[] => sectionPanels(plotW, 3, PLOT_H, PANEL_GAP);
-const TOTAL_H = sectionHeight(panels(0));
+const panels = (plotW: number, plotH: number): PlotRect[] => sectionPanels(plotW, 3, plotH, PANEL_GAP);
 
 // Observed/predicted/residual pseudo-sections stacked vertically, like
 // sigpipe's `plot_pseudo_section_comparison`: obs+pred share one scale, in the
@@ -63,9 +63,11 @@ export function PseudoSectionComparisonCanvas({
   const palette = useMemo(() => canvasPalette(theme), [theme]);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size.
-  const TOTAL_W = Math.max(480, Math.round(containerWidth || BASE_W));
+  const TOTAL_W = Math.max(useLeastWidth(480), Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - SECTION_MARGINS.left - SECTION_MARGINS.right;
-  const PANELS = panels(PLOT_W);
+  const PLOT_H = Math.min(PANEL_H, Math.floor((usePlotRoom() - sectionHeight(panels(PLOT_W, 0))) / 3));
+  const PANELS = panels(PLOT_W, PLOT_H);
+  const TOTAL_H = sectionHeight(PANELS);
   const scale = 1;
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
 
@@ -101,7 +103,7 @@ export function PseudoSectionComparisonCanvas({
       mode,
     );
 
-    const [top1, top2, top3] = panels(PLOT_W).map((panel) => panel.top);
+    const [top1, top2, top3] = panels(PLOT_W, PLOT_H).map((panel) => panel.top);
 
     let top: number;
     let grid: (number | null)[][];
@@ -139,7 +141,7 @@ export function PseudoSectionComparisonCanvas({
       reading(invertY ? AXES.wavelength : AXES.frequency, ys[axisIndex].toFixed(2)),
       reading(label, value === null ? "—" : (writtenPerValue * value).toFixed(1)),
     ];
-  }, [hoverPos, comparison, mode, invertY, velocityLabel, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
+  }, [hoverPos, comparison, mode, invertY, velocityLabel, PLOT_W, PLOT_H, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -271,12 +273,12 @@ export function PseudoSectionComparisonCanvas({
       drawAxisTitles(ctx, panel, TOTAL_H, { y: invertY ? AXES.wavelength : AXES.frequency }, palette.title);
     }
 
-    const [panel1, panel2, panel3] = panels(PLOT_W);
+    const [panel1, panel2, panel3] = panels(PLOT_W, PLOT_H);
     drawPanel(ctx, panel1, observed, minVelocityMPerS, maxVelocityMPerS, COLOR_MAPS.phase_velocity, `Picked ${velocityLabel.toLowerCase()}`, 1, 0);
     drawPanel(ctx, panel2, predicted, minVelocityMPerS, maxVelocityMPerS, COLOR_MAPS.phase_velocity, `Modeled ${velocityLabel.toLowerCase()}`, 1, 0);
     drawPanel(ctx, panel3, residual, -residualLimit, residualLimit, COLOR_MAPS.phase_velocity_residual, "Residual (%)", 100, 1);
     drawAxisTitles(ctx, panel3, TOTAL_H, { x: AXES.position }, palette.title);
-  }, [comparison, mode, invertY, velocityLabel, palette, scale, TOTAL_W, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue, marker]);
+  }, [comparison, mode, invertY, velocityLabel, palette, scale, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue, marker]);
 
   const click = useClick(
     TOTAL_W,

@@ -1,8 +1,8 @@
-import { expect, type Locator, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
 import { atThePicks, choosing, picking } from "./assistant";
 import { boxed, computed, inverted, modelProfile, seeded } from "./made";
-import { fingers, PHONE, SIDEWAYS, smallTargets, TABLET, WORDS } from "./touch";
+import { fingers, misfits, PHONE, SIDEWAYS, smallTargets, TABLET, WORDS } from "./touch";
 
 // PAC's shell by touch: on a phone (upright or sideways) a bar on top names the page and ☰ opens the
 // menu over it; a tablet keeps the sidebar. A page's head on a phone: its title whole.
@@ -213,6 +213,73 @@ test.describe("a phone upright, on what PAC made", () => {
       ...Object.fromEntries(["model", "meshes", "shots", "waves"].map((tab) => [`modeling ${tab}`, `/modeling/visualization?profile=touch-modeled&tab=${tab}`])),
     };
   };
+
+  /** Each page on a screen of its own (a context each), `look` run on it once loaded. */
+  async function eachPage(browser: Browser, screen: typeof PHONE, look: (page: Page, name: string) => Promise<void>) {
+    const context = await browser.newContext({ ...screen, baseURL: test.info().project.use.baseURL });
+    const page = await context.newPage();
+    for (const [name, address] of Object.entries(pages())) {
+      await page.goto(address);
+      await page.waitForLoadState("networkidle");
+      await look(page, name);
+    }
+    await context.close();
+  }
+
+  test("every page fits a phone upright, sideways and a tablet: nothing sideways, every plot and control within its card", async ({ browser }) => {
+    test.setTimeout(300_000);
+    const found: Record<string, string[]> = {};
+    for (const [screenName, screen] of Object.entries({ phone: PHONE, sideways: SIDEWAYS, tablet: TABLET }))
+      await eachPage(browser, screen, async (page, name) => {
+        const wrong = await misfits(page);
+        if (wrong.length) found[`${screenName} ${name}`] = wrong;
+      });
+    expect(found).toEqual({});
+  });
+
+  test("on a phone sideways, no plot taller than the screen less its bars", async ({ browser }) => {
+    test.setTimeout(300_000);
+    const found: Record<string, string[]> = {};
+    await eachPage(browser, SIDEWAYS, async (page, name) => {
+      const tall = await page.evaluate(() => {
+        const bar = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+        const room = window.innerHeight - bar(".top-bar") - bar(".run-bar");
+        return [...document.querySelectorAll("canvas, svg")]
+          .filter((plot) => !plot.closest("button, a, svg *") && plot.getBoundingClientRect().width >= 100)
+          .map((plot) => plot.getBoundingClientRect().height)
+          .filter((height) => height > room + 1)
+          .map((height) => `a plot ${Math.round(height)} px tall, ${Math.round(room)} px between the bars`);
+      });
+      if (tall.length) found[name] = tall;
+    });
+    expect(found).toEqual({});
+  });
+
+  test("the Drawing page on a phone sideways: its section between the bars, as tall as they leave", async ({ browser }) => {
+    const context = await browser.newContext({ ...SIDEWAYS, baseURL: test.info().project.use.baseURL });
+    const page = await context.newPage();
+    await page.goto(pages().drawing);
+    const frame = page.locator(".section-plot");
+    await expect(frame).toBeVisible();
+    // The editor brought under the top bar, as a finger would scroll it.
+    await page.evaluate(() => {
+      const editor = document.querySelector(".modeling-editor")!.getBoundingClientRect().top;
+      window.scrollBy(0, editor - document.querySelector(".top-bar")!.getBoundingClientRect().bottom);
+    });
+    const [box, top, foot] = [
+      (await frame.boundingBox())!,
+      (await page.locator(".top-bar").boundingBox())!,
+      (await page.locator(".run-bar").boundingBox())!,
+    ];
+    expect(box.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(foot.y + 1);
+    expect(box.height).toBeGreaterThanOrEqual(0.45 * 390);
+    // Its run bar on one line, a profile modeled: what will run, the outcome, its links, the button.
+    await page.goto("/modeling/drawing?drawing=touch-modeled");
+    await expect(page.locator(".run-bar").getByText("Profile modeled")).toBeVisible();
+    expect((await page.locator(".run-bar").boundingBox())!.height).toBeLessThanOrEqual(64);
+    await context.close();
+  });
 
   test("every control a finger's size on every page", async ({ page }) => {
     const found: Record<string, string[]> = {};

@@ -40,3 +40,31 @@ export function useTouchScreen(): boolean {
 export function usePhone(): boolean {
   return useMediaQuery(PHONE_QUERY);
 }
+
+/** A plot's least width, in CSS pixels: `px`, or none on a phone, where a plot is as wide as its
+ * card. */
+export function useLeastWidth(px: number): number {
+  return usePhone() ? 0 : px;
+}
+
+// The room between a phone's bars: the document's height (which a phone's browser bar, coming and
+// going as the page scrolls, leaves alone) less the top bar and the run bar, as laid out now.
+function roomBetweenBars(): number {
+  const height = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+  return Math.floor(document.documentElement.clientHeight - height(".top-bar") - height(".run-bar"));
+}
+
+function followTurns(changed: () => void) {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+}
+
+const followNothing = () => () => {};
+const unbounded = () => Infinity;
+
+/** The most a plot stands tall, in CSS pixels: on a phone the room between its bars, so a plot is
+ * seen whole between them; unbounded elsewhere (nothing read). */
+export function usePlotRoom(): number {
+  const phone = usePhone();
+  return useSyncExternalStore(phone ? followTurns : followNothing, phone ? roomBetweenBars : unbounded);
+}

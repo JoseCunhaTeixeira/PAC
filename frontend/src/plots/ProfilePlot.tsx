@@ -22,6 +22,7 @@ import { profileExtent, type ProfileGeometry } from "./profile";
 import { vizPalette } from "./palette";
 import { num, POSITION_MARGIN_M, xmidText } from "../kit/numbers";
 import type { SchemaCell as Cell, SchemaShot as Shot, SchemaWindowSources as WindowSources } from "../schema";
+import { useLeastWidth } from "../kit/media";
 
 // The profile from above, in both apps: over a run (Processing's Visualization) and over a profile's
 // records (a profile no run has processed yet, a modeled profile's shots on Modeling's
@@ -89,7 +90,7 @@ export function ProfilePlot({
   const axes = canvasPalette(theme);
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  const width = Math.max(320, Math.floor(containerWidth || 800));
+  const width = Math.max(useLeastWidth(320), Math.floor(containerWidth || 800));
   const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   // The windows' lane where the profile has windows (a profile's records have none yet).
   const windowed = profile.windows.length > 0;

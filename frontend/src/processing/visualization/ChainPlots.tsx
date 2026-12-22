@@ -10,6 +10,7 @@ import { num, pct } from "../../kit/numbers";
 import { parameterLabel } from "./format";
 import { vizPalette } from "../../plots/palette";
 import type { SchemaChainTraces as ChainTraces, SchemaMarginal as Marginal } from "../../schema";
+import { useLeastWidth } from "../../kit/media";
 
 // The chains of one window's inversion: each chain's samples of a parameter along the run
 // (one line a chain: chains that agree overlap, a stuck chain stays flat), and each
@@ -57,7 +58,7 @@ export function ChainTracesCanvas({
   const axes = canvasPalette(theme);
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  const width = Math.max(280, Math.floor(containerWidth || 600));
+  const width = Math.max(useLeastWidth(280), Math.floor(containerWidth || 600));
   const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;
   const [mouse, handlers] = useLogical(width, height);
@@ -161,7 +162,7 @@ const SMALL_MARGIN_LEFT_PX = 46, SMALL_MARGIN_RIGHT_PX = 10, SMALL_MARGIN_TOP_PX
 /** Every parameter's marginal, small multiples as many a row as fit. */
 export function MarginalsGrid({ marginals }: { marginals: Marginal[] }) {
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
-  const width = Math.max(260, Math.floor(containerWidth || 600));
+  const width = Math.max(useLeastWidth(260), Math.floor(containerWidth || 600));
   const columns = Math.max(1, Math.min(marginals.length, Math.floor(width / 190)));
   const cell = Math.floor((width - (columns - 1) * 10) / columns);
   return (

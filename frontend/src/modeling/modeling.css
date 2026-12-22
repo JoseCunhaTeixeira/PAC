@@ -1246,6 +1246,73 @@
   }
 }
 
+/* A phone (kit/media.ts's PHONE_QUERY): the section as tall as the room between the bars allows,
+   whole between them once scrolled to, the panel under it. Upright, the tools along the top in two
+   rows of seven; sideways, where the height is short, in a block of three columns left of the
+   section. The groups' rules left out. */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) {
+  .modeling .tool-rail {
+    display: grid;
+    grid-template-columns: repeat(7, 44px);
+    justify-content: space-between;
+    gap: 2px;
+    padding: 4px 8px;
+  }
+
+  .modeling .tool-rail hr {
+    display: none;
+  }
+
+  /* The drawing's name, in the picker above, not again over its section; little room around it. */
+  .modeling .section-card .title-line {
+    display: none;
+  }
+
+  .modeling .section-card {
+    padding: 8px 10px;
+  }
+
+  .modeling .section-card .card-head.plot-head {
+    margin-bottom: 6px;
+  }
+
+  .modeling .section-card .plot {
+    margin: 0;
+  }
+
+  /* The room less the tools' two rows (100 px with their padding and border) and the gap under
+     them. */
+  .modeling .stage {
+    height: calc(100svh - var(--top-bar-h) - var(--run-bar-height, 0px) - 114px);
+  }
+
+  @media (max-height: 499px) {
+    .modeling-editor {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .modeling .tool-rail {
+      grid-template-columns: repeat(3, 44px);
+      align-content: space-between;
+      padding: 8px 6px;
+    }
+
+    .modeling .side-panel {
+      grid-column: 1 / -1;
+    }
+
+    .modeling .stage {
+      height: calc(100svh - var(--top-bar-h) - var(--run-bar-height, 0px));
+    }
+
+    /* The drawing's foot on one line: its marks at the left, the pointer's reading at the right. */
+    .modeling .section-card .plot-foot {
+      flex-direction: row;
+      gap: 24px;
+    }
+  }
+}
+
 /* A touch screen (kit/media.ts's TOUCH_QUERY): the tools 44 px. */
 @media (pointer: coarse) {
   .modeling .tool-rail button {
