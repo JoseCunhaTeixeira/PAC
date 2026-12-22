@@ -187,6 +187,14 @@ export function ChevronIcon({ size = 18 }: IconProps) {
   );
 }
 
+export function MinusIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
 export function PlusIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>

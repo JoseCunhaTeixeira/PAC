@@ -17,6 +17,11 @@
   display: flex;
 }
 
+/* Its − and + (a touch screen's, kit's ScaleSteps) after it, a tools' gap apart. */
+.normalization .scale-steps {
+  margin-left: 8px;
+}
+
 /* A gather's time line: the frame of a shot's waves shown beside it. */
 .gather-time {
   position: absolute;

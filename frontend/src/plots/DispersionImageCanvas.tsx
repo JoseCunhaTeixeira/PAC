@@ -6,6 +6,7 @@ import { nearestIndex, useCanvasHover } from "./useCanvasHover";
 import { AXES, drawAxes, drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { CLICK_PX, useZoom, visibleCells, type PlotRect } from "./useZoom";
+import type { CanvasHoverPos } from "./useCanvasHover";
 import { TOOL_CURSORS, type DragTool } from "../kit/plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
@@ -75,6 +76,7 @@ export function DispersionImageCanvas({
     tool: onLassoComplete !== undefined ? (dragMode === "lasso" ? "select" : dragMode) : undefined,
     canvas: canvasRef,
     onTouchPoint: hoverAt,
+    fingerTool: lasso ? { start: lassoStarted, move: lassoMoved, end: onMouseUp, cancel: lassoDropped } : null,
   });
   // The frequencies and velocities on show: the whole image, or the zoom.
   const [viewMinFrequencyHz, viewMaxFrequencyHz] = zoom.view.x;
@@ -261,11 +263,32 @@ export function DispersionImageCanvas({
     const canvas = canvasRef.current;
     const scaleX = canvas && canvas.clientWidth ? TOTAL_W / canvas.clientWidth : 1;
     const scaleY = canvas && canvas.clientHeight ? TOTAL_H / canvas.clientHeight : 1;
-    const px = Math.min(Math.max(offsetX * scaleX, MARGIN_LEFT_PX), MARGIN_LEFT_PX + PLOT_W);
-    const py = Math.min(Math.max(offsetY * scaleY, MARGIN_TOP_PX), MARGIN_TOP_PX + PLOT_H);
-    // In data units, through the view on show: the same (frequency,
-    // velocity) polygon whatever the zoom.
+    return clampedDataPointAt(offsetX * scaleX, offsetY * scaleY);
+  }
+
+  /** A point of the drawing (logical px) held within the plot, in data units through the view on
+   * show: the same (frequency, velocity) polygon whatever the zoom. */
+  function clampedDataPointAt(x: number, y: number): [number, number] {
+    const px = Math.min(Math.max(x, MARGIN_LEFT_PX), MARGIN_LEFT_PX + PLOT_W);
+    const py = Math.min(Math.max(y, MARGIN_TOP_PX), MARGIN_TOP_PX + PLOT_H);
     return [frequencyHzAt(px), velocityMPerSAt(py)];
+  }
+
+  // A finger's lasso (a touch screen's), as the mouse's: begun where it lands, drawn as it moves,
+  // closed as it lifts (onMouseUp), dropped as a second finger lands.
+  function lassoStarted(pos: CanvasHoverPos) {
+    draggingRef.current = true;
+    dragPointsRef.current = [clampedDataPointAt(pos.x, pos.y)];
+  }
+  function lassoMoved(pos: CanvasHoverPos) {
+    if (!draggingRef.current) return;
+    dragPointsRef.current.push(clampedDataPointAt(pos.x, pos.y));
+    draw();
+  }
+  function lassoDropped() {
+    draggingRef.current = false;
+    dragPointsRef.current = [];
+    draw();
   }
 
   // A lasso within a few pixels is a click (a double-click's, say), which

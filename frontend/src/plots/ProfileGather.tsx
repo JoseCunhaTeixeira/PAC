@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
-import { type PlotRect, type Range, useZoom } from "./useZoom";
+import { type PlotRect, type Range, scaledGain, useZoom } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
@@ -106,7 +106,7 @@ export function ProfileGather({
     yDown: true,
     link: alongProfile(xZoom, onXZoom, ownY, setOwnY, full),
     canvas: canvasRef,
-    onScaleWheel: onGain && ((factor) => onGain(Math.min(50, Math.max(0.05, gain / factor)))),
+    onScaleWheel: onGain && ((factor) => onGain(scaledGain(gain, 1 / factor))),
     onTouchPoint: setMouse,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;

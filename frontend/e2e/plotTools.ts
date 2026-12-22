@@ -333,3 +333,17 @@ export async function hoverInView(page: Page, target: Locator) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await target.hover();
 }
+
+/** The fraction of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
+ * that holds ink. */
+export const inked = (canvas: Locator) =>
+  canvas.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext("2d")!;
+    const ratio = window.devicePixelRatio || 1;
+    const [x0, y0] = [Math.ceil(88 * ratio), Math.ceil(30 * ratio)];
+    const [x1, y1] = [element.width - Math.ceil(20 * ratio), element.height - Math.ceil(50 * ratio)];
+    const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+    let held = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) held++;
+    return held / ((x1 - x0) * (y1 - y0));
+  });

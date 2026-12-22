@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { API } from "../api";
 import { PulseIcon } from "../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, UnitHead, UnitSteps } from "../kit/kit";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, ScaleSteps, Segmented, UnitHead, UnitSteps } from "../kit/kit";
 import { useJson, useShownUnit } from "../kit/useJson";
 import { ProfileGather } from "./ProfileGather";
 import { profileSpan } from "./profileDraw";
@@ -9,7 +9,7 @@ import { profileExtent, recordTitle, type ProfileGeometry } from "./profile";
 import { ProfilePlot } from "./ProfilePlot";
 import { SpectrumCanvas } from "./SpectrumCanvas";
 import { useProfileRecords } from "./useProfileRecords";
-import { rescaled, type Range } from "./useZoom";
+import { rescaled, scaledGain, type Range } from "./useZoom";
 import type {
   SchemaRecordGather as RecordGather,
   SchemaTraceSpectra as TraceSpectra,
@@ -52,6 +52,7 @@ export function Normalization({
           { value: "global", label: "Global" },
         ]}
       />
+      <ScaleSteps onScale={(factor) => onGain(scaledGain(gain, factor))} />
       {rescaled(gain) && (
         <button type="button" className="box-reset" onClick={() => onGain(1)}>
           Reset scale

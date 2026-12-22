@@ -10,12 +10,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { PauseIcon, PlayIcon, WavesIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, UnitHead, UnitSteps } from "../../kit/kit";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, ScaleSteps, Segmented, UnitHead, UnitSteps } from "../../kit/kit";
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../kit/numbers";
 import { Gather } from "../../plots/Gather";
 import { recordTitle } from "../../plots/profile";
-import { rescaled } from "../../plots/useZoom";
+import { rescaled, scaledGain } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
 import { profileUrls } from "../api";
 import { drawnWaterTable, standingDepthM } from "../model";
@@ -47,8 +47,6 @@ const COMPONENTS: { value: Component; label: string; title: string }[] = [
 ];
 // The colour bar's name of each, its positive way.
 const BAR_LABELS: Record<Component, string> = { vertical: "Vertical motion (down +)", horizontal: "Horizontal motion (right +)" };
-// The gain Ctrl and the wheel give the waves, as the records' traces take it.
-const [MIN_GAIN, MAX_GAIN] = [0.05, 50];
 
 export function WavesPanel({
   profile,
@@ -199,7 +197,7 @@ function Playing({
   const [gain, setGain] = useState(1);
   const { frames, failure } = useFrames(profile, shot, count, frame);
   const plot = useSectionView(model.span_m, model.depth_m, {
-    onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
+    onScaleWheel: (factor) => setGain((now) => scaledGain(now, factor)),
   });
   const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
@@ -325,6 +323,7 @@ function Playing({
           {/* The motion's scale reset under its component, as a record's under its normalization. */}
           <div className="normalization">
             <Segmented size="sm" label="Component" value={component} options={COMPONENTS} onChange={setComponent} />
+            <ScaleSteps onScale={(factor) => setGain((now) => scaledGain(now, factor))} />
             {rescaled(gain) && (
               <button type="button" className="box-reset" onClick={() => setGain(1)}>
                 Reset scale

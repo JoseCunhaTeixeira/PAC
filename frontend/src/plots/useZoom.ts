@@ -87,6 +87,11 @@ export const SCALE_MARGIN_FRACTION = 1e-9;
 /** Whether `gain`, a scale Ctrl and the wheel gave, is off the plot's own (1), beyond
  * SCALE_MARGIN_FRACTION. */
 export const rescaled = (gain: number): boolean => Math.abs(gain - 1) > SCALE_MARGIN_FRACTION;
+// A plot's own scale (a gather's traces, the waves' motion), by Ctrl and the wheel or − and +: kept
+// within these.
+const [MIN_GAIN, MAX_GAIN] = [0.05, 50];
+/** `gain` scaled by `factor` (above 1 up), within the scale's bounds. */
+export const scaledGain = (gain: number, factor: number): number => Math.min(MAX_GAIN, Math.max(MIN_GAIN, gain * factor));
 
 /** Where a drag started: in a plot, or on one of its axis strips. */
 type Region = "plot" | "x" | "y";

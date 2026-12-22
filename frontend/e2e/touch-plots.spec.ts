@@ -1,10 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { boxed, computed, inverted, PROFILE } from "./made";
-import { fingers, PHONE, type Point } from "./touch";
+import { API_URL } from "../playwright.config";
+import { boxed, computed, inverted, modelProfile, PROFILE } from "./made";
+import { inked } from "./plotTools";
+import { fingers, PHONE, type Point, WORDS } from "./touch";
 
 // Plots by touch, on a phone: one finger scrolls the page past a plot; two fingers pinch and move its
 // view; the zoom tool's box drawn by a finger; a tap selects as a click does; a tap shows what the
-// plot reads there, a hold then a slide moves the reading.
+// plot reads there, a hold then a slide moves the reading. The picking's lasso drawn by a finger; a
+// plot's own scale by − and +.
 
 /** Where the profile from above draws its shots' row and its lanes (ProfilePlot's), in px. */
 const SHOT_ROW_PX = 28;
@@ -26,6 +29,17 @@ const scrolled = (page: Page) => page.evaluate(() => window.scrollY);
 /** A line plot's tick labels: along its y axis, along its x axis. */
 const yLabels = (box: Box): Box => ({ x: box.x, y: box.y + LINE_TOP_PX, width: LINE_LEFT_PX - 4, height: box.height - LINE_TOP_PX - LINE_BOTTOM_PX });
 const xLabels = (box: Box): Box => ({ x: box.x + LINE_LEFT_PX, y: box.y + box.height - LINE_BOTTOM_PX + 2, width: box.width - LINE_LEFT_PX - LINE_RIGHT_PX, height: 16 });
+/** − and + in `scope` as big as the buttons around them: as tall as `beside` (the choice they stand
+ * by), their middles on its line; as wide as `tool` (an icon of the box's tools). */
+async function expectStepsLike(scope: Locator, beside: Locator, tool: Locator) {
+  const [besideBox, toolBox] = [await boxOf(beside), await boxOf(tool)];
+  for (const name of [WORDS.scaleDown, WORDS.scaleUp]) {
+    const step = await boxOf(scope.getByRole("button", { name }));
+    expect(Math.abs(step.height - besideBox.height), `${name}'s height`).toBeLessThanOrEqual(1);
+    expect(Math.abs(step.y + step.height / 2 - (besideBox.y + besideBox.height / 2)), `${name}'s middle`).toBeLessThanOrEqual(1);
+    expect(Math.abs(step.width - toolBox.width), `${name}'s width`).toBeLessThanOrEqual(1);
+  }
+}
 /** The frequency a readout says. */
 const frequencyOf = (text: string | null) => Number(/([\d.]+) Hz/.exec(text ?? "")?.[1] ?? NaN);
 
@@ -166,5 +180,87 @@ test.describe("plots by touch, on a phone", () => {
     await expect(readout).toContainText("Hz");
     await elsewhere();
     await expect(readout).toHaveText("");
+  });
+});
+
+test.describe("the picking's lasso by a finger, on a phone", () => {
+  test.use(PHONE);
+  // A run computed, nothing picked yet.
+  let run = "";
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(300_000);
+    const request = await playwright.request.newContext();
+    run = await computed(request);
+    await request.dispose();
+  });
+
+  test("a finger's lasso picks a curve", async ({ page }) => {
+    await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+    const grid = page.locator(".pick-grid");
+    const image = grid.locator("canvas").first();
+    await expect(image).toBeVisible();
+    await expect(grid.getByRole("button", { name: "Lasso", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await image.scrollIntoViewIfNeeded();
+    const box = await boxOf(image);
+    const before = await scrolled(page);
+    // Around most of the image, its ridge inside.
+    await (await fingers(page)).path([at(box, 0.2, 0.15), at(box, 0.8, 0.15), at(box, 0.8, 0.85), at(box, 0.2, 0.85), at(box, 0.2, 0.15)]);
+    expect(await scrolled(page)).toBe(before);
+    const pick = page.getByRole("button", { name: "3 Pick", exact: true });
+    await expect(pick).toBeEnabled();
+    await pick.tap();
+    const picked = page.locator(".card").filter({ has: page.getByRole("heading", { name: "Picked curves" }) });
+    await expect(picked.getByText("rayleigh_0")).toBeVisible();
+  });
+});
+
+test.describe("a plot's own scale by − and +", () => {
+  test.use(PHONE);
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(300_000);
+    const request = await playwright.request.newContext();
+    const { drawings } = await (await request.get(`${API_URL}/modeling/drawings`)).json();
+    if (!drawings.includes("touch-modeled")) await modelProfile(request, "touch-modeled", () => {});
+    await request.dispose();
+  });
+  const tab = (name: string) => `/modeling/visualization?profile=touch-modeled&tab=${name}`;
+
+  test("− and + scale a record's traces and the waves' motion on a touch screen", async ({ page, browser }) => {
+    // A shot's record: its traces' ink.
+    await page.goto(tab("shots"));
+    const views = page.locator(".modeled-profile-views");
+    const traces = views.locator("canvas").nth(1);
+    await expect.poll(() => inked(traces)).toBeGreaterThan(0.01);
+    await expectStepsLike(views, views.locator(".normalization .segmented button").first(), views.getByRole("button", { name: "Zoom", exact: true }).first());
+    const first = await inked(traces);
+    await views.getByRole("button", { name: WORDS.scaleUp }).tap();
+    await expect(views.getByRole("button", { name: "Reset scale" })).toBeVisible();
+    await expect.poll(() => inked(traces)).toBeGreaterThan(first);
+    await views.getByRole("button", { name: WORDS.scaleDown }).tap();
+    await views.getByRole("button", { name: WORDS.scaleDown }).tap();
+    await expect.poll(() => inked(traces)).toBeLessThan(first);
+    // The waves: their colour bar's top, 1 over their scale.
+    await page.goto(tab("waves"));
+    const controls = page.locator(".waves-controls");
+    const top = page.locator(".section .colour-bar text.tick").last();
+    await expect(top).toHaveText("1");
+    await expectStepsLike(controls, controls.locator(".normalization .segmented button").first(), page.getByRole("button", { name: "Zoom", exact: true }).first());
+    await controls.getByRole("button", { name: WORDS.scaleUp }).tap();
+    await expect(controls.getByRole("button", { name: "Reset scale" })).toBeVisible();
+    await expect(top).toHaveText("0.8");
+    await controls.getByRole("button", { name: WORDS.scaleDown }).tap();
+    await controls.getByRole("button", { name: WORDS.scaleDown }).tap();
+    await expect(top).toHaveText("1.25");
+    // With a mouse: neither, Ctrl and the wheel scaling (the runner gives a context of its own the
+    // describe's touch, unless told).
+    const desk = await browser.newContext({ viewport: { width: 1_440, height: 900 }, hasTouch: false, isMobile: false, baseURL: test.info().project.use.baseURL });
+    const mouse = await desk.newPage();
+    for (const name of ["shots", "waves"]) {
+      await mouse.goto(tab(name));
+      await expect(mouse.locator(".normalization").first()).toBeVisible();
+      await expect(mouse.getByRole("button", { name: WORDS.scaleUp })).toHaveCount(0);
+      await expect(mouse.getByRole("button", { name: WORDS.scaleDown })).toHaveCount(0);
+    }
+    await desk.close();
   });
 });

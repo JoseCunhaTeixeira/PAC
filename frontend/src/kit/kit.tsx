@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { DRAG_TOOLS } from "./dragTools";
-import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon } from "./icons";
+import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon, MinusIcon, PlusIcon } from "./icons";
+import { useTouchScreen } from "./media";
 import { boundsOf, num, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
 import { PageArt, type ArtKind } from "./PageArt";
 import { topModal } from "./modal";
@@ -914,6 +915,26 @@ export interface Step {
 }
 
 /** The arrows to the units before and after (← and → too, as the page steps them). */
+/** − and + change a plot's own scale (a record's traces, the waves' motion) by this factor. */
+export const SCALE_STEP = 1.25;
+
+/** A plot's own scale by − and + on a touch screen, as Ctrl and the wheel change it with a mouse
+ * (`onScale` its factor: above 1 up); nothing elsewhere. A group as the tools' beside it: its buttons
+ * theirs in size. */
+export function ScaleSteps({ onScale }: { onScale: (factor: number) => void }) {
+  if (!useTouchScreen()) return null;
+  return (
+    <div className="segmented sm scale-steps" role="group" aria-label="Scale">
+      <button type="button" aria-label="Scale down" onClick={() => onScale(1 / SCALE_STEP)}>
+        <MinusIcon size={14} />
+      </button>
+      <button type="button" aria-label="Scale up" onClick={() => onScale(SCALE_STEP)}>
+        <PlusIcon size={14} />
+      </button>
+    </div>
+  );
+}
+
 export function StepArrows({
   before,
   after,

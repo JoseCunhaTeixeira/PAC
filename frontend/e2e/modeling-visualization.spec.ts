@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, pointerDrag, TOOLS } from "./plotTools";
+import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, inked, pointerDrag, TOOLS } from "./plotTools";
 import { modelProfile } from "./made";
 
 // Modeling's Visualization. Profiles modeled with their waves, and a shot's run modeled again for its
@@ -78,20 +78,6 @@ async function starOn(profile: Locator, shotM: number) {
   const { width } = (await profile.boundingBox())!;
   return { x: 84 + ((shotM - 23.25) / (74.75 - 23.25)) * (width - 100), y: 28 };
 }
-
-/** The fraction of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
- * that holds ink. */
-const inked = (canvas: Locator) =>
-  canvas.evaluate((element: HTMLCanvasElement) => {
-    const context = element.getContext("2d")!;
-    const ratio = window.devicePixelRatio || 1;
-    const [x0, y0] = [Math.ceil(88 * ratio), Math.ceil(30 * ratio)];
-    const [x1, y1] = [element.width - Math.ceil(20 * ratio), element.height - Math.ceil(50 * ratio)];
-    const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
-    let held = 0;
-    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) held++;
-    return held / ((x1 - x0) * (y1 - y0));
-  });
 
 const view = (page: Page, name: string) =>
   page.getByRole("tablist", { name: "Views" }).getByRole("tab", { name, exact: true });
