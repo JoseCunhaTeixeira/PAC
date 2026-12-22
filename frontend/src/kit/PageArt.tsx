@@ -300,11 +300,15 @@ export function PageArt({ kind }: { kind: ArtKind }) {
           <path d="M120 18 C190 30 250 58 380 70 L380 92 C250 80 190 52 120 40 Z" className="art-ridge wide" />
           <path d="M120 24 C190 36 250 62 380 75 L380 86 C250 74 190 47 120 34 Z" className="art-ridge" />
           <path id="art-pick-path" d="M120 29 C190 41 250 67 380 80" className="art-pick" />
-          <circle r={4} className="art-cursor">
-            <animateMotion dur="4s" repeatCount="indefinite" rotate="auto">
-              <mpath href="#art-pick-path" />
-            </animateMotion>
-          </circle>
+          {still() ? (
+            <circle cx={120} cy={29} r={4} className="art-cursor" />
+          ) : (
+            <circle r={4} className="art-cursor">
+              <animateMotion dur="4s" repeatCount="indefinite" rotate="auto">
+                <mpath href="#art-pick-path" />
+              </animateMotion>
+            </circle>
+          )}
           {[150, 205, 260, 315, 365].map((x, i) => (
             <circle key={x} cx={x} cy={29 + (x - 120) * 0.2 + (i === 2 ? 6 : 0)} r={2.2} className="art-dot" style={{ animationDelay: `${i * 0.8}s` }} />
           ))}

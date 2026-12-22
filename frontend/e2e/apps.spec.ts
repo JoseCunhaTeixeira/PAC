@@ -273,6 +273,24 @@ test("every page's title and subtitle show whole in a 1 024 px window", async ({
   }
 });
 
+test.describe("reduced motion asked", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("no page's art moves: no animation left in it, by CSS or by the SVG's own", async ({ page }) => {
+    const paths = ["/", "/processing/agent", "/processing/active", "/processing/passive-active", "/processing/passive", "/processing/dispersion-picking", "/processing/seismic-inversion", "/processing/petro-inversion", "/processing/visualization", "/modeling/drawing", "/modeling/visualization", "/modeling/soils", "/modeling/wavelets"];
+    for (const path of paths) {
+      await page.goto(path);
+      const art = page.locator(".page-art, .hero-art");
+      await expect(art).toHaveCount(1);
+      const moving = await art.evaluate((one) => ({
+        byCss: one.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length,
+        bySvg: [...one.querySelectorAll("animate, animateMotion, animateTransform, set")].map((animation) => animation.tagName),
+      }));
+      expect(moving, path).toEqual({ byCss: 0, bySvg: [] });
+    }
+  });
+});
+
 test("each page's browser tab names its app, the home page's and the AI agent's none", async ({ page }) => {
   // Both apps have a Visualization: their tabs differ by the app.
   for (const [path, title] of [
