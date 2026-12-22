@@ -151,6 +151,7 @@ export function GeometryPlot({
       setZoom: (view) => setXZoom(view && !(samePosition(view.x[0], extent[0]) && samePosition(view.x[1], extent[1])) ? view.x : null),
     },
     canvas: canvasRef,
+    onTouchPoint: setMouse,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
@@ -343,7 +344,7 @@ export function GeometryPlot({
       <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
+          style={{ display: "block", cursor: zoom.cursorAt(mouse), touchAction: zoom.touchAction }}
           onMouseMove={(e) => setMouse(logical(e))}
           onMouseLeave={() => setMouse(null)}
           onMouseDown={zoom.onMouseDown}

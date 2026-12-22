@@ -147,7 +147,7 @@ export function VelocitySectionCanvas({
   const PLOT_H = Math.min(height, usePlotRoom() - SECTION_MARGINS.top - SECTION_MARGINS.bottom);
   const PANELS = sectionPanels(PLOT_W, 1, PLOT_H);
   const TOTAL_H = sectionHeight(PANELS);
-  const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
+  const { pos: hoverPos, onMouseMove, onMouseLeave, hoverAt } = useCanvasHover(scale);
 
   // The full view: positions left to right, elevations from the highest at
   // the top down.
@@ -159,7 +159,7 @@ export function VelocitySectionCanvas({
     (): View => ({ x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] }),
     [firstPositionM, positionExtentM, topElevationM, elevationExtentM],
   );
-  const zoom = useZoom({ extent, plots: PANELS, width: TOTAL_W, height: TOTAL_H, link, canvas: canvasRef, xzSection: true });
+  const zoom = useZoom({ extent, plots: PANELS, width: TOTAL_W, height: TOTAL_H, link, canvas: canvasRef, xzSection: true, onTouchPoint: hoverAt });
   // The positions and elevations on show: the whole section, or the zoom.
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinElevationM, viewMaxElevationM] = zoom.view.y;
@@ -318,7 +318,7 @@ export function VelocitySectionCanvas({
       <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos), touchAction: zoom.touchAction }}
           onMouseMove={onMouseMove}
           onMouseLeave={onMouseLeave}
           onMouseDown={click.onMouseDown}

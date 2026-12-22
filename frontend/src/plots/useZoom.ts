@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { ClientPoint, Happening } from "../kit/fingers";
+import { useTouchScreen } from "../kit/media";
 import { dragKind, MOVING_CURSOR, TOOL_CURSORS, useBoxReset, useBoxScale, usePlotBox, type Tool } from "../kit/plotBox";
 import { thousands } from "../kit/numbers";
+import { pinchOf } from "./pinch";
+import { useTouchGestures } from "./useTouchGestures";
 
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A left drag on the plot does what its
@@ -18,7 +22,9 @@ import { thousands } from "../kit/numbers";
 // down as across, as large as it fits, and every zoom keeps it so (a box shown
 // whole, an axis's strip zooming the other axis as much). The zoom is held in
 // data units, so it survives a resize, and new data keeps it where it still
-// fits.
+// fits. On a touch screen one finger scrolls the page past a plot, but where the
+// zoom tool (or the plot's own, as the picking's lasso) draws; two fingers pinch
+// and move the view (one axis over its strip); a finger held reads the plot.
 
 /** [low, high], low < high, in data units. */
 export type Range = readonly [number, number];
@@ -93,6 +99,15 @@ interface Point {
   y: number;
 }
 
+/** A plot's own tool drawn by a finger (the picking's lasso), at the drawing's logical px: begun,
+ * drawn, ended by the lift, or dropped as a second finger lands. */
+export interface FingerTool {
+  start: (pos: Point) => void;
+  move: (pos: Point) => void;
+  end: () => void;
+  cancel: () => void;
+}
+
 interface Drag {
   el: Element;
   kind: "pan" | "zoom";
@@ -156,6 +171,47 @@ function dragAxes(region: Region, dragWidthPx: number, dragHeightPx: number): Ax
   return "xy";
 }
 
+/** Where `drag` is with the pointer or the finger at a point of the window (CSS px): the drawing's
+ * logical px, a box's held within its plot (a pan follows anywhere); and the CSS px a logical px spans. */
+function dragPoint(drag: Drag, clientX: number, clientY: number) {
+  const { el, plot, width: widthPx, height: heightPx } = drag;
+  const box = el.getBoundingClientRect();
+  const x = ((clientX - box.left) / box.width) * widthPx;
+  const y = ((clientY - box.top) / box.height) * heightPx;
+  const cssPerPx = box.width / widthPx;
+  return drag.kind === "pan"
+    ? { x, y, cssPerPx }
+    : { x: clamp(x, plot.left, plot.left + plot.width), y: clamp(y, plot.top, plot.top + plot.height), cssPerPx };
+}
+type DragPoint = ReturnType<typeof dragPoint>;
+
+const axesAt = (drag: Drag, end: DragPoint) =>
+  dragAxes(drag.region, Math.abs(end.x - drag.start.x) * end.cssPerPx, Math.abs(end.y - drag.start.y) * end.cssPerPx);
+
+/** `drag` moved to `end`: a pan moves the view; a box's rectangle (null while still a click). */
+function dragMoved(drag: Drag, end: DragPoint): SelectionBox | null {
+  const axes = axesAt(drag, end);
+  if (drag.kind === "pan") {
+    if (axes) drag.setZoom(panTo(drag, end));
+    return null;
+  }
+  return axes && selectionBox(drag.plot, drag.start, end, axes, end.cssPerPx);
+}
+
+/** `drag` released at `end`: a pan's move said, a box zoomed to. */
+function dragReleased(drag: Drag, end: DragPoint) {
+  const axes = axesAt(drag, end);
+  if (drag.kind === "pan") {
+    if (axes) drag.onZoom?.();
+    return;
+  }
+  const next = axes && zoomTo(drag, end, axes);
+  if (next) {
+    drag.setZoom(next);
+    drag.onZoom?.();
+  }
+}
+
 /** The rectangle, or for one axis a band across the whole plot, in CSS pixels. */
 function selectionBox(plot: PlotRect, start: Point, end: Point, axes: Axes, cssPerPx: number): SelectionBox {
   const [leftPx, rightPx] =
@@ -212,6 +268,32 @@ function scaled(range: Range, at: number, factor: number): Range {
 }
 
 const span = (range: Range) => range[1] - range[0];
+
+/** The view after a pinch over `plot`: the point under the fingers' middle at `fromPx` (the drawing's
+ * logical px) brought under `toPx`, the view shrunk by `factor` — along x alone over the x axis's strip,
+ * y alone over the y axis's. Not clamped. */
+export function pinchedView(
+  view: View,
+  plot: PlotRect,
+  region: Region,
+  yDown: boolean,
+  fromPx: { x: number; y: number },
+  toPx: { x: number; y: number },
+  factor: number,
+): View {
+  const across = (range: Range, from: number, to: number): Range => {
+    const value = range[0] + from * span(range);
+    const next = span(range) / factor;
+    return [value - to * next, value - to * next + next];
+  };
+  const fraction = (px: number, start: number, length: number) => (px - start) / length;
+  const x = across(view.x, fraction(fromPx.x, plot.left, plot.width), fraction(toPx.x, plot.left, plot.width));
+  // y up: its fraction from the plot's foot.
+  const yFrom = fraction(fromPx.y, plot.top, plot.height);
+  const yTo = fraction(toPx.y, plot.top, plot.height);
+  const y = yDown ? across(view.y, yFrom, yTo) : across(view.y, 1 - yFrom, 1 - yTo);
+  return { x: region === "y" ? view.x : x, y: region === "x" ? view.y : y };
+}
 
 /** How much `view` of an x–z section stretches it down in `plot`: its px a metre down over its
  * px a metre across, 1 at true scale. */
@@ -287,6 +369,8 @@ export function useZoom({
   canvas,
   onScaleWheel,
   xzSection = false,
+  onTouchPoint,
+  fingerTool,
 }: {
   /** The full view: the data's x and y ranges, as the plot maps them. */
   extent: View;
@@ -316,6 +400,12 @@ export function useZoom({
   /** Both axes in metres along the profile and down (an x–z section): the true scale's switch among
    * its box's tools. */
   xzSection?: boolean;
+  /** A finger's hold and its slide (a touch screen's), at the drawing's logical px: what the plot reads
+   * there, kept once it lifts; null once a finger lands elsewhere. */
+  onTouchPoint?: (pos: Point | null) => void;
+  /** The plot's own tool's drag by a finger over the plot (the picking's lasso), at logical px; the
+   * axes' strips still zoom. */
+  fingerTool?: FingerTool | null;
 }) {
   const [ownZoom, setOwnZoom] = useState<View | null>(null);
   const zoom = link ? link.zoom : ownZoom;
@@ -374,27 +464,6 @@ export function useZoom({
   // stops at the plot's edges, and a release anywhere ends the drag.
   useEffect(() => {
     if (!drag) return;
-    const { el, plot, region, start, width: widthPx, height: heightPx } = drag;
-
-    const at = (ev: MouseEvent) => {
-      const box = el.getBoundingClientRect();
-      const x = ((ev.clientX - box.left) / box.width) * widthPx;
-      const y = ((ev.clientY - box.top) / box.height) * heightPx;
-      // A zoom box stops at the plot's edges; a pan follows the mouse anywhere.
-      return drag.kind === "pan"
-        ? { x, y, cssPerPx: box.width / widthPx }
-        : {
-            x: clamp(x, plot.left, plot.left + plot.width),
-            y: clamp(y, plot.top, plot.top + plot.height),
-            cssPerPx: box.width / widthPx,
-          };
-    };
-    const axesTo = (end: { x: number; y: number; cssPerPx: number }) =>
-      dragAxes(
-        region,
-        Math.abs(end.x - start.x) * end.cssPerPx,
-        Math.abs(end.y - start.y) * end.cssPerPx,
-      );
     const stop = () => {
       setDrag(null);
       setSelection(null);
@@ -405,27 +474,12 @@ export function useZoom({
         stop();
         return;
       }
-      const end = at(ev);
-      if (drag.kind === "pan") {
-        if (axesTo(end)) drag.setZoom(panTo(drag, end));
-        return;
-      }
-      const axes = axesTo(end);
-      setSelection(axes && selectionBox(plot, start, end, axes, end.cssPerPx));
+      setSelection(dragMoved(drag, dragPoint(drag, ev.clientX, ev.clientY)));
     };
     const onUp = (ev: MouseEvent) => {
-      const end = at(ev);
+      const end = dragPoint(drag, ev.clientX, ev.clientY);
       stop();
-      const axes = axesTo(end);
-      if (drag.kind === "pan") {
-        if (axes) drag.onZoom?.();
-        return;
-      }
-      const next = axes && zoomTo(drag, end, axes);
-      if (next) {
-        drag.setZoom(next);
-        drag.onZoom?.();
-      }
+      dragReleased(drag, end);
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") stop();
@@ -502,6 +556,106 @@ export function useZoom({
     return () => el.removeEventListener("wheel", listener);
   }, [canvas, onWheel]);
 
+  // Fingers (a touch screen's): two pinch and move the view from where it stood as they landed,
+  // about the plot or the axis's strip their middle was over; one draws the zoom tool's box (an axis
+  // strip's band whatever the tool) or the plot's own tool's line, dropped if a second lands, else
+  // scrolls the page; a hold reads.
+  const touchScreen = useTouchScreen();
+  const fingerDrag = useRef<{ drag: Drag; end: DragPoint } | null>(null);
+  const fingerDrawing = useRef(false);
+  const pinch = useRef<{ view: View; hit?: { plot: PlotRect; region: Region } | null; moved: boolean } | null>(null);
+  const logicalAt = (el: Element, [clientX, clientY]: ClientPoint): Point => {
+    const box = el.getBoundingClientRect();
+    return { x: ((clientX - box.left) / box.width) * width, y: ((clientY - box.top) / box.height) * height };
+  };
+  const drawsAt = (at: ClientPoint) => {
+    const el = canvas?.current;
+    if (!el || (tool !== "zoom" && !fingerTool)) return false;
+    const pos = logicalAt(el, at);
+    return regionAt(plots, pos.x, pos.y) !== null;
+  };
+  function fingers(happening: Happening) {
+    const el = canvas?.current;
+    if (!el) return;
+    switch (happening.type) {
+      case "hold":
+      case "holdMove":
+        onTouchPoint?.(logicalAt(el, happening.at));
+        return;
+      case "dragStart": {
+        const start = logicalAt(el, happening.at);
+        const hit = regionAt(plots, start.x, start.y);
+        if (!hit) return;
+        if (fingerTool && hit.region === "plot") {
+          fingerDrawing.current = true;
+          fingerTool.start(start);
+          return;
+        }
+        const drag: Drag = { el, kind: "zoom", ...hit, start, view, extent: whole, hold, yDown, width, height, setZoom, onZoom };
+        fingerDrag.current = { drag, end: dragPoint(drag, ...happening.at) };
+        return;
+      }
+      case "dragMove": {
+        if (fingerDrawing.current) {
+          fingerTool?.move(logicalAt(el, happening.at));
+          return;
+        }
+        const dragged = fingerDrag.current;
+        if (!dragged) return;
+        dragged.end = dragPoint(dragged.drag, ...happening.at);
+        setSelection(dragMoved(dragged.drag, dragged.end));
+        return;
+      }
+      case "dragEnd": {
+        if (fingerDrawing.current) {
+          fingerDrawing.current = false;
+          fingerTool?.end();
+          return;
+        }
+        const dragged = fingerDrag.current;
+        fingerDrag.current = null;
+        setSelection(null);
+        if (dragged) dragReleased(dragged.drag, dragged.end);
+        return;
+      }
+      case "dragCancel":
+        if (fingerDrawing.current) {
+          fingerDrawing.current = false;
+          fingerTool?.cancel();
+          return;
+        }
+        fingerDrag.current = null;
+        setSelection(null);
+        return;
+      case "pinchStart":
+        pinch.current = { view, moved: false };
+        return;
+      case "pinch": {
+        const pinched = pinch.current;
+        if (!pinched) return;
+        const { factor, fromMid, toMid } = pinchOf(happening.from, happening.to);
+        const [fromPx, toPx] = [logicalAt(el, fromMid), logicalAt(el, toMid)];
+        if (pinched.hit === undefined) pinched.hit = regionAt(plots, fromPx.x, fromPx.y);
+        if (!pinched.hit) return;
+        const { plot: under, region } = pinched.hit;
+        const next = pinchedView(pinched.view, under, region, yDown, fromPx, toPx, factor);
+        const tooSmall = (viewRange: Range, full: Range) => span(viewRange) < span(full) * MIN_ZOOM_FRACTION;
+        if (tooSmall(next.x, whole.x) || tooSmall(next.y, whole.y)) return;
+        // Within the whole, as wide as pinched.
+        setZoom(hold({ x: shifted(next.x, 0, whole.x), y: shifted(next.y, 0, whole.y) }, region === "plot" ? "xy" : region));
+        pinched.moved = true;
+        return;
+      }
+      case "pinchEnd":
+        if (pinch.current?.moved) onZoom?.();
+        pinch.current = null;
+        return;
+      case "holdEnd":
+        return;
+    }
+  }
+  useTouchGestures(touchScreen ? (canvas ?? null) : null, { tool: drawsAt, onHappening: fingers, onElsewhere: () => onTouchPoint?.(null) });
+
   /** The axis strip at a hover position (logical pixels), whose drag zooms it; null off them. */
   function axisAt(pos: Point | null): "x" | "y" | null {
     const region = pos ? regionAt(plots, pos.x, pos.y)?.region : undefined;
@@ -527,6 +681,9 @@ export function useZoom({
     onMouseDown,
     axisAt,
     cursorAt,
+    /** The drawing's touch-action on a touch screen: none while a finger draws there (the zoom tool, the
+     * plot's own), else a finger scrolls the page up and down; undefined elsewhere (the plot's own). */
+    touchAction: !touchScreen ? undefined : tool === "zoom" || fingerTool ? ("none" as const) : ("pan-y" as const),
   };
 }
 

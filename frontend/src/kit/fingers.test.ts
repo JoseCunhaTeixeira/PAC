@@ -64,7 +64,7 @@ describe("fingers' gestures", () => {
     expect(lifted).toEqual({ gesture: NONE, happened: [{ type: "dragEnd" }], prevent: true });
   });
 
-  it("a second finger pinches, ending the drag it drops", () => {
+  it("a second finger pinches, the drag it drops cancelled (not ended as by a lift)", () => {
     const [, , pinched, moved] = steps(
       [
         [[at(0, 100, 100)], 0],
@@ -75,7 +75,7 @@ describe("fingers' gestures", () => {
       TOOL,
     );
     expect(pinched.gesture.kind).toBe("pinched");
-    expect(pinched.happened).toEqual([{ type: "dragEnd" }, { type: "pinchStart" }]);
+    expect(pinched.happened).toEqual([{ type: "dragCancel" }, { type: "pinchStart" }]);
     expect(pinched.prevent).toBe(true);
     expect(moved.happened).toEqual([
       {

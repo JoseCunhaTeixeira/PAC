@@ -136,7 +136,7 @@ export function LinePlot({
   const link = depthLink
     ? alongProfile(xZoom, (next) => setOwnX({ key: resetKey, x: next }), depthLink.y, depthLink.setY, extent)
     : undefined;
-  const zoom = useZoom({ extent, plots, width, height, yDown, resetKey, canvas: canvasRef, link });
+  const zoom = useZoom({ extent, plots, width, height, yDown, resetKey, canvas: canvasRef, link, onTouchPoint: setMouse });
   const [viewMinX, viewMaxX] = zoom.view.x;
   const [viewMinY, viewMaxY] = zoom.view.y;
 
@@ -289,7 +289,7 @@ export function LinePlot({
       <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", height, cursor: zoom.cursorAt(mouse) }}
+          style={{ display: "block", height, cursor: zoom.cursorAt(mouse), touchAction: zoom.touchAction }}
           onMouseMove={(e) => {
             const box = e.currentTarget.getBoundingClientRect();
             setMouse({ x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height });

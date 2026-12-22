@@ -69,7 +69,7 @@ export function PseudoSectionCanvas({
   const PLOT_H = Math.min(height, usePlotRoom() - SECTION_MARGINS.top - SECTION_MARGINS.bottom);
   const PANELS = sectionPanels(PLOT_W, 1, PLOT_H);
   const TOTAL_H = sectionHeight(PANELS);
-  const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
+  const { pos: hoverPos, onMouseMove, onMouseLeave, hoverAt } = useCanvasHover(scale);
 
   // The full view. Wavelengths run down like depths, frequencies up; a
   // switch between the two starts from the full view again.
@@ -86,6 +86,7 @@ export function PseudoSectionCanvas({
     yDown: mode === "wavelength",
     resetKey: mode,
     canvas: canvasRef,
+    onTouchPoint: hoverAt,
   });
   // The positions and frequencies (or wavelengths) on show.
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
@@ -273,7 +274,7 @@ export function PseudoSectionCanvas({
       <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos), touchAction: zoom.touchAction }}
           onMouseMove={onMouseMove}
           onMouseLeave={onMouseLeave}
           onMouseDown={click.onMouseDown}

@@ -27,7 +27,9 @@ export function useCanvasHover(scale: number) {
 
   const onMouseLeave = useCallback(() => setPos(null), []);
 
-  return { pos, onMouseMove, onMouseLeave };
+  /** A position set by other means (a finger's hold), in the same logical space. */
+  const hoverAt = setPos;
+  return { pos, onMouseMove, onMouseLeave, hoverAt };
 }
 
 /** Index of the array element closest to `value` (array need not be sorted). */

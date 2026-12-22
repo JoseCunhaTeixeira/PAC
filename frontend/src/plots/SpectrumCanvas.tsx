@@ -149,7 +149,7 @@ export function SpectrumCanvas({
   const PLOT_H = Math.round(Math.min(420, Math.max(260, PLOT_W * 0.45), usePlotRoom() - MARGIN_TOP_PX - MARGIN_BOTTOM_PX));
   const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
   const PLOTS: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
-  const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(1);
+  const { pos: hoverPos, onMouseMove, onMouseLeave, hoverAt } = useCanvasHover(1);
 
   // The traces along the profile, each a column reaching halfway to its neighbours.
   const columns = useMemo((): Column[] => {
@@ -182,6 +182,7 @@ export function SpectrumCanvas({
     height: TOTAL_H,
     link: onXZoom && alongProfile(xZoom, onXZoom, ownY, setOwnY, full),
     canvas: canvasRef,
+    onTouchPoint: hoverAt,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinFrequencyHz, viewMaxFrequencyHz] = zoom.view.y;
@@ -256,7 +257,7 @@ export function SpectrumCanvas({
       <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
         <canvas
           ref={canvasRef}
-          style={{ cursor: zoom.cursorAt(hoverPos), touchAction: "none", display: "block", height: TOTAL_H }}
+          style={{ cursor: zoom.cursorAt(hoverPos), touchAction: zoom.touchAction ?? "none", display: "block", height: TOTAL_H }}
           onMouseDown={zoom.onMouseDown}
           onMouseMove={onMouseMove}
           onMouseLeave={onMouseLeave}

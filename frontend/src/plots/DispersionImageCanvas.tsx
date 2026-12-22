@@ -59,7 +59,7 @@ export function DispersionImageCanvas({
   const scale = 1;
   const lasso = dragMode === "lasso" && onLassoComplete !== undefined;
   // The pointer: the zoom's cursor, and what the image holds under it.
-  const { pos: hoverPos, onMouseMove: onHoverMove, onMouseLeave: onHoverLeave } = useCanvasHover(scale);
+  const { pos: hoverPos, onMouseMove: onHoverMove, onMouseLeave: onHoverLeave, hoverAt } = useCanvasHover(scale);
 
   // The velocities' axis, as its title names it.
   const velocityAxis = VELOCITY_AXES[image.velocity_type];
@@ -74,6 +74,7 @@ export function DispersionImageCanvas({
     // With a lasso, the picking's tools choose (lasso, pointer, zoom); else its box's.
     tool: onLassoComplete !== undefined ? (dragMode === "lasso" ? "select" : dragMode) : undefined,
     canvas: canvasRef,
+    onTouchPoint: hoverAt,
   });
   // The frequencies and velocities on show: the whole image, or the zoom.
   const [viewMinFrequencyHz, viewMaxFrequencyHz] = zoom.view.x;
@@ -386,7 +387,7 @@ export function DispersionImageCanvas({
           ref={canvasRef}
           style={{
             cursor: lasso && !zoom.axisAt(hoverPos) ? TOOL_CURSORS.lasso : zoom.cursorAt(hoverPos),
-            touchAction: "none",
+            touchAction: zoom.touchAction ?? "none",
             display: "block",
             height: TOTAL_H * scale,
           }}

@@ -30,7 +30,7 @@ function useLogical(width: number, height: number) {
     },
     onMouseLeave: () => setMouse(null),
   };
-  return [mouse, handlers] as const;
+  return [mouse, handlers, setMouse] as const;
 }
 
 /** The chains' colours, under their plots. */
@@ -61,7 +61,7 @@ export function ChainTracesCanvas({
   const width = Math.max(useLeastWidth(280), Math.floor(containerWidth || 600));
   const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;
-  const [mouse, handlers] = useLogical(width, height);
+  const [mouse, handlers, setMouse] = useLogical(width, height);
 
   const sampleCount = Math.max(0, ...traces.values.map((chain) => chain.length));
   const extent = useMemo(() => {
@@ -72,7 +72,7 @@ export function ChainTracesCanvas({
     return { x: [0, Math.max(1, (sampleCount - 1) * traces.sample_step)] as const, y: [minValue - pad, maxValue + pad] as const };
   }, [traces, sampleCount]);
   const plots: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: plotW, height: plotH, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
-  const zoom = useZoom({ extent, plots, width, height, resetKey: traces.parameter, canvas: canvasRef });
+  const zoom = useZoom({ extent, plots, width, height, resetKey: traces.parameter, canvas: canvasRef, onTouchPoint: setMouse });
   const [viewMinSample, viewMaxSample] = zoom.view.x;
   const [viewMinValue, viewMaxValue] = zoom.view.y;
 
@@ -147,7 +147,7 @@ export function ChainTracesCanvas({
       <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
+          style={{ display: "block", cursor: zoom.cursorAt(mouse), touchAction: zoom.touchAction }}
           {...handlers}
           onMouseDown={zoom.onMouseDown}
         />
@@ -184,7 +184,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const height = SM_H;
   const plotW = width - SMALL_MARGIN_LEFT_PX - SMALL_MARGIN_RIGHT_PX;
   const plotH = height - SMALL_MARGIN_TOP_PX - SMALL_MARGIN_BOTTOM_PX;
-  const [mouse, handlers] = useLogical(width, height);
+  const [mouse, handlers, setMouse] = useLogical(width, height);
 
   const bins = marginal.counts[0]?.length ?? 0;
   const pooled = useMemo(
@@ -202,6 +202,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     width,
     height,
     canvas: canvasRef,
+    onTouchPoint: setMouse,
   });
   const [viewMinValue, viewMaxValue] = zoom.view.x;
   const [viewMinCount, viewMaxCount] = zoom.view.y;
@@ -290,7 +291,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
       <div style={{ position: "relative", width, height }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
+          style={{ display: "block", cursor: zoom.cursorAt(mouse), touchAction: zoom.touchAction }}
           {...handlers}
           onMouseDown={zoom.onMouseDown}
         />

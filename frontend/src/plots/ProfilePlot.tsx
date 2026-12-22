@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
+import { useTouchGestures } from "./useTouchGestures";
 import { CLICK_PX } from "./useZoom";
 import {
   cellWidth,
@@ -382,10 +383,21 @@ export function ProfilePlot({
     sources, shotUse, recordCells, windowCells, selectedWindow, stacked, cellW, hit,
   ]);
 
-  function logical(e: React.MouseEvent<HTMLCanvasElement>) {
+  function logical(e: { currentTarget: Element; clientX: number; clientY: number }) {
     const box = e.currentTarget.getBoundingClientRect();
     return { x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height };
   }
+
+  // A finger held on it (a touch screen's) reads it as the pointer does, the reading kept once it lifts,
+  // until a finger lands elsewhere.
+  useTouchGestures(touch ? canvasRef : null, {
+    onElsewhere: () => setMouse(null),
+    onHappening: (happening) => {
+      const canvas = canvasRef.current;
+      if (canvas && (happening.type === "hold" || happening.type === "holdMove"))
+        setMouse(logical({ currentTarget: canvas, clientX: happening.at[0], clientY: happening.at[1] }));
+    },
+  });
 
   function click(e: React.MouseEvent<HTMLCanvasElement>) {
     const at = down.current;

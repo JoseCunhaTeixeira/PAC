@@ -32,6 +32,8 @@ export type Happening =
   | { type: "dragStart"; at: ClientPoint }
   | { type: "dragMove"; at: ClientPoint }
   | { type: "dragEnd" }
+  // A drag dropped as a second finger lands: nothing of it kept.
+  | { type: "dragCancel" }
   | { type: "pinchStart" }
   | { type: "pinch"; from: readonly [ClientPoint, ClientPoint]; to: readonly [ClientPoint, ClientPoint] }
   | { type: "pinchEnd" };
@@ -64,7 +66,7 @@ export function nextGesture(
       return result({ kind: "spent" }, [{ type: "pinchEnd" }], true);
     }
     const [one, two] = fingers;
-    const dropped: Happening[] = gesture.kind === "held" ? [{ type: "holdEnd" }] : gesture.kind === "dragged" ? [{ type: "dragEnd" }] : [];
+    const dropped: Happening[] = gesture.kind === "held" ? [{ type: "holdEnd" }] : gesture.kind === "dragged" ? [{ type: "dragCancel" }] : [];
     return result({ kind: "pinched", ids: [one.id, two.id], from: [one.at, two.at] }, [...dropped, { type: "pinchStart" }], true);
   }
   const finger = fingers[0];

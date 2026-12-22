@@ -107,6 +107,7 @@ export function ProfileGather({
     link: alongProfile(xZoom, onXZoom, ownY, setOwnY, full),
     canvas: canvasRef,
     onScaleWheel: onGain && ((factor) => onGain(Math.min(50, Math.max(0.05, gain / factor)))),
+    onTouchPoint: setMouse,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewStartTimeS, viewEndTimeS] = zoom.view.y;
@@ -280,7 +281,7 @@ export function ProfileGather({
       <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", height, cursor: zoom.cursorAt(mouse) }}
+          style={{ display: "block", height, cursor: zoom.cursorAt(mouse), touchAction: zoom.touchAction }}
           onMouseMove={(e) => {
             const box = e.currentTarget.getBoundingClientRect();
             setMouse({ x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height });

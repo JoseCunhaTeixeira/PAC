@@ -69,6 +69,19 @@ export async function fingers(page: Page) {
     swipe: (from: Point, to: Point) => path([from, to]),
     /** One finger along `points` (a tool's drag). */
     path,
+    /** One finger along `points`, then a second landing at `second` before both lift. */
+    pathThenSecond: async (points: Point[], second: Point) => {
+      await touch("touchStart", [points[0]]);
+      for (let i = 1; i < points.length; i++)
+        for (let step = 1; step <= 12; step++) {
+          await wait(STEP_MS);
+          await touch("touchMove", [between(points[i - 1], points[i], step / 12)]);
+        }
+      await wait(STEP_MS);
+      await touch("touchStart", [points[points.length - 1], second]);
+      await wait(STEP_MS);
+      await touch("touchEnd", []);
+    },
     /** One finger held at `at` for `ms`, then moved along `then`, then lifted. */
     hold: async (at: Point, ms = 700, then: Point[] = []) => {
       await touch("touchStart", [at]);

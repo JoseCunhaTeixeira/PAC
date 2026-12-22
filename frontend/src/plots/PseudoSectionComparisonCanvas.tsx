@@ -69,7 +69,7 @@ export function PseudoSectionComparisonCanvas({
   const PANELS = panels(PLOT_W, PLOT_H);
   const TOTAL_H = sectionHeight(PANELS);
   const scale = 1;
-  const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
+  const { pos: hoverPos, onMouseMove, onMouseLeave, hoverAt } = useCanvasHover(scale);
 
   // The full view; a switch between the axes starts from it again.
   const invertY = mode === "wavelength";
@@ -86,6 +86,7 @@ export function PseudoSectionComparisonCanvas({
     yDown: invertY,
     resetKey: mode,
     canvas: canvasRef,
+    onTouchPoint: hoverAt,
   });
   // The positions and frequencies (or wavelengths) on show, in all three panels.
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
@@ -300,7 +301,7 @@ export function PseudoSectionComparisonCanvas({
       <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
         <canvas
           ref={canvasRef}
-          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos), touchAction: zoom.touchAction }}
           onMouseMove={onMouseMove}
           onMouseLeave={onMouseLeave}
           onMouseDown={click.onMouseDown}
