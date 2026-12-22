@@ -625,6 +625,58 @@ test("the lasso's steps and Auto-pick beside the image, over the picked curves, 
   await inOrder();
 });
 
+test("the image's two λ lines named on hover alone: 2 receiver spacings and 3 window lengths", async ({ page, request }) => {
+  // Every text the picking image writes.
+  await page.addInitScript(() => {
+    const drawn: string[] = [];
+    (window as unknown as { drawnTexts: string[] }).drawnTexts = drawn;
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, ...args) {
+      if (this.canvas.closest(".pick-grid")) drawn.push(args[0]);
+      return fillText.apply(this, args);
+    };
+  });
+  const run = await computed(request);
+  const lines = await (await request.get(`${API_URL}/dispersion/${encodeURIComponent(run)}/windows/2.5/picks`)).json();
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const canvas = page.locator(".pick-grid canvas").first();
+  await expect(canvas).toBeVisible();
+  const readout = page.locator(".pick-grid .plot-readout").first();
+  const box = (await canvas.boundingBox())!;
+  // The image's frequency and velocity under the pointer, at two places: its scales.
+  let last = "";
+  const read = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await expect.poll(async () => (await readout.textContent()) ?? "").not.toBe(last);
+    last = (await readout.textContent())!;
+    expect(last, "the image's own values, off its lines and curves").toMatch(/^Frequency/);
+    return [Number(/Frequency ([\d.]+) Hz/.exec(last)![1]), Number(/velocity ([\d.]+) m\/s/.exec(last)![1])];
+  };
+  const [x1, y1, x2, y2] = [box.x + 0.3 * box.width, box.y + 0.3 * box.height, box.x + 0.7 * box.width, box.y + 0.7 * box.height];
+  const [f1, v1] = await read(x1, y1);
+  const [f2, v2] = await read(x2, y2);
+  const frequencyAt = (x: number) => f1 + ((x - x1) * (f2 - f1)) / (x2 - x1);
+  const yOf = (velocityMPerS: number) => y1 + ((velocityMPerS - v1) * (y2 - y1)) / (v2 - v1);
+  // A place on each line v = f λ well inside the plot: its hover says what the line is.
+  for (const [wavelengthM, said] of [
+    [lines.min_wavelength_m, "λ = 2 receiver spacings"],
+    [lines.max_wavelength_m, "λ = 3 window lengths"],
+  ] as const) {
+    const inside = Array.from({ length: 41 }, (_, k) => box.x + (0.12 + (0.8 * k) / 40) * box.width)
+      .map((x) => [x, yOf(frequencyAt(x) * wavelengthM)] as const)
+      .filter(([, y]) => y > box.y + 0.12 * box.height && y < box.y + 0.85 * box.height);
+    expect(inside.length, `${said}: its line within the image`).toBeGreaterThan(0);
+    const [x, y] = inside[Math.floor(inside.length / 2)];
+    await page.mouse.move(x, y);
+    await expect(readout).toContainText(said);
+  }
+  // Nothing written on the lines (the user's: the hover is enough), the image's own texts written.
+  const drawn = await page.evaluate(() => (window as unknown as { drawnTexts: string[] }).drawnTexts);
+  expect(drawn).toContain("Frequency (Hz)");
+  expect(drawn.filter((text) => /λ|spacing|window/i.test(text))).toEqual([]);
+});
+
 test("a refused pick is said under the pick bar, in view, and goes with its window", async ({ page, request }) => {
   const run = await computed(request);
   await page.setViewportSize({ width: 1_024, height: 768 });

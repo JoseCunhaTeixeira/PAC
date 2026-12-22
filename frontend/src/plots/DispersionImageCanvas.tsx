@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { COLOR_MAPS } from "./colormaps";
 import { dispersionHeatmap } from "./dispersionHeatmap";
-import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
+import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
 import { AXES, drawAxes, drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
@@ -19,7 +19,6 @@ import { useLeastWidth, usePlotRoom } from "../kit/media";
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;
 const BASE_W = 716; // the drawing's width until its card is measured
 const MIN_FIT_PLOT_H = 240; // the plot's height at least, in a popup's room (maxHeightPx) or a phone's
-const FONT = CANVAS_FONT;
 
 export function DispersionImageCanvas({
   image,
@@ -167,8 +166,8 @@ export function DispersionImageCanvas({
     // Where the checks' flags start: v = f * wavelength, clipped to the velocity axis. Below
     // min_wavelength_m (two spacings) picks may be aliased; above max_wavelength_m (sigpipe's
     // reach, max_wavelength_in_window_lengths window lengths) they lie beyond the window's reach.
-    const wavelengthLabels: { x: number; y: number; text: string }[] = [];
-    function drawWavelengthBound(wavelengthM: number | null, labelText: string) {
+    // For information, named on hover alone (the user's).
+    function drawWavelengthBound(wavelengthM: number | null) {
       if (!ctx || wavelengthM === null) return;
       ctx.save();
       ctx.strokeStyle = "#999999";
@@ -176,7 +175,6 @@ export function DispersionImageCanvas({
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
       let started = false;
-      let lastPoint: [number, number] | null = null;
       image.frequencies_hz.forEach((frequencyHz) => {
         const velocityMPerS = frequencyHz * wavelengthM;
         if (velocityMPerS < minVelocityMPerS || velocityMPerS > maxVelocityMPerS) {
@@ -191,15 +189,12 @@ export function DispersionImageCanvas({
         } else {
           ctx.lineTo(x, y);
         }
-        // labelled at its last point on show
-        if (frequencyHz >= viewMinFrequencyHz && frequencyHz <= viewMaxFrequencyHz && velocityMPerS >= viewMinVelocityMPerS && velocityMPerS <= viewMaxVelocityMPerS) lastPoint = [x, y];
       });
       ctx.stroke();
       ctx.restore();
-      if (lastPoint) wavelengthLabels.push({ x: lastPoint[0], y: lastPoint[1], text: labelText });
     }
-    drawWavelengthBound(picks.min_wavelength_m, "λmin");
-    drawWavelengthBound(picks.max_wavelength_m, "λmax");
+    drawWavelengthBound(picks.min_wavelength_m);
+    drawWavelengthBound(picks.max_wavelength_m);
 
     // curves
     picks.curves.forEach((curve, i) => {
@@ -257,16 +252,6 @@ export function DispersionImageCanvas({
       ctx.restore();
     }
     ctx.restore();
-
-    wavelengthLabels.forEach(({ x, y, text }) => {
-      ctx.save();
-      ctx.font = FONT;
-      ctx.fillStyle = "#999999";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "bottom";
-      ctx.fillText(text, x - 4, y - 2);
-      ctx.restore();
-    });
 
     // The colour bar above the image, on its right: the amplitude (normalized per frequency) in the
     // colours the heatmap gives it (its square's).
@@ -397,8 +382,8 @@ export function DispersionImageCanvas({
     };
     // A λ line's point under the pointer: its frequency, and the velocity there on the line.
     const onLine = (wavelengthM: number) => values(frequencyHzAt(x), frequencyHzAt(x) * wavelengthM);
-    if (picks.min_wavelength_m !== null && near(picks.min_wavelength_m)) return ["λmin (2 receiver spacings)", ...onLine(picks.min_wavelength_m)];
-    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) return [`λmax (${picks.max_wavelength_in_window_lengths} window lengths)`, ...onLine(picks.max_wavelength_m)];
+    if (picks.min_wavelength_m !== null && near(picks.min_wavelength_m)) return ["λ = 2 receiver spacings", ...onLine(picks.min_wavelength_m)];
+    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) return [`λ = ${picks.max_wavelength_in_window_lengths} window lengths`, ...onLine(picks.max_wavelength_m)];
     let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; distancePx: number } | null = null;
     for (const curve of picks.curves) {
       for (let k = 0; k < curve.frequencies_hz.length; k++) {
