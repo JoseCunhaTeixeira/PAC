@@ -11,6 +11,7 @@ import {
   takenSpanM,
   widestM,
   paddedFrameM,
+  pinchedSectionView,
 } from "./sectionView";
 
 // A section 100 m along the profile and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
@@ -135,5 +136,19 @@ describe("the section's grid, its lines at the axes' ticks", () => {
 
   it("has no steps on a plot with no room", () => {
     expect(sectionGrid(WHOLE, 0, PLOT_PX[1]).stepsM).toBeNull();
+  });
+});
+
+describe("a section's view, as two fingers pinch it", () => {
+  // A metre a pixel, the world's top left at the plot's: the fingers' middle at (122, 94) px of the
+  // svg holds the world's (60 m, 50 m), past the margins (62 px, 44 px).
+  const VIEW = { x0M: 0, z0M: 0, xPxPerM: 1, zPxPerM: 1 };
+
+  it("grows about the fingers' middle: the world under it kept there", () => {
+    expect(pinchedSectionView(VIEW, [122, 94], [122, 94], 2)).toEqual({ xPxPerM: 2, zPxPerM: 2, x0M: 30, z0M: 25 });
+  });
+
+  it("moves with the fingers' middle", () => {
+    expect(pinchedSectionView(VIEW, [122, 94], [132, 94], 1)).toEqual({ xPxPerM: 1, zPxPerM: 1, x0M: -10, z0M: 0 });
   });
 });

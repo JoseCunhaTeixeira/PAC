@@ -7,9 +7,13 @@
 // table, the selected interface's or shape's handles, the receivers and shots where they stand (on
 // the surface or under it), and the chosen shot's domain whole (its outline, its C-PML's layers
 // grey or Stacey's absorbing edges, each named in the legend) and its mesh over it; zoomed with the
-// wheel or a box, panned with the hand or a drag on the ground, drawn on with the tools.
+// wheel or a box, panned with the hand or a drag on the ground, drawn on with the tools. On a touch
+// screen a finger taps to add, place or select, drags what it presses, holds to remove, and
+// scrolls the page from elsewhere; two pinch the view; the draft's keys are buttons.
 
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { SLOP_PX } from "../kit/fingers";
+import { useTouchScreen } from "../kit/media";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { paintValues } from "./colors";
 import { GridCells } from "./GridCells";
@@ -131,6 +135,8 @@ interface Props {
 const NEAR_PX = 8;
 // The tools that draw by clicking points, ended with Enter (a double click too).
 const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
+// The tools that draw wherever a finger lands: the page never scrolls under them.
+const DRAWN_ANYWHERE: Tool[] = ["zoom", "circle", "ellipse", "rectangle"];
 
 type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
@@ -142,6 +148,13 @@ type Drag =
   | { kind: "reshape"; index: number; fromM: Point; moved: boolean }
   | { kind: "receiver" | "shot"; index: number; fromM: Point; fromXM: number; moved: boolean }
   | { kind: "drawn"; tool: "circle" | "ellipse" | "rectangle"; fromM: Point; toM: Point };
+
+// What a press does (Section's pressAt): grab what a drag then moves (selected as it is taken), or
+// tap: add, place or select, then (a mouse's) drag what it added or the view.
+type Press = { grab: () => Drag } | { tap: (double: boolean) => Drag | "pan" | null };
+
+// How far a pointer moves before it drags what it pressed: a finger farther (its touch's slop).
+const reachPx = (event: ReactPointerEvent) => (event.pointerType === "touch" ? SLOP_PX : DRAG_PX);
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -211,7 +224,21 @@ export function Section(props: Props) {
   // too, its absorbing layers around the model and its bottom.
   const takenM = takenSpanM(drawn.span_m, [...receiverXsM, ...shotXsM]);
   const widest = widestM(takenM, drawn.depth_m, domain);
-  const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM, widest });
+  // A finger presses as the mouse does, what it grabs held from the page's scroll; the others scroll
+  // it, but where the tool draws anywhere. Held still, it removes as a right click.
+  const plot = useSectionView(drawn.span_m, drawn.depth_m, {
+    fitted: props.fitted,
+    takenM,
+    widest,
+    touch: {
+      grabs: ([px, py]) => "grab" in (pressAt(px, py, false) ?? {}),
+      everywhere: DRAWN_ANYWHERE.includes(tool),
+      onHold: ([px, py]) => {
+        tapped.current = null;
+        if (removeAt(px, py)) setDrag(null);
+      },
+    },
+  });
   const { svg, view, setView, sx, sz, worldM } = plot;
   const [drag, setDrag] = useState<Drag | null>(null);
   // The points drawn so far with the tool in hand: dropped with it.
@@ -219,6 +246,10 @@ export function Section(props: Props) {
   const draftM = draft.tool === tool ? draft.pointsM : [];
   const setDraftM = (pointsM: Point[]) => setDraft({ tool, pointsM });
   const [cursorM, setCursorM] = useState<Point | null>(null);
+  // A finger's tap, from its press (px of the svg) until it lifts there: a move past its slop, the
+  // browser's scroll, a second finger or a hold drops it.
+  const tapped = useRef<{ pointerId: number; atPx: Point } | null>(null);
+  const touchScreen = useTouchScreen();
   const [startM, endM] = drawn.span_m;
 
   // The interfaces as the server answers them for this drawing (null until it does).
@@ -348,6 +379,20 @@ export function Section(props: Props) {
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   });
+  // On a touch screen, the draft's keys as buttons, over the axis under the section.
+  const draftSteps = touchScreen && draftM.length > 0 && (
+    <div className="draft-steps" role="group" aria-label="The points drawn">
+      <button type="button" className="secondary" onClick={() => finish(draftM)}>
+        Done
+      </button>
+      <button type="button" className="secondary" onClick={() => setDraftM(draftM.slice(0, -1))}>
+        Undo point
+      </button>
+      <button type="button" className="secondary" onClick={() => setDraftM([])}>
+        Cancel
+      </button>
+    </div>
+  );
 
   const pan = (event: ReactPointerEvent<SVGSVGElement>) =>
     begin(event, { kind: "pan", fromPx: [event.clientX, event.clientY], view });
@@ -379,136 +424,185 @@ export function Section(props: Props) {
     return true;
   };
 
-  const down = (event: ReactPointerEvent<SVGSVGElement>) => {
-    if (event.button === 1 || (event.button === 0 && event.shiftKey && !BY_POINTS.includes(tool))) {
-      pan(event);
-      return;
-    }
-    if (event.button !== 0 && event.button !== 2) return;
+  // Where a pointer event is on the svg (px).
+  const svgPx = (event: ReactPointerEvent<SVGSVGElement>): Point => {
     const box = svg.current!.getBoundingClientRect();
-    const [px, py] = [event.clientX - box.left, event.clientY - box.top];
-    if (event.button === 2) {
-      removeAt(px, py);
-      return;
-    }
-    const atM = worldM(px, py);
-    // An Alt click removes as a right click does, and adds nothing.
-    const removing = event.altKey;
-    if (removing && removeAt(px, py)) return;
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
 
-    if (tool === "zoom") {
-      begin(event, { kind: "box", fromPx: [px, py], toPx: [px, py] });
-      return;
-    }
-    if (BY_POINTS.includes(tool)) {
-      const placedM = place(atM);
-      if (tool === "outline" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= NEAR_PX)
-        finish(draftM);
-      else if (event.detail >= 2) finish([...draftM, placedM]);
-      else setDraftM([...draftM, placedM]);
-      return;
-    }
+  // A receiver or a shot taken by a press: selected, a shot chosen too; dragged along the surface.
+  const grabMarker = (kind: "receiver" | "shot", index: number, atM: Point): Drag => {
+    props.onSelect({ kind, index });
+    if (kind === "shot") choose(index);
+    return { kind, index, fromM: atM, fromXM: xOf(kind, index), moved: false };
+  };
+
+  // What a press at (px, py) does, the tool's way (null: nothing); `removing`, an Alt press, adds
+  // nothing. Asked again where a finger lands: what it would grab.
+  const pressAt = (px: number, py: number, removing: boolean): Press | null => {
+    const atM = worldM(px, py);
+    if (tool === "zoom") return { grab: () => ({ kind: "box", fromPx: [px, py], toPx: [px, py] }) };
+    if (BY_POINTS.includes(tool))
+      return {
+        tap: (double) => {
+          const placedM = place(atM);
+          if (tool === "outline" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= NEAR_PX)
+            finish(draftM);
+          else if (double) finish([...draftM, placedM]);
+          else setDraftM([...draftM, placedM]);
+          return null;
+        },
+      };
     if (tool === "circle" || tool === "ellipse" || tool === "rectangle") {
       const placedM = place(atM);
-      begin(event, { kind: "drawn", tool, fromM: placedM, toM: placedM });
-      return;
+      return { grab: () => ({ kind: "drawn", tool, fromM: placedM, toM: placedM }) };
     }
     if (tool === "receivers" || tool === "shots") {
       const kind = tool === "receivers" ? "receiver" : "shot";
       const { index } = markerAt(kind, px, py);
-      if (index >= 0) {
-        props.onSelect({ kind, index });
-        if (kind === "shot") choose(index);
-        begin(event, { kind, index, fromM: atM, fromXM: xOf(kind, index), moved: false });
-      } else if (!removing) {
-        const xM = place(atM)[0];
-        const next = kind === "receiver" ? addReceiver(drawing, xM) : addShot(drawing, xM, shotXsM);
-        edit(next, "new");
-        const placedXsM =
-          kind === "receiver" ? receiverPositionsM(next.profile.receivers) : (next.profile.shots.positions_m ?? []);
-        props.onSelect({ kind, index: placedXsM.findIndex((placedM) => samePosition(placedM, xM)) });
-      }
-      return;
+      if (index >= 0) return { grab: () => grabMarker(kind, index, atM) };
+      if (removing) return null;
+      return {
+        tap: () => {
+          const xM = place(atM)[0];
+          const next = kind === "receiver" ? addReceiver(drawing, xM) : addShot(drawing, xM, shotXsM);
+          edit(next, "new");
+          const placedXsM =
+            kind === "receiver" ? receiverPositionsM(next.profile.receivers) : (next.profile.shots.positions_m ?? []);
+          props.onSelect({ kind, index: placedXsM.findIndex((placedM) => samePosition(placedM, xM)) });
+          return null;
+        },
+      };
     }
     // select and point: a handle of the selected shape or interface, a marker, an interface, a shape, a
     // layer, or the ground.
     const handle = handleAt(px, py);
     if (handle && selection?.kind === "shape") {
       const index = selection.index;
-      if (handle.role === "point") {
-        props.onSelect({ kind: "shape", index, point: handle.point });
-        begin(event, { kind: "outlinePoint", index, point: handle.point!, fromM: atM, moved: false });
-      } else if (handle.role === "shape") {
-        begin(event, { kind: "reshape", index, fromM: atM, moved: false });
-      } else {
-        begin(event, { kind: "shape", index, fromM: atM, start: drawing, moved: false });
-      }
-      return;
+      return {
+        grab: () => {
+          if (handle.role === "point") {
+            props.onSelect({ kind: "shape", index, point: handle.point });
+            return { kind: "outlinePoint", index, point: handle.point!, fromM: atM, moved: false };
+          }
+          return handle.role === "shape"
+            ? { kind: "reshape", index, fromM: atM, moved: false }
+            : { kind: "shape", index, fromM: atM, start: drawing, moved: false };
+        },
+      };
     }
-    if (handle && chosenInterfaceAt) {
-      props.onSelect({ ...selectionOf(chosenInterfaceAt), point: handle.point } as Selection);
-      begin(event, { kind: "interfacePoint", at: chosenInterfaceAt, point: handle.point!, fromM: atM, moved: false });
-      return;
-    }
-    if (tool === "point" && chosenInterfaceAt && chosenInterface && !removing) {
-      const placedM = place(atM);
-      const next = addInterfacePoint(drawing, chosenInterfaceAt, placedM);
-      edit(next, "new");
-      const nextInterface =
-        chosenInterfaceAt.kind === "interface" ? next.drawing.interfaces[chosenInterfaceAt.index] : next.drawing[chosenInterfaceAt.kind];
-      const placed = nextInterface?.points_m.findIndex(([xM]) => samePosition(xM, placedM[0])) ?? -1;
-      if (placed >= 0) {
-        props.onSelect({ ...selectionOf(chosenInterfaceAt), point: placed } as Selection);
-        begin(event, { kind: "interfacePoint", at: chosenInterfaceAt, point: placed, fromM: atM, moved: true });
-      }
-      return;
-    }
-    if (tool === "point" && selectedShape?.kind === "outline" && !removing) {
-      const index = selection!.kind === "shape" ? selection!.index : 0;
-      const next = addOutlinePoint(drawing, index, place(atM));
-      edit(next, "new");
-      const added = next.drawing.shapes[index] as typeof selectedShape;
-      const point = added.points_m.findIndex((pointM, i) => pointM !== selectedShape.points_m[i]);
-      const placed = point === -1 ? added.points_m.length - 1 : point;
-      props.onSelect({ kind: "shape", index, point: placed });
-      begin(event, { kind: "outlinePoint", index, point: placed, fromM: atM, moved: true });
-      return;
-    }
-    // A receiver or a shot, the nearer where both are in reach: a shot clicked chosen too.
+    if (handle && chosenInterfaceAt)
+      return {
+        grab: () => {
+          props.onSelect({ ...selectionOf(chosenInterfaceAt), point: handle.point } as Selection);
+          return { kind: "interfacePoint", at: chosenInterfaceAt, point: handle.point!, fromM: atM, moved: false };
+        },
+      };
+    if (tool === "point" && chosenInterfaceAt && chosenInterface && !removing)
+      return {
+        tap: () => {
+          const placedM = place(atM);
+          const next = addInterfacePoint(drawing, chosenInterfaceAt, placedM);
+          edit(next, "new");
+          const nextInterface =
+            chosenInterfaceAt.kind === "interface" ? next.drawing.interfaces[chosenInterfaceAt.index] : next.drawing[chosenInterfaceAt.kind];
+          const placed = nextInterface?.points_m.findIndex(([xM]) => samePosition(xM, placedM[0])) ?? -1;
+          if (placed < 0) return null;
+          props.onSelect({ ...selectionOf(chosenInterfaceAt), point: placed } as Selection);
+          return { kind: "interfacePoint", at: chosenInterfaceAt, point: placed, fromM: atM, moved: true };
+        },
+      };
+    if (tool === "point" && selectedShape?.kind === "outline" && !removing)
+      return {
+        tap: () => {
+          const index = selection!.kind === "shape" ? selection!.index : 0;
+          const next = addOutlinePoint(drawing, index, place(atM));
+          edit(next, "new");
+          const added = next.drawing.shapes[index] as typeof selectedShape;
+          const point = added.points_m.findIndex((pointM, i) => pointM !== selectedShape.points_m[i]);
+          const placed = point === -1 ? added.points_m.length - 1 : point;
+          props.onSelect({ kind: "shape", index, point: placed });
+          return { kind: "outlinePoint", index, point: placed, fromM: atM, moved: true };
+        },
+      };
+    // A receiver or a shot, the nearer where both are in reach: a shot pressed chosen too.
     const [receiver, shot] = [markerAt("receiver", px, py), markerAt("shot", px, py)];
     const [marked, marker] =
       shot.farPx <= receiver.farPx ? (["shot", shot] as const) : (["receiver", receiver] as const);
-    if (marker.index >= 0) {
-      props.onSelect({ kind: marked, index: marker.index });
-      if (marked === "shot") choose(marker.index);
-      begin(event, {
-        kind: marked,
-        index: marker.index,
-        fromM: atM,
-        fromXM: xOf(marked, marker.index),
-        moved: false,
-      });
-      return;
-    }
-    // An interface: the selected one is moved whole by a drag, another selected (the drag panning).
+    if (marker.index >= 0) return { grab: () => grabMarker(marked, marker.index, atM) };
+    // An interface: the selected one is moved whole by a drag, another selected (a mouse's drag
+    // panning).
     const near = interfaceAt(px, py);
-    if (near) {
-      props.onSelect(selectionOf(near));
-      if (sameInterface(chosenInterfaceAt, near)) begin(event, { kind: "interface", at: near, fromM: atM, start: drawing, moved: false });
-      else pan(event);
-      return;
-    }
-    // A shape: the selected one is moved by a drag, another selected (the drag panning); else a
-    // layer marked, its row shown, the drag panning, as on empty ground.
+    if (near && sameInterface(chosenInterfaceAt, near))
+      return {
+        grab: () => {
+          props.onSelect(selectionOf(near));
+          return { kind: "interface", at: near, fromM: atM, start: drawing, moved: false };
+        },
+      };
+    if (near)
+      return {
+        tap: () => {
+          props.onSelect(selectionOf(near));
+          return "pan";
+        },
+      };
+    // A shape: the selected one is moved by a drag, another selected (a mouse's drag panning); else a
+    // layer marked, its row shown, as on empty ground.
     const shapeIndex = shapeUnder(atM);
-    if (shapeIndex >= 0 && selection?.kind === "shape" && selection.index === shapeIndex) {
-      props.onSelect({ kind: "shape", index: shapeIndex });
-      begin(event, { kind: "shape", index: shapeIndex, fromM: atM, start: drawing, moved: false });
+    if (shapeIndex >= 0 && selection?.kind === "shape" && selection.index === shapeIndex)
+      return {
+        grab: () => {
+          props.onSelect({ kind: "shape", index: shapeIndex });
+          return { kind: "shape", index: shapeIndex, fromM: atM, start: drawing, moved: false };
+        },
+      };
+    const layer = shapeIndex >= 0 ? -1 : layerUnder(atM);
+    return {
+      tap: () => {
+        props.onSelect(shapeIndex >= 0 ? { kind: "shape", index: shapeIndex } : layer >= 0 ? { kind: "layer", index: layer } : null);
+        return "pan";
+      },
+    };
+  };
+
+  const down = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // A finger grabs at once, taps as it lifts; a second one (a pinch) drops what the first began.
+    if (event.pointerType === "touch") {
+      tapped.current = null;
+      if (!event.isPrimary) {
+        setDrag(null);
+        return;
+      }
+      const [px, py] = svgPx(event);
+      setCursorM(worldM(px, py));
+      const press = pressAt(px, py, false);
+      if (press && "grab" in press) begin(event, press.grab());
+      else if (press) tapped.current = { pointerId: event.pointerId, atPx: [px, py] };
       return;
     }
-    const layer = shapeIndex >= 0 ? -1 : layerUnder(atM);
-    props.onSelect(shapeIndex >= 0 ? { kind: "shape", index: shapeIndex } : layer >= 0 ? { kind: "layer", index: layer } : null);
-    pan(event);
+    if (event.button === 1 || (event.button === 0 && event.shiftKey && !BY_POINTS.includes(tool))) {
+      pan(event);
+      return;
+    }
+    if (event.button !== 0 && event.button !== 2) return;
+    const [px, py] = svgPx(event);
+    if (event.button === 2) {
+      removeAt(px, py);
+      return;
+    }
+    // An Alt click removes as a right click does, and adds nothing.
+    const removing = event.altKey;
+    if (removing && removeAt(px, py)) return;
+    const press = pressAt(px, py, removing);
+    if (!press) return;
+    if ("grab" in press) {
+      begin(event, press.grab());
+      return;
+    }
+    const then = press.tap(event.detail >= 2);
+    if (then === "pan") pan(event);
+    else if (then) begin(event, then);
   };
 
   const begin = (event: ReactPointerEvent<SVGSVGElement>, started: Drag) => {
@@ -517,10 +611,11 @@ export function Section(props: Props) {
   };
 
   const move = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const box = svg.current!.getBoundingClientRect();
-    const [px, py] = [event.clientX - box.left, event.clientY - box.top];
+    const [px, py] = svgPx(event);
     const atM = worldM(px, py);
     setCursorM(atM);
+    const tap = tapped.current;
+    if (tap?.pointerId === event.pointerId && Math.hypot(px - tap.atPx[0], py - tap.atPx[1]) > SLOP_PX) tapped.current = null;
     if (!drag) return;
     if (drag.kind === "pan") {
       const [dxPx, dyPx] = [event.clientX - drag.fromPx[0], event.clientY - drag.fromPx[1]];
@@ -539,7 +634,7 @@ export function Section(props: Props) {
       setDrag({ ...drag, toM: place(atM) });
       return;
     }
-    const far = Math.hypot((atM[0] - drag.fromM[0]) * view.xPxPerM, (atM[1] - drag.fromM[1]) * view.zPxPerM) > DRAG_PX;
+    const far = Math.hypot((atM[0] - drag.fromM[0]) * view.xPxPerM, (atM[1] - drag.fromM[1]) * view.zPxPerM) > reachPx(event);
     if (!drag.moved && !far) return;
     const now = drawing;
     const byM = place([atM[0] - drag.fromM[0], atM[1] - drag.fromM[1]]);
@@ -574,10 +669,18 @@ export function Section(props: Props) {
     if (!drag.moved) setDrag({ ...drag, moved: true });
   };
 
-  const up = () => {
+  const up = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // A finger's tap: what a press there does, as it lifts (a grab it would make left be).
+    const tap = tapped.current;
+    if (tap?.pointerId === event.pointerId) {
+      tapped.current = null;
+      const press = pressAt(...tap.atPx, false);
+      if (press && "tap" in press) press.tap(false);
+      return;
+    }
     if (drag?.kind === "drawn") {
       const [fromM, toM] = [drag.fromM, drag.toM];
-      const tiny = Math.hypot((toM[0] - fromM[0]) * view.xPxPerM, (toM[1] - fromM[1]) * view.zPxPerM) <= DRAG_PX;
+      const tiny = Math.hypot((toM[0] - fromM[0]) * view.xPxPerM, (toM[1] - fromM[1]) * view.zPxPerM) <= reachPx(event);
       const reachM = (endM - startM) / 20;
       const pointsM: Point[] = tiny
         ? drag.tool === "circle"
@@ -686,6 +789,7 @@ export function Section(props: Props) {
       cursor={cursorStyle}
       zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
+      foot={draftSteps}
       past={
         preview &&
         shown &&
@@ -845,9 +949,16 @@ export function Section(props: Props) {
         onPointerDown: down,
         onPointerMove: move,
         onPointerUp: up,
-        // A drag the browser took back makes nothing (a shape, a zoom); its moves stay.
-        onPointerCancel: () => setDrag(null),
-        onPointerLeave: () => setCursorM(null),
+        // A drag the browser took back (a scroll) makes nothing (a shape, a zoom); its moves stay.
+        onPointerCancel: () => {
+          tapped.current = null;
+          setDrag(null);
+        },
+        // A finger's reading kept as it lifts, until a tap elsewhere (the browser's mouse leaving).
+        onPointerLeave: (event) => {
+          if (event.pointerType !== "touch") setCursorM(null);
+        },
+        onMouseLeave: () => setCursorM(null),
       }}
     />
   );

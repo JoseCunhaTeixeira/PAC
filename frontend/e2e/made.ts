@@ -53,12 +53,13 @@ export async function inverted(request: APIRequestContext, run: string, position
   expect(job.state).toBe("succeeded");
 }
 
-/** A drawing `name` begun and saved with its profile through the API: four receivers, a shot a
- * spacing past each end (two runs). */
-export async function seeded(request: APIRequestContext, name: string) {
+/** A drawing `name` begun, `drawn` into where given, and saved with its profile through the API: four
+ * receivers, a shot a spacing past each end (two runs). */
+export async function seeded(request: APIRequestContext, name: string, drawn: (drawing: Drawing) => void = () => {}) {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
   const { drawing, profile } = await begun.json();
+  drawn(drawing);
   profile.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
   profile.shots = { ...profile.shots, positions_m: null, end_spacing_count: 1 };
   const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, profile, shot: 0 } });

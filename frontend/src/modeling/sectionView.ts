@@ -1,10 +1,14 @@
 // A section's view, as the Drawing page edits it and Modeling's Visualization shows a modeled profile
 // (SectionPlot draws it): the plot's margins, the world (m along the profile and down) fitted to the
-// plot or at true scale, zoomed with the wheel about the cursor or to a box, panned by a drag, and
-// where a point of the world is on the plot.
+// plot or at true scale, zoomed with the wheel about the cursor, by two fingers' pinch or to a box,
+// panned by a drag, and where a point of the world is on the plot.
 
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
 import { dragKind, MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
+import type { ClientPoint } from "../kit/fingers";
+import { useTouchScreen } from "../kit/media";
+import { pinchOf } from "../plots/pinch";
+import { useTouchGestures } from "../plots/useTouchGestures";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { axisTicks, WHEEL_RATE } from "../plots/useZoom";
 import { metresNumber } from "../kit/numbers";
@@ -170,6 +174,15 @@ export function boxedView(
   };
 }
 
+/** The view after a pinch over the section (or the wheel, the pointer its fingers): the world under
+ * the fingers' middle at `fromPx` (px of the svg) brought under `toPx`, its scales grown by `factor`.
+ * Not clamped. */
+export function pinchedSectionView(view: View, fromPx: Point, toPx: Point, factor: number): View {
+  const [xM, zM] = [view.x0M + (fromPx[0] - MARGIN_LEFT_PX) / view.xPxPerM, view.z0M + (fromPx[1] - MARGIN_TOP_PX) / view.zPxPerM];
+  const [xPxPerM, zPxPerM] = [view.xPxPerM * factor, view.zPxPerM * factor];
+  return { xPxPerM, zPxPerM, x0M: xM - (toPx[0] - MARGIN_LEFT_PX) / xPxPerM, z0M: zM - (toPx[1] - MARGIN_TOP_PX) / zPxPerM };
+}
+
 /** How much `view` stretches the section down, its scale down over its scale across. */
 export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
 
@@ -184,14 +197,29 @@ export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: numbe
   return { positions, depths, stepsM };
 }
 
+/** A section's fingers, as its page takes them (the Drawing page's tools); a section without takes a
+ * finger as its box's tool says (the Zoom draws a box, the pointer leaves it to the page's scroll). */
+export interface SectionTouch {
+  /** Whether a finger's press at `atPx` (px of the svg) drags what is there: held from the page's
+   * scroll. */
+  grabs(atPx: Point): boolean;
+  /** Whether the tool draws wherever a finger lands (a shape, the zoom's box): the page never
+   * scrolls under it. */
+  everywhere: boolean;
+  /** A finger held still at `atPx`: a right click's removal there. */
+  onHold(atPx: Point): void;
+}
+
 /** A section's plot: its frame (measured), its view of the section `spanM` along the profile and
  * `depthM` deep (along the profile, `takenM` where given: takenSpanM's), fitted at first, when the
  * section or the scale changes and when `fitted` (a count of the asks) changes, and kept zoomed
  * when the frame's size changes (reframedView); zoomed out and panned as far as the widest it may
  * take in (`widest` where given: widestM's, a shot's whole domain around the model), else the
  * section; the wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor:
- * above 1 turned up) where given; `zoomTo` zooming to a box (boxedView's). `sx` and `sz` place a
- * point of the world on the plot, `worldM` a point of the plot in the world. */
+ * above 1 turned up) where given; `zoomTo` zooming to a box (boxedView's). On a touch screen, two
+ * fingers pinch the view about their middle, one as `touch` says (SectionTouch), its `touchAction`
+ * the svg's. `sx` and `sz` place a point of the world on the plot, `worldM` a point of the plot in the
+ * world. */
 export function useSectionView(
   spanM: readonly [number, number],
   depthM: number,
@@ -200,11 +228,13 @@ export function useSectionView(
     onScaleWheel,
     takenM = spanM,
     widest = { spanM: takenM, depthM },
+    touch,
   }: {
     fitted?: number;
     onScaleWheel?: (factor: number) => void;
     takenM?: readonly [number, number];
     widest?: { spanM: readonly [number, number]; depthM: number };
+    touch?: SectionTouch;
   } = {},
 ) {
   const svg = useRef<SVGSVGElement>(null);
@@ -261,16 +291,35 @@ export function useSectionView(
         return;
       }
       const box = element.getBoundingClientRect();
-      const [px, py] = [event.clientX - box.left, event.clientY - box.top];
-      setView((now) => {
-        const [xM, zM] = [now.x0M + (px - MARGIN_LEFT_PX) / now.xPxPerM, now.z0M + (py - MARGIN_TOP_PX) / now.zPxPerM];
-        const [xPxPerM, zPxPerM] = [now.xPxPerM * factor, now.zPxPerM * factor];
-        return { xPxPerM, zPxPerM, x0M: xM - (px - MARGIN_LEFT_PX) / xPxPerM, z0M: zM - (py - MARGIN_TOP_PX) / zPxPerM };
-      });
+      const pointPx: Point = [event.clientX - box.left, event.clientY - box.top];
+      setView((now) => pinchedSectionView(now, pointPx, pointPx, factor));
     };
     element.addEventListener("wheel", zoom, { passive: false });
     return () => element.removeEventListener("wheel", zoom);
   }, [setView]);
+
+  // Fingers (a touch screen's): two pinch the view from where it stood as they landed (held as the
+  // wheel's), one draws where `touch` grabs or draws everywhere (else the box's Zoom), else scrolls
+  // the page; a hold `touch`'s.
+  const touchScreen = useTouchScreen();
+  const box = usePlotBox();
+  const everywhere = touch ? touch.everywhere : box?.tool === "zoom";
+  const pinchFrom = useRef<View | null>(null);
+  const svgPx = (at: ClientPoint): Point => {
+    const frame = svg.current!.getBoundingClientRect();
+    return [at[0] - frame.left, at[1] - frame.top];
+  };
+  useTouchGestures(touchScreen ? svg : null, {
+    tool: (at) => everywhere || (touch?.grabs(svgPx(at)) ?? false),
+    onHappening: (happening) => {
+      if (happening.type === "pinchStart") pinchFrom.current = view;
+      else if (happening.type === "pinch" && pinchFrom.current) {
+        const { factor, fromMid, toMid } = pinchOf(happening.from, happening.to);
+        setView(pinchedSectionView(pinchFrom.current, svgPx(fromMid), svgPx(toMid), factor));
+      } else if (happening.type === "hold") touch?.onHold(svgPx(happening.at));
+    },
+  });
+  const touchAction = !touchScreen ? undefined : everywhere ? "none" : "pan-y";
 
   const sx = (xM: number) => MARGIN_LEFT_PX + (xM - view.x0M) * view.xPxPerM;
   const sz = (depthM: number) => MARGIN_TOP_PX + (depthM - view.z0M) * view.zPxPerM;
@@ -284,7 +333,7 @@ export function useSectionView(
     xM: [view.x0M, view.x0M + Math.max(plotPx[0], 0) / view.xPxPerM],
     depthM: [view.z0M, view.z0M + Math.max(plotPx[1], 0) / view.zPxPerM],
   };
-  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM, grid, shownM };
+  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM, grid, shownM, touchAction };
 }
 
 export type SectionView = ReturnType<typeof useSectionView>;
@@ -297,9 +346,11 @@ export interface ZoomBox {
 
 /** The section only looked at (Visualization's): a left drag does what its box's tool says (kit's
  * BoxTools), the pointer moving the view, the zoom drawing a box (`zoomBox`, SectionPlot's to draw)
- * the plot then shows; a middle or a Shift drag moves it too (kit/plotBox's dragKind). The point
- * under the pointer (`cursorM`, the world's; null off the plot), for the read-out, and the tool's
- * cursor. */
+ * the plot then shows; a middle or a Shift drag moves it too (kit/plotBox's dragKind). A finger reads
+ * where it lands, its reading kept as it lifts (until a tap elsewhere: the browser's mouse leaving),
+ * and draws the box with the Zoom alone (else the page scrolls); a second one (a pinch) drops the
+ * box. The point under the pointer (`cursorM`, the world's; null off the plot), for the read-out, and
+ * the tool's cursor. */
 export function useLooked(plot: SectionView) {
   const box = usePlotBox();
   const tool: Tool = box && box.tool !== "lasso" ? box.tool : "select";
@@ -313,6 +364,17 @@ export function useLooked(plot: SectionView) {
   };
   const handlers: SVGProps<SVGSVGElement> = {
     onPointerDown: (event: ReactPointerEvent<SVGSVGElement>) => {
+      if (event.pointerType === "touch") {
+        if (!event.isPrimary) {
+          setDrag(null);
+          return;
+        }
+        setCursorM(plot.worldM(...at(event)));
+        if (tool !== "zoom") return;
+        plot.svg.current!.setPointerCapture(event.pointerId);
+        setDrag({ kind: "box", fromPx: at(event), toPx: at(event) });
+        return;
+      }
       const kind = dragKind(event.button, event.shiftKey, "plot", tool);
       if (kind === null) return;
       plot.svg.current!.setPointerCapture(event.pointerId);
@@ -336,7 +398,10 @@ export function useLooked(plot: SectionView) {
       setDrag(null);
     },
     onPointerCancel: () => setDrag(null),
-    onPointerLeave: () => setCursorM(null),
+    onPointerLeave: (event: ReactPointerEvent<SVGSVGElement>) => {
+      if (event.pointerType !== "touch") setCursorM(null);
+    },
+    onMouseLeave: () => setCursorM(null),
   };
   const cursor = drag?.kind === "pan" ? MOVING_CURSOR : TOOL_CURSORS[tool];
   return { handlers, cursorM, cursor, zoomBox: drag?.kind === "box" ? drag : null };

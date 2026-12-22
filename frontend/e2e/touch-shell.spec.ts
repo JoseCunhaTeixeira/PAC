@@ -72,12 +72,15 @@ test.describe("a phone upright", () => {
   });
 
   test("the run bar on a phone upright: packed at the screen's foot", async ({ page }) => {
+    // Computed from the page: the bar as it stands after a run, its outcome and links under its
+    // settings (a run another test makes while the page is open shows there too).
     await page.goto("/processing/active?profile=shots");
     const bar = page.locator(".run-bar");
-    await expect(bar.getByRole("button", { name: "Compute" })).toBeVisible();
+    await bar.getByRole("button", { name: "Compute", exact: true }).tap();
+    await expect(bar.locator(".run-bar-last").getByRole("link", { name: "Review" })).toBeVisible({ timeout: 120_000 });
     const box = (await bar.boundingBox())!;
     expect(Math.abs(box.y + box.height - 844)).toBeLessThanOrEqual(2);
-    expect(box.height).toBeLessThanOrEqual(160);
+    expect(box.height).toBeLessThanOrEqual(180);
     for (const control of await bar.locator("button, input, a[href]").all()) {
       const inside = (await control.boundingBox())!;
       expect(inside.x).toBeGreaterThanOrEqual(0);

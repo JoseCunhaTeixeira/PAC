@@ -467,6 +467,25 @@
   pointer-events: none;
 }
 
+/* Over the axis under the section (its 46 px), at its left: a finger's draft's keys (Enter,
+   Backspace, Escape) as buttons, the drawing left whole. */
+.modeling .section-foot {
+  position: absolute;
+  bottom: 3px;
+  z-index: 1;
+}
+
+.modeling .draft-steps {
+  display: flex;
+  gap: 6px;
+}
+
+.modeling .draft-steps button {
+  flex: none;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+
 .modeling .mesh-status {
   display: block;
   padding: 3px 9px;

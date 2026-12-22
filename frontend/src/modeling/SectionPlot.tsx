@@ -87,6 +87,9 @@ interface Props {
   above?: ReactNode;
   /** Over the plot, at its top left: a word on what is drawn (a mesh being made). */
   overlay?: ReactNode;
+  /** Over the axis under the plot, at its left: what a finger's draft asks (its buttons), the
+   * drawing left whole. */
+  foot?: ReactNode;
   pieces: DrawnPiece[];
   /** The selection's lines whole (m), dashed under what one sees of them (none: nothing selected
    * shows one). */
@@ -153,13 +156,18 @@ export function SectionPlot(props: Props) {
     <Plot className="section" legend={props.legend} readout={props.readout} style={colors}>
       <div className="section-plot" ref={frame}>
         {props.overlay && <div className="section-overlay">{props.overlay}</div>}
+        {props.foot && (
+          <div className="section-foot" style={{ left: MARGIN_LEFT_PX }}>
+            {props.foot}
+          </div>
+        )}
         <svg
           ref={svg}
           width={width}
           height={height}
           role="application"
           aria-label={props.label}
-          style={{ cursor: props.cursor }}
+          style={{ cursor: props.cursor, touchAction: plot.touchAction }}
           onContextMenu={(event) => event.preventDefault()}
           {...props.handlers}
         >
