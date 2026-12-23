@@ -57,21 +57,21 @@ function AutoPick({
         >
           <SparklesIcon size={14} /> {picking ? "Picking…" : `Auto-pick ${modeName(WAVE_TYPE, 0)}`}
         </button>
-        {reach !== null && (
-          <label className="pick-reach">
-            λ ≤
-            <NumberInput
-              value={reach}
-              onChange={setKept}
-              min={1}
-              optional="any"
-              unit="window lengths"
-              title={"Longest wavelength to pick\nEmpty means any"}
-              aria-label="Longest wavelength Auto-pick keeps"
-            />
-            window lengths
-          </label>
-        )}
+        {/* Its line kept, hidden, until sigpipe's default is in: nothing under it moves as it
+            comes (on a phone, the picked curves a finger aims at). */}
+        <label className={reach === null ? "pick-reach waiting" : "pick-reach"}>
+          λ ≤
+          <NumberInput
+            value={reach ?? Number.NaN}
+            onChange={setKept}
+            min={1}
+            optional="any"
+            unit="window lengths"
+            title={"Longest wavelength to pick\nEmpty means any"}
+            aria-label="Longest wavelength Auto-pick keeps"
+          />
+          window lengths
+        </label>
       </span>
     </span>
   );

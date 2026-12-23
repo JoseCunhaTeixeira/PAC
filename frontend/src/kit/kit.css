@@ -2069,6 +2069,11 @@ button.rail-cell:active {
   font-weight: 600;
 }
 
+/* Until sigpipe's default is in: its room kept, unseen, so that nothing under it moves as it comes. */
+.pick-reach.waiting {
+  visibility: hidden;
+}
+
 .pick-step {
   display: inline-flex;
   align-items: center;

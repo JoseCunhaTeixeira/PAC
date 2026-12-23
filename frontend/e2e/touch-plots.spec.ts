@@ -291,6 +291,26 @@ test.describe("a removal asked over its bin, on a phone", () => {
     await remove.tap();
     await expect(curve).toHaveCount(0);
   });
+
+  // What a finger aims at stays put: Auto-pick's longest wavelength, sigpipe's default, comes after
+  // the curves (late on a busy server, the CI's), on its own line above them on a phone.
+  test("the curves stay put as Auto-pick's longest wavelength comes", async ({ page, request }) => {
+    const run = await computed(request);
+    await boxed(request, run, 2.5);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/dispersion/defaults", async (route) => {
+      await answered;
+      await route.continue();
+    });
+    await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+    const binButton = page.locator(".curve-list li").getByRole("button", { name: "Delete rayleigh_0", exact: true });
+    await binButton.scrollIntoViewIfNeeded();
+    const before = await boxOf(binButton);
+    answer();
+    await expect(page.getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" })).toBeVisible();
+    expect(Math.abs((await boxOf(binButton)).y - before.y)).toBeLessThanOrEqual(1);
+  });
 });
 
 test.describe("a plot's own scale by − and +", () => {
