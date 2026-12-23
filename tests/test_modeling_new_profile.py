@@ -1,7 +1,7 @@
 """What a new drawing's profile begins with (pac.presets.new_profile: PAC's new_profile.yaml), a
-description sigpipe reads, as sigpipe writes one, of the values the README says: no receiver nor
-shot placed yet. A profile's file, every key shown, is sigpipe's guide's (docs/specfem2d.md), which
-sigpipe's tests hold to the code."""
+description sigpipe reads, as sigpipe writes one, of the values docs/development.md says: no
+receiver nor shot placed yet. A profile's file, every key shown, is sigpipe's guide's
+(docs/specfem2d.md), which sigpipe's tests hold to the code."""
 
 from pathlib import Path
 
